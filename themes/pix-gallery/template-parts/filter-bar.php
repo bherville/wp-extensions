@@ -36,7 +36,7 @@ if ( ! in_array( $pix_active_sort, array( 'newest', 'oldest', 'title' ), true ) 
 
 if ( is_search() ) {
 	$pix_base_url = add_query_arg( 's', get_search_query(), home_url( '/' ) );
-} elseif ( is_tag() || is_category() ) {
+} elseif ( is_tag() || is_category() || is_tax( 'pix_series' ) ) {
 	$term_link    = get_term_link( get_queried_object() );
 	$pix_base_url = is_wp_error( $term_link ) ? home_url( '/' ) : (string) $term_link;
 } else {
@@ -172,6 +172,38 @@ $pix_build_archive_url = static function ( string $base ) use ( $pix_active_orig
 					?>
 					<a class="pix-chip <?php echo $is_cur_cat ? 'is-active' : ''; ?>" href="<?php echo esc_url( $pix_build_archive_url( (string) $cat_link ) ); ?>">
 						<?php echo esc_html( $cat->name ); ?>
+					</a>
+				<?php endforeach; ?>
+			</div>
+		</nav>
+	<?php endif; ?>
+
+	<?php
+	$pix_series_terms = taxonomy_exists( 'pix_series' )
+		? get_terms(
+			array(
+				'taxonomy'   => 'pix_series',
+				'orderby'    => 'name',
+				'order'      => 'ASC',
+				'hide_empty' => true,
+			)
+		)
+		: array();
+	if ( ! empty( $pix_series_terms ) && ! is_wp_error( $pix_series_terms ) ) :
+		?>
+		<nav class="pix-filter-row" aria-label="<?php esc_attr_e( 'Series', 'pix-gallery' ); ?>">
+			<div class="pix-chip-group">
+				<span class="pix-chip-group-label"><?php esc_html_e( 'Series', 'pix-gallery' ); ?></span>
+				<?php foreach ( $pix_series_terms as $series_term ) : ?>
+					<?php
+					$series_link = get_term_link( $series_term );
+					if ( is_wp_error( $series_link ) ) {
+						continue;
+					}
+					$is_cur_series = is_tax( 'pix_series', $series_term->term_id );
+					?>
+					<a class="pix-chip <?php echo $is_cur_series ? 'is-active' : ''; ?>" href="<?php echo esc_url( $pix_build_archive_url( (string) $series_link ) ); ?>">
+						<?php echo esc_html( $series_term->name ); ?>
 					</a>
 				<?php endforeach; ?>
 			</div>

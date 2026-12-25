@@ -156,7 +156,60 @@ while ( have_posts() ) :
 			if ( function_exists( 'pix_render_bookmark_button' ) ) {
 				echo pix_render_bookmark_button( $post_id, 'stage' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
-			?>
+
+			$pix_dims = pix_theme_get_artwork_dimensions( $post_id );
+			if ( null !== $pix_dims ) :
+				$pix_full_link = (string) get_the_post_thumbnail_url( $post_id, 'full' );
+				?>
+				<div class="pix-image-info-row">
+					<span class="pix-image-dims">
+						<?php echo esc_html( $pix_dims['width'] . ' × ' . $pix_dims['height'] ); ?>
+						<span class="pix-image-ratio"><?php echo esc_html( $pix_dims['ratio'] ); ?></span>
+					</span>
+					<?php if ( '' !== $pix_full_link ) : ?>
+						<a class="pix-image-full-link" href="<?php echo esc_url( $pix_full_link ); ?>" target="_blank" rel="noopener noreferrer">
+							<?php esc_html_e( 'Full Res', 'pix-gallery' ); ?> &nearr;
+						</a>
+					<?php endif; ?>
+				</div>
+			<?php endif; ?>
+
+			<?php
+			$pix_series = function_exists( 'pix_get_post_series_context' ) ? pix_get_post_series_context( $post_id ) : null;
+			if ( null !== $pix_series ) :
+				?>
+				<div class="pix-series-box">
+					<div class="pix-series-head">
+						<span class="pix-sidebar-label" style="margin:0;">
+							<?php
+							printf(
+								/* translators: 1: Position in series, 2: Total artworks in series */
+								esc_html__( 'Series · Part %1$d of %2$d', 'pix-gallery' ),
+								(int) $pix_series['position'],
+								(int) $pix_series['total']
+							);
+							?>
+						</span>
+					</div>
+					<a class="pix-series-name" href="<?php echo esc_url( $pix_series['url'] ); ?>">
+						<?php echo esc_html( $pix_series['name'] ); ?>
+					</a>
+					<?php if ( $pix_series['prev_id'] > 0 || $pix_series['next_id'] > 0 ) : ?>
+						<div class="pix-series-nav">
+							<span>
+								<?php if ( $pix_series['prev_id'] > 0 ) : ?>
+									<a href="<?php echo esc_url( (string) get_permalink( $pix_series['prev_id'] ) ); ?>">&larr; <?php esc_html_e( 'Prev in Series', 'pix-gallery' ); ?></a>
+								<?php endif; ?>
+							</span>
+							<span>
+								<?php if ( $pix_series['next_id'] > 0 ) : ?>
+									<a href="<?php echo esc_url( (string) get_permalink( $pix_series['next_id'] ) ); ?>"><?php esc_html_e( 'Next in Series', 'pix-gallery' ); ?> &rarr;</a>
+								<?php endif; ?>
+							</span>
+						</div>
+					<?php endif; ?>
+				</div>
+			<?php endif; ?>
 
 			<?php
 			$post_categories = array_values(
@@ -207,6 +260,9 @@ while ( have_posts() ) :
 				<span><?php previous_post_link( '%link', '&larr; ' . __( 'Previous', 'pix-gallery' ) ); ?></span>
 				<span><?php next_post_link( '%link', __( 'Next', 'pix-gallery' ) . ' &rarr;' ); ?></span>
 			</nav>
+			<div class="pix-kbd-hints">
+				<?php esc_html_e( '←/→ navigate · B bookmark · Click image to zoom', 'pix-gallery' ); ?>
+			</div>
 		</aside>
 	</div>
 

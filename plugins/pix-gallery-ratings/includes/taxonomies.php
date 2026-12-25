@@ -171,6 +171,42 @@ function pix_register_taxonomies(): void {
 			),
 		)
 	);
+
+	$series_labels = array(
+		'name'              => _x( 'Series', 'taxonomy general name', 'pix-gallery-ratings' ),
+		'singular_name'     => _x( 'Series', 'taxonomy singular name', 'pix-gallery-ratings' ),
+		'search_items'      => __( 'Search Series', 'pix-gallery-ratings' ),
+		'all_items'         => __( 'All Series', 'pix-gallery-ratings' ),
+		'parent_item'       => __( 'Parent Series', 'pix-gallery-ratings' ),
+		'parent_item_colon' => __( 'Parent Series:', 'pix-gallery-ratings' ),
+		'edit_item'         => __( 'Edit Series', 'pix-gallery-ratings' ),
+		'update_item'       => __( 'Update Series', 'pix-gallery-ratings' ),
+		'add_new_item'      => __( 'Add New Series', 'pix-gallery-ratings' ),
+		'new_item_name'     => __( 'New Series Name', 'pix-gallery-ratings' ),
+		'menu_name'         => __( 'Series', 'pix-gallery-ratings' ),
+		'not_found'         => __( 'No series found.', 'pix-gallery-ratings' ),
+	);
+
+	register_taxonomy(
+		'pix_series',
+		array( 'post' ),
+		array(
+			'hierarchical'      => true,
+			'labels'            => $series_labels,
+			'public'            => true,
+			'show_ui'           => true,
+			'show_in_menu'      => true,
+			'show_in_nav_menus' => true,
+			'show_in_rest'      => true,
+			'rest_base'         => 'series',
+			'show_admin_column' => true,
+			'query_var'         => true,
+			'rewrite'           => array(
+				'slug'       => 'series',
+				'with_front' => false,
+			),
+		)
+	);
 }
 add_action( 'init', 'pix_register_taxonomies', 5 );
 
@@ -253,3 +289,73 @@ function pix_render_admin_post_column( string $column, int $post_id ): void {
 	}
 }
 add_action( 'manage_post_posts_custom_column', 'pix_render_admin_post_column', 10, 2 );
+
+/**
+ * Retrieve series context (position, total, prev/next viewable IDs) for a post.
+ *
+ * @return array{
+ *     term: WP_Term,
+ *     name: string,
+ *     slug: string,
+ *     url: string,
+ *     position: int,
+ *     total: int,
+ *     prev_id: int,
+ *     next_id: int
+ * }|null
+ */
+function pix_get_post_series_context( int $post_id ): ?array {
+	if ( ! taxonomy_exists( 'pix_series' ) ) {
+		return null;
+	}
+
+	$terms = get_the_terms( $post_id, 'pix_series' );
+	if ( is_wp_error( $terms ) || empty( $terms ) ) {
+		return null;
+	}
+
+	$term = reset( $terms );
+	if ( ! $term instanceof WP_Term ) {
+		return null;
+	}
+
+	$series_query = new WP_Query(
+		array(
+			'post_type'               => 'post',
+			'post_status'             => 'publish',
+			'orderby'                 => 'date',
+			'order'                   => 'ASC',
+			'posts_per_page'          => 200,
+			'fields'                  => 'ids',
+			'no_found_rows'           => true,
+			'ignore_sticky_posts'     => true,
+			'pix_apply_rating_filter' => true,
+			'tax_query'               => array(
+				array(
+					'taxonomy' => 'pix_series',
+					'field'    => 'term_id',
+					'terms'    => array( (int) $term->term_id ),
+				),
+			),
+		)
+	);
+
+	$ids = array_map( 'intval', $series_query->posts );
+	$idx = array_search( $post_id, $ids, true );
+	if ( false === $idx ) {
+		return null;
+	}
+
+	$term_link = get_term_link( $term );
+
+	return array(
+		'term'     => $term,
+		'name'     => $term->name,
+		'slug'     => $term->slug,
+		'url'      => is_wp_error( $term_link ) ? home_url( '/' ) : (string) $term_link,
+		'position' => $idx + 1,
+		'total'    => count( $ids ),
+		'prev_id'  => ( $idx > 0 ) ? $ids[ $idx - 1 ] : 0,
+		'next_id'  => ( $idx + 1 < count( $ids ) ) ? $ids[ $idx + 1 ] : 0,
+	);
+}

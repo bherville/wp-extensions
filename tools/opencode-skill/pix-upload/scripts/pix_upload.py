@@ -54,7 +54,9 @@ Strict age_rating rubric:
 - "r": Mature themes, artistic nudity, non-explicit sensuality, or strong violence.
 - "ma": Sexually explicit adult content.
 
-Never refuse to classify or tag adult/explicit artwork; simply assign the accurate rating ("r" or "ma") and objective descriptive tags."""
+Never refuse to classify or tag adult/explicit artwork; simply assign the accurate rating ("r" or "ma") and objective descriptive tags.
+
+IMPORTANT: Always trust the VISIBLE IMAGE PIXELS over any prompt excerpt whenever they conflict (e.g., if the prompt says "pink hair" but the drawn character clearly has orange hair, describe and tag "orange-hair" and DO NOT tag "pink-hair"). Only use the prompt excerpt for generator/style context or details that match what is visibly depicted."""
 
 TEXT_SYSTEM_PROMPT = """You are an artwork cataloging assistant for a personal Pixiv-style gallery.
 You will be given ONLY the positive generation prompt (and optional generator/model metadata) for an AI-generated artwork.
@@ -821,6 +823,139 @@ def archive_uploaded_group(group_info: dict[str, Any], archive_root: Path) -> li
     return moved
 
 
+def wp_ensure_series_ids(cfg: dict[str, Any], auth: dict[str, str], series_names: list[str]) -> list[int]:
+    ids: list[int] = []
+    for raw_name in series_names:
+        name = raw_name.strip()
+        if not name:
+            continue
+        slug = re.sub(r"\s+", "-", name.lower())
+        slug = re.sub(r"[^a-z0-9\-_]", "", slug).strip("-_")
+        if not slug:
+            continue
+        q = urllib.parse.urlencode({"slug": slug})
+        status, existing = http_json(f"{cfg['wp_url']}/wp-json/wp/v2/series?{q}", headers=auth, timeout=20)
+        if status == 200 and isinstance(existing, list) and existing:
+            ids.append(int(existing[0]["id"]))
+            continue
+
+        c_status, created = http_json(
+            f"{cfg['wp_url']}/wp-json/wp/v2/series",
+            method="POST",
+            headers=auth,
+            payload={"name": name, "slug": slug},
+            timeout=20,
+        )
+        if c_status in (200, 201) and isinstance(created, dict) and "id" in created:
+            ids.append(int(created["id"]))
+        elif c_status == 400 and isinstance(created, dict) and created.get("code") == "term_exists":
+            term_id = created.get("data", {}).get("term_id")
+            if term_id:
+                ids.append(int(term_id))
+        else:
+            print(f"[warn] Could not resolve/create series '{name}' (HTTP {c_status}): {created}", file=sys.stderr)
+    return ids
+
+
+def run_backfill_meta(cfg: dict[str, Any], scan_dir: Path, dry_run: bool = False) -> int:
+    """Scan scan_dir recursively for PNGs and backfill missing pix_gen_* post meta on WordPress."""
+    if not scan_dir.is_dir():
+        print(f"[FAIL] Backfill directory does not exist: {scan_dir}", file=sys.stderr)
+        return 1
+
+    auth = wp_auth_headers(cfg)
+    by_stem: dict[str, tuple[Path, dict[str, Any]]] = {}
+    by_seed: dict[str, tuple[Path, dict[str, Any]]] = {}
+    safe_by_name: dict[str, tuple[Path, dict[str, Any]]] = {}
+
+    for png in sorted(scan_dir.rglob("*.png")):
+        if png.name.startswith("."):
+            continue
+        pm = extract_png_metadata(png)
+        if not pm.get("is_ai_detected"):
+            continue
+        by_stem[png.stem.lower()] = (png, pm)
+        safe_name = re.sub(r"[^A-Za-z0-9._-]", "-", png.name).lower()
+        safe_by_name[safe_name] = (png, pm)
+        m_seed = re.search(r"_(\d{6,})$", png.stem)
+        if m_seed:
+            by_seed[m_seed.group(1)] = (png, pm)
+
+    print(f"[info] Indexed {len(by_stem)} AI-metadata PNG(s) from {scan_dir}", file=sys.stderr)
+
+    status, posts = http_json(
+        f"{cfg['wp_url']}/wp-json/wp/v2/posts?per_page=100&status=publish,draft,private&context=edit",
+        headers=auth,
+        timeout=30,
+    )
+    if status != 200 or not isinstance(posts, list):
+        raise RuntimeError(f"Failed to list posts for backfill (HTTP {status}): {posts}")
+
+    report: list[dict[str, Any]] = []
+    for post in posts:
+        pid = int(post.get("id", 0))
+        title = (post.get("title") or {}).get("rendered") or (post.get("title") or {}).get("raw") or f"#{pid}"
+        existing_meta = post.get("meta") if isinstance(post.get("meta"), dict) else {}
+        if existing_meta.get("pix_gen_prompt") or existing_meta.get("pix_gen_generator"):
+            report.append({"post_id": pid, "title": title, "action": "skipped", "reason": "already_has_meta"})
+            continue
+
+        mid = int(post.get("featured_media") or 0)
+        if mid <= 0:
+            report.append({"post_id": pid, "title": title, "action": "skipped", "reason": "no_featured_media"})
+            continue
+
+        m_status, media = http_json(f"{cfg['wp_url']}/wp-json/wp/v2/media/{mid}", headers=auth, timeout=20)
+        if m_status != 200 or not isinstance(media, dict):
+            report.append({"post_id": pid, "title": title, "action": "skipped", "reason": f"media_http_{m_status}"})
+            continue
+
+        source_url = str(media.get("source_url") or "")
+        basename = Path(urllib.parse.urlparse(source_url).path).name.lower()
+        stem = Path(basename).stem
+        # Strip trailing WordPress duplicate suffix like -1 or -scaled
+        clean_stem = re.sub(r"-(scaled|\d+)$", "", stem)
+
+        matched = safe_by_name.get(basename) or by_stem.get(stem) or by_stem.get(clean_stem)
+        if matched is None:
+            m_seed = re.search(r"_(\d{6,})(?:-(?:scaled|\d+))?$", stem)
+            if m_seed:
+                matched = by_seed.get(m_seed.group(1))
+
+        if matched is None:
+            report.append({"post_id": pid, "title": title, "action": "unmatched", "media": basename})
+            continue
+
+        src_path, pm = matched
+        meta_payload = {
+            "pix_gen_generator": str(pm.get("generator") or "")[:200],
+            "pix_gen_model": str(pm.get("model") or "")[:200],
+            "pix_gen_prompt": str(pm.get("positive_prompt") or "")[:4000],
+            "pix_gen_negative_prompt": str(pm.get("negative_prompt") or "")[:4000],
+            "pix_gen_params": str(pm.get("params") or "")[:1000],
+            "pix_gen_show_prompt": True,
+        }
+
+        if dry_run:
+            report.append({"post_id": pid, "title": title, "action": "would_update", "matched_file": str(src_path), "model": meta_payload["pix_gen_model"]})
+            continue
+
+        u_status, u_body = http_json(
+            f"{cfg['wp_url']}/wp-json/wp/v2/posts/{pid}",
+            method="POST",
+            headers=auth,
+            payload={"meta": meta_payload},
+            timeout=30,
+        )
+        if u_status in (200, 201) and isinstance(u_body, dict):
+            report.append({"post_id": pid, "title": title, "action": "updated", "matched_file": src_path.name, "generator": meta_payload["pix_gen_generator"], "model": meta_payload["pix_gen_model"]})
+        else:
+            report.append({"post_id": pid, "title": title, "action": "error", "http": u_status, "detail": str(u_body)[:200]})
+
+    print(json.dumps(report, indent=2))
+    return 0
+
+
 def wp_ensure_tag_ids(cfg: dict[str, Any], auth: dict[str, str], tags: list[str]) -> list[int]:
     ids: list[int] = []
     for slug in tags:
@@ -990,7 +1125,9 @@ def main() -> int:
     parser.add_argument("--rating", choices=VALID_RATINGS, help="Override age rating")
     parser.add_argument("--origin", choices=VALID_ORIGINS, help="Override AI origin")
     parser.add_argument("--category", help="Override comma-separated category slugs/names")
+    parser.add_argument("--series", help="Optional comma-separated series slugs/names to assign (creates if missing)")
     parser.add_argument("--tags", help="Override comma-separated tags (no # needed)")
+    parser.add_argument("--backfill-meta", metavar="DIR", help="Scan DIR recursively for PNGs and backfill missing pix_gen_* post meta on matching WordPress posts")
     parser.add_argument("--title", help="Override post title")
     parser.add_argument("--model", help="Override local MLX model ID")
     parser.add_argument("--no-vision", action="store_true", help="Skip local LLM; rely on PNG metadata and flags")
@@ -1004,6 +1141,9 @@ def main() -> int:
 
     if args.check:
         return run_check(cfg)
+
+    if args.backfill_meta:
+        return run_backfill_meta(cfg, Path(args.backfill_meta).expanduser().resolve(), dry_run=args.dry_run)
 
     groups_info: list[dict[str, Any]] = []
     if args.inbox_dir:
@@ -1155,6 +1295,10 @@ def main() -> int:
                 post_payload["ai_origins"] = [origin_id]
             if gen_meta_payload:
                 post_payload["meta"] = gen_meta_payload
+            if args.series:
+                series_ids = wp_ensure_series_ids(cfg, auth, [s.strip() for s in args.series.split(",") if s.strip()])
+                if series_ids:
+                    post_payload["series"] = series_ids
 
             p_status, created_post = http_json(
                 f"{cfg['wp_url']}/wp-json/wp/v2/posts",

@@ -68,6 +68,37 @@
 			}
 		}
 
+		// Single-artwork keyboard shortcuts (←/→ prev/next artwork, B bookmark).
+		document.addEventListener('keydown', function (event) {
+			if (event.metaKey || event.ctrlKey || event.altKey) {
+				return;
+			}
+			var target = event.target;
+			if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+				return;
+			}
+			var lb = document.getElementById('pix-lightbox');
+			if (lb && !lb.hidden) {
+				return;
+			}
+			if (event.key === 'ArrowLeft') {
+				var prevLink = document.querySelector('.pix-post-nav a[rel="prev"]');
+				if (prevLink && prevLink.href) {
+					window.location.href = prevLink.href;
+				}
+			} else if (event.key === 'ArrowRight') {
+				var nextLink = document.querySelector('.pix-post-nav a[rel="next"]');
+				if (nextLink && nextLink.href) {
+					window.location.href = nextLink.href;
+				}
+			} else if (event.key === 'b' || event.key === 'B') {
+				var bmBtn = document.querySelector('.pix-sidebar-card .pix-bookmark-btn[data-pix-bookmark-post]');
+				if (bmBtn) {
+					bmBtn.click();
+				}
+			}
+		});
+
 		// Lightbox setup on single artwork pages.
 		var lightbox = document.getElementById('pix-lightbox');
 		var lbImg = document.getElementById('pix-lightbox-img');

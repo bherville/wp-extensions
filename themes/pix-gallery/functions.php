@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.1.3' );
+define( 'PIX_THEME_VERSION', '1.2.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 
@@ -108,6 +108,140 @@ function pix_theme_get_bookmarks_url(): string {
 
 	return '';
 }
+
+/**
+ * Retrieve featured image pixel dimensions and simplified aspect ratio for display.
+ *
+ * @return array{width: int, height: int, ratio: string}|null
+ */
+function pix_theme_get_artwork_dimensions( int $post_id ): ?array {
+	$thumb_id = get_post_thumbnail_id( $post_id );
+	if ( $thumb_id <= 0 ) {
+		return null;
+	}
+
+	$meta = wp_get_attachment_metadata( $thumb_id );
+	if ( ! is_array( $meta ) || empty( $meta['width'] ) || empty( $meta['height'] ) ) {
+		return null;
+	}
+
+	$w = (int) $meta['width'];
+	$h = (int) $meta['height'];
+	if ( $w <= 0 || $h <= 0 ) {
+		return null;
+	}
+
+	$a = $w;
+	$b = $h;
+	while ( 0 !== $b ) {
+		$t = $a % $b;
+		$a = $b;
+		$b = $t;
+	}
+	$gcd = max( 1, $a );
+	$rw  = intdiv( $w, $gcd );
+	$rh  = intdiv( $h, $gcd );
+
+	if ( $rw <= 24 && $rh <= 24 ) {
+		$ratio = $rw . ':' . $rh;
+	} else {
+		$ratio = number_format( $w / $h, 2 ) . ':1';
+	}
+
+	return array(
+		'width'  => $w,
+		'height' => $h,
+		'ratio'  => $ratio,
+	);
+}
+
+/**
+ * Output clean meta description and ImageObject JSON-LD on guest-safe views (omitted on R/MA).
+ */
+function pix_theme_output_seo_and_schema(): void {
+	if ( is_admin() || is_feed() ) {
+		return;
+	}
+
+	$site_name = wp_strip_all_tags( get_bloginfo( 'name' ) );
+	$desc      = '';
+
+	if ( is_front_page() || is_home() ) {
+		$desc = wp_strip_all_tags( get_bloginfo( 'description' ) );
+	} elseif ( is_category() || is_tag() || is_tax( 'pix_series' ) ) {
+		$term_desc = wp_strip_all_tags( term_description() );
+		$desc      = wp_html_excerpt( trim( $term_desc ), 160, '…' );
+	} elseif ( is_singular( 'post' ) ) {
+		$post_id = get_queried_object_id();
+		if ( $post_id <= 0 ) {
+			return;
+		}
+
+		$is_guest_safe = ! function_exists( 'pix_can_view_post' ) || pix_can_view_post( $post_id, 0 );
+		$rating_slug   = function_exists( 'pix_get_post_rating' ) ? pix_get_post_rating( $post_id )['slug'] : 'g';
+		if ( ! $is_guest_safe || 'ma' === $rating_slug ) {
+			return;
+		}
+
+		$seo_override = trim( (string) get_post_meta( $post_id, 'advanced_seo_description', true ) );
+		$raw_excerpt  = has_excerpt( $post_id ) ? get_the_excerpt( $post_id ) : get_post_field( 'post_content', $post_id );
+		$clean_text   = trim( preg_replace( '/\s+/', ' ', wp_strip_all_tags( strip_shortcodes( (string) $raw_excerpt ) ) ) );
+		if ( '' === $clean_text ) {
+			$clean_text = sprintf(
+				/* translators: 1: Artwork title, 2: Site name */
+				__( '%1$s — artwork on %2$s', 'pix-gallery' ),
+				wp_strip_all_tags( get_the_title( $post_id ) ),
+				$site_name
+			);
+		}
+		$desc = wp_html_excerpt( $clean_text, 160, '…' );
+
+		if ( '' === $seo_override && '' !== $desc ) {
+			echo '<meta name="description" content="' . esc_attr( $desc ) . "\" />\n";
+		}
+
+		if ( has_post_thumbnail( $post_id ) ) {
+			$full_url  = (string) get_the_post_thumbnail_url( $post_id, 'full' );
+			$thumb_url = (string) get_the_post_thumbnail_url( $post_id, 'pix-card' );
+			$dims      = pix_theme_get_artwork_dimensions( $post_id );
+			$tags      = get_the_tags( $post_id );
+			$author_id = (int) get_post_field( 'post_author', $post_id );
+
+			$schema = array(
+				'@context'      => 'https://schema.org',
+				'@type'         => 'ImageObject',
+				'name'          => wp_strip_all_tags( get_the_title( $post_id ) ),
+				'description'   => '' !== $seo_override ? $seo_override : $desc,
+				'url'           => get_permalink( $post_id ),
+				'contentUrl'    => $full_url,
+				'thumbnailUrl'  => $thumb_url ?: $full_url,
+				'datePublished' => get_the_date( 'c', $post_id ),
+				'dateModified'  => get_the_modified_date( 'c', $post_id ),
+				'author'        => array(
+					'@type' => 'Person',
+					'name'  => get_the_author_meta( 'display_name', $author_id ),
+				),
+			);
+
+			if ( null !== $dims ) {
+				$schema['width']  = $dims['width'];
+				$schema['height'] = $dims['height'];
+			}
+
+			if ( ! empty( $tags ) && ! is_wp_error( $tags ) ) {
+				$schema['keywords'] = implode( ', ', wp_list_pluck( $tags, 'name' ) );
+			}
+
+			echo '<script type="application/ld+json">' . wp_json_encode( $schema, JSON_UNESCAPED_SLASHES | JSON_UNESCAPED_UNICODE ) . "</script>\n";
+		}
+		return;
+	}
+
+	if ( '' !== $desc ) {
+		echo '<meta name="description" content="' . esc_attr( $desc ) . "\" />\n";
+	}
+}
+add_action( 'wp_head', 'pix_theme_output_seo_and_schema', 5 );
 
 /**
  * Query related artworks sharing tags or categories with fallback to recent allowed posts.

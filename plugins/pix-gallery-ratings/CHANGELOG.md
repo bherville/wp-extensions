@@ -1,5 +1,14 @@
 # pix-gallery-ratings
 
+## 1.2.0
+
+### Minor Changes
+
+- - **Series / Collections (`pix-gallery-ratings` + `pix-gallery`):** Register the `pix_series` taxonomy (`rest_base: series`, `/series/<slug>/`) with `pix_get_post_series_context()`, add a Series card with *Part X of Y* and Prev/Next-in-Series navigation on artwork pages, and show a Series filter row in the gallery bar whenever series exist.
+  - **Image Resolution & Keyboard Shortcuts (`pix-gallery`):** Display artwork pixel dimensions, aspect ratio chip, and **Full Res** link in the sidebar; add `←`/`→` for Previous/Next artwork and `B` to toggle Bookmark on single artwork views.
+  - **Clean SEO & `ImageObject` JSON-LD (`pix-gallery`):** Output `<meta name="description">` and schema.org `ImageObject` JSON-LD on guest-safe (`G`–`PG-13`) artworks while automatically omitting them on `R`/`MA` posts.
+  - **CI Modernization:** Upgrade GitHub Actions (`checkout`, `setup-node`, `upload-artifact`) to `v7` to clear Node.js 20 deprecation warnings.
+
 ## 1.1.0
 
 ### Minor Changes
