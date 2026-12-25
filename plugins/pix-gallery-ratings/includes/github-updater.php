@@ -121,6 +121,20 @@ function pix_ratings_fetch_latest_github_release( bool $force = false ): ?array 
 }
 
 /**
+ * Return branded plugin icon URLs for WordPress Updates and plugin info modals.
+ *
+ * @return array{svg: string, 2x: string, 1x: string, default: string}
+ */
+function pix_ratings_get_plugin_icons(): array {
+	return array(
+		'svg'     => PIX_RATINGS_URL . 'assets/icon.svg',
+		'2x'      => PIX_RATINGS_URL . 'assets/icon-256x256.png',
+		'1x'      => PIX_RATINGS_URL . 'assets/icon-128x128.png',
+		'default' => PIX_RATINGS_URL . 'assets/icon-256x256.png',
+	);
+}
+
+/**
  * Provide update metadata to WordPress via Update URI (`github.com`).
  *
  * @param array<string, mixed>|false $update      Existing update data.
@@ -146,6 +160,7 @@ function pix_ratings_check_github_update( $update, array $plugin_data, string $p
 		'version'      => $remote_version,
 		'url'          => ( null !== $release ) ? $release['url'] : 'https://github.com/' . PIX_RATINGS_GH_REPO,
 		'package'      => $has_update ? $release['package'] : '',
+		'icons'        => pix_ratings_get_plugin_icons(),
 		'tested'       => '7.2',
 		'requires_php' => '8.0',
 	);
@@ -186,6 +201,7 @@ function pix_ratings_plugin_info_modal( $result, string $action, object $args ) 
 	$info->tested        = '7.2';
 	$info->last_updated  = $release['published_at'];
 	$info->download_link = $release['package'];
+	$info->icons         = pix_ratings_get_plugin_icons();
 	$info->sections      = array(
 		'description' => esc_html__( 'Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.', 'pix-gallery-ratings' ),
 		'changelog'   => '' !== $release['body']

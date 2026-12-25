@@ -221,6 +221,72 @@
 	border: 1px solid rgba(22, 163, 74, 0.35);
 }
 
+.pix-prefs-form {
+	display: flex;
+	flex-direction: column;
+	gap: 22px;
+}
+
+.pix-prefs-group {
+	padding: 22px;
+	border-radius: 14px;
+	background: var(--pix-surface-alt, #f6f7f9);
+	border: 1px solid var(--pix-border, #e5e7eb);
+	display: flex;
+	flex-direction: column;
+	gap: 20px;
+}
+
+.pix-prefs-group-head h3 {
+	margin: 0 0 4px;
+	font-size: 18px;
+	font-weight: 800;
+	line-height: 1.25;
+	color: var(--pix-ink, #1f1f1f);
+}
+
+.pix-prefs-group-head p {
+	margin: 0;
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--pix-muted, #5c6370);
+}
+
+.pix-prefs-subsection {
+	border: 0;
+	margin: 0;
+	padding: 18px 0 0;
+	border-top: 1px solid var(--pix-border, #e5e7eb);
+}
+
+.pix-prefs-subhead {
+	display: block;
+	width: 100%;
+	padding: 0;
+	margin: 0 0 10px;
+	font-size: 12px;
+	font-weight: 800;
+	letter-spacing: 0.05em;
+	text-transform: uppercase;
+	color: var(--pix-muted, #5c6370);
+}
+
+.pix-prefs-subdesc {
+	margin: -4px 0 12px;
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--pix-muted, #5c6370);
+}
+
+.pix-prefs-group .pix-radio-card {
+	background: var(--pix-surface, #ffffff);
+}
+
+.pix-prefs-group .pix-radio-card.is-selected {
+	border-color: var(--pix-accent, #0096fa);
+	background: rgba(0, 150, 250, 0.08);
+}
+
 .pix-prefs-section {
 	border: 0;
 	margin: 0 0 26px;
@@ -314,9 +380,52 @@
 }
 
 /* Live Blur Preview */
+.pix-blur-demo-panel {
+	margin-top: 14px;
+	padding: 14px;
+	border-radius: 12px;
+	background: var(--pix-surface, #ffffff);
+	border: 1px solid var(--pix-border, #e5e7eb);
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 16px;
+}
+
 .pix-blur-demo {
 	margin-top: 16px;
 	max-width: 280px;
+}
+
+.pix-blur-demo-panel .pix-blur-demo {
+	margin-top: 0;
+	width: 220px;
+	max-width: 100%;
+	flex-shrink: 0;
+}
+
+.pix-blur-demo-panel .pix-blur-wrap {
+	height: 126px;
+}
+
+.pix-blur-demo-copy {
+	flex: 1;
+	min-width: 180px;
+	display: flex;
+	flex-direction: column;
+	gap: 4px;
+}
+
+.pix-blur-demo-copy strong {
+	font-size: 14px;
+	font-weight: 700;
+	color: var(--pix-ink, #1f1f1f);
+}
+
+.pix-blur-demo-copy span {
+	font-size: 13px;
+	line-height: 1.45;
+	color: var(--pix-muted, #5c6370);
 }
 
 .pix-blur-demo-label {

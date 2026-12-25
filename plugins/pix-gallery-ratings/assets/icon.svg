@@ -1,0 +1,62 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256" role="img" aria-label="Pix Gallery &amp; Content Ratings">
+  <defs>
+    <linearGradient id="bgGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#0096fa" />
+      <stop offset="52%" stop-color="#3b82f6" />
+      <stop offset="100%" stop-color="#7c3aed" />
+    </linearGradient>
+    <linearGradient id="cardGrad" x1="0%" y1="0%" x2="0%" y2="100%">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.96" />
+      <stop offset="100%" stop-color="#eef2ff" stop-opacity="0.92" />
+    </linearGradient>
+    <linearGradient id="mtnGrad" x1="0%" y1="0%" x2="100%" y2="100%">
+      <stop offset="0%" stop-color="#2563eb" />
+      <stop offset="100%" stop-color="#7c3aed" />
+    </linearGradient>
+    <filter id="softShadow" x="-15%" y="-15%" width="130%" height="140%">
+      <feDropShadow dx="0" dy="8" stdDeviation="10" flood-color="#0f172a" flood-opacity="0.24" />
+    </filter>
+    <clipPath id="artClip">
+      <rect x="52" y="58" width="132" height="106" rx="14" />
+    </clipPath>
+    <clipPath id="bgClip">
+      <rect x="0" y="0" width="256" height="256" rx="54" />
+    </clipPath>
+  </defs>
+
+  <g clip-path="url(#bgClip)">
+    <!-- Rounded gradient backdrop -->
+    <rect x="0" y="0" width="256" height="256" fill="url(#bgGrad)" />
+
+    <!-- Subtle specular glow -->
+    <circle cx="62" cy="48" r="76" fill="#ffffff" fill-opacity="0.12" />
+
+    <!-- Frosted gallery frame card -->
+    <g filter="url(#softShadow)">
+      <rect x="38" y="44" width="160" height="156" rx="22" fill="url(#cardGrad)" />
+
+      <!-- Artwork viewport -->
+      <g clip-path="url(#artClip)">
+        <rect x="52" y="58" width="132" height="106" fill="#dbeafe" />
+        <!-- Sun -->
+        <circle cx="152" cy="88" r="16" fill="#f59e0b" />
+        <!-- Far mountain -->
+        <path d="M52 164 L104 104 L148 164 Z" fill="#60a5fa" />
+        <!-- Main mountain -->
+        <path d="M98 164 L142 114 L184 164 Z" fill="url(#mtnGrad)" />
+        <!-- AI 4-point sparkle -->
+        <path d="M84 72 C85.5 82 88 84.5 98 86 C88 87.5 85.5 90 84 100 C82.5 90 80 87.5 70 86 C80 84.5 82.5 82 84 72 Z" fill="#7c3aed" />
+      </g>
+
+      <!-- Minimal metadata bars under image -->
+      <rect x="56" y="176" width="66" height="10" rx="5" fill="#94a3b8" fill-opacity="0.55" />
+      <rect x="132" y="176" width="32" height="10" rx="5" fill="#0096fa" fill-opacity="0.7" />
+    </g>
+
+    <!-- Rating / approval shield badge -->
+    <g filter="url(#softShadow)">
+      <path d="M188 134 L224 147 C224 182 210 207 188 220 C166 207 152 182 152 147 Z" fill="#e11d48" stroke="#ffffff" stroke-width="7" stroke-linejoin="round" />
+      <path d="M174 176 L184 186 L204 165" fill="none" stroke="#ffffff" stroke-width="9" stroke-linecap="round" stroke-linejoin="round" />
+    </g>
+  </g>
+</svg>

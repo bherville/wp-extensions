@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.6.0
+
+### Minor Changes
+
+- Redesign the `/preferences/` (`[pix_content_preferences]`) UI with clean **Content Ratings** and **AI & Discovery** sections/subsections (removing the numbered list while preserving cards, badges, and live blur preview), and add a custom branded plugin icon (`icon.svg`, `icon-128x128.png`, `icon-256x256.png`) wired into WP Admin Updates and plugin info modals.
+
 ## 1.5.0
 
 ### Minor Changes

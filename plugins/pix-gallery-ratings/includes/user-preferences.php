@@ -562,80 +562,100 @@ function pix_render_frontend_prefs_shortcode(): string {
 			<?php wp_nonce_field( 'pix_save_frontend_prefs', 'pix_frontend_prefs_nonce' ); ?>
 			<input type="hidden" name="pix_frontend_prefs_action" value="1" />
 
-			<fieldset class="pix-prefs-section">
-				<legend><?php esc_html_e( '1. Maximum Allowed Age Rating', 'pix-gallery-ratings' ); ?></legend>
-				<div class="pix-radio-grid pix-rating-grid">
-					<?php foreach ( $levels as $slug => $meta ) : ?>
-						<label class="pix-radio-card <?php echo ( $prefs['max_rating'] === $slug ) ? 'is-selected' : ''; ?>">
-							<input
-								type="radio"
-								name="pix_max_rating"
-								value="<?php echo esc_attr( $slug ); ?>"
-								data-rating-input="1"
-								<?php checked( $prefs['max_rating'], $slug ); ?>
-							/>
-							<span class="pix-badge pix-badge-rating pix-rating-<?php echo esc_attr( $slug ); ?>"><?php echo esc_html( $meta['label'] ); ?></span>
-							<span class="pix-radio-card-title"><?php echo esc_html( $meta['name'] ); ?></span>
-							<span class="pix-radio-card-desc"><?php echo esc_html( $meta['description'] ); ?></span>
-						</label>
-					<?php endforeach; ?>
-				</div>
-			</fieldset>
-
-			<fieldset class="pix-prefs-section">
-				<legend><?php esc_html_e( '2. MA / Explicit Artwork Display', 'pix-gallery-ratings' ); ?></legend>
-				<div class="pix-radio-grid pix-mode-grid">
-					<?php foreach ( $modes as $mode_key => $mode_meta ) : ?>
-						<label class="pix-radio-card <?php echo ( $prefs['ma_mode'] === $mode_key ) ? 'is-selected' : ''; ?>">
-							<input
-								type="radio"
-								name="pix_ma_mode"
-								value="<?php echo esc_attr( $mode_key ); ?>"
-								data-ma-mode-input="1"
-								<?php checked( $prefs['ma_mode'], $mode_key ); ?>
-							/>
-							<span class="pix-radio-card-title"><?php echo esc_html( $mode_meta['label'] ); ?></span>
-							<span class="pix-radio-card-desc"><?php echo esc_html( $mode_meta['description'] ); ?></span>
-						</label>
-					<?php endforeach; ?>
+			<section class="pix-prefs-group" aria-labelledby="pix-group-ratings-heading">
+				<div class="pix-prefs-group-head">
+					<h3 id="pix-group-ratings-heading"><?php esc_html_e( 'Content Ratings', 'pix-gallery-ratings' ); ?></h3>
+					<p><?php esc_html_e( 'Control which age ratings appear across galleries, archives, search, and direct links.', 'pix-gallery-ratings' ); ?></p>
 				</div>
 
-				<div class="pix-blur-demo" aria-label="<?php esc_attr_e( 'Blur behavior preview', 'pix-gallery-ratings' ); ?>">
-					<span class="pix-blur-demo-label"><?php esc_html_e( 'Live Blur Preview', 'pix-gallery-ratings' ); ?></span>
-					<div class="pix-blur-wrap <?php echo ( 'show' === $prefs['ma_mode'] ) ? 'is-revealed' : 'is-blurred'; ?>" data-pix-blur-preview="1">
-						<div class="pix-blur-inner">
-							<div class="pix-preview-art" role="img" aria-label="<?php esc_attr_e( 'Sample gradient illustration preview', 'pix-gallery-ratings' ); ?>">
-								<span>MA</span>
+				<fieldset class="pix-prefs-subsection">
+					<legend class="pix-prefs-subhead"><?php esc_html_e( 'Maximum Age Rating', 'pix-gallery-ratings' ); ?></legend>
+					<div class="pix-radio-grid pix-rating-grid">
+						<?php foreach ( $levels as $slug => $meta ) : ?>
+							<label class="pix-radio-card <?php echo ( $prefs['max_rating'] === $slug ) ? 'is-selected' : ''; ?>">
+								<input
+									type="radio"
+									name="pix_max_rating"
+									value="<?php echo esc_attr( $slug ); ?>"
+									data-rating-input="1"
+									<?php checked( $prefs['max_rating'], $slug ); ?>
+								/>
+								<span class="pix-badge pix-badge-rating pix-rating-<?php echo esc_attr( $slug ); ?>"><?php echo esc_html( $meta['label'] ); ?></span>
+								<span class="pix-radio-card-title"><?php echo esc_html( $meta['name'] ); ?></span>
+								<span class="pix-radio-card-desc"><?php echo esc_html( $meta['description'] ); ?></span>
+							</label>
+						<?php endforeach; ?>
+					</div>
+				</fieldset>
+
+				<fieldset class="pix-prefs-subsection">
+					<legend class="pix-prefs-subhead"><?php esc_html_e( 'MA / Explicit Display', 'pix-gallery-ratings' ); ?></legend>
+					<p class="pix-prefs-subdesc"><?php esc_html_e( 'Choose whether MA (Explicit) artwork is completely hidden, blurred until clicked, or displayed clearly.', 'pix-gallery-ratings' ); ?></p>
+					<div class="pix-radio-grid pix-mode-grid">
+						<?php foreach ( $modes as $mode_key => $mode_meta ) : ?>
+							<label class="pix-radio-card <?php echo ( $prefs['ma_mode'] === $mode_key ) ? 'is-selected' : ''; ?>">
+								<input
+									type="radio"
+									name="pix_ma_mode"
+									value="<?php echo esc_attr( $mode_key ); ?>"
+									data-ma-mode-input="1"
+									<?php checked( $prefs['ma_mode'], $mode_key ); ?>
+								/>
+								<span class="pix-radio-card-title"><?php echo esc_html( $mode_meta['label'] ); ?></span>
+								<span class="pix-radio-card-desc"><?php echo esc_html( $mode_meta['description'] ); ?></span>
+							</label>
+						<?php endforeach; ?>
+					</div>
+
+					<div class="pix-blur-demo-panel" aria-label="<?php esc_attr_e( 'Blur behavior preview', 'pix-gallery-ratings' ); ?>">
+						<div class="pix-blur-demo">
+							<div class="pix-blur-wrap <?php echo ( 'show' === $prefs['ma_mode'] ) ? 'is-revealed' : 'is-blurred'; ?>" data-pix-blur-preview="1">
+								<div class="pix-blur-inner">
+									<div class="pix-preview-art" role="img" aria-label="<?php esc_attr_e( 'Sample gradient illustration preview', 'pix-gallery-ratings' ); ?>">
+										<span>MA</span>
+									</div>
+								</div>
+								<button type="button" class="pix-blur-overlay" aria-pressed="<?php echo ( 'show' === $prefs['ma_mode'] ) ? 'true' : 'false'; ?>">
+									<span class="pix-blur-pill">MA &middot; <?php esc_html_e( 'Explicit', 'pix-gallery-ratings' ); ?></span>
+									<span class="pix-blur-cta"><?php esc_html_e( 'Click to unblur preview', 'pix-gallery-ratings' ); ?></span>
+								</button>
+								<button type="button" class="pix-reblur-btn" aria-label="<?php esc_attr_e( 'Re-blur preview', 'pix-gallery-ratings' ); ?>">
+									<?php esc_html_e( 'Re-blur', 'pix-gallery-ratings' ); ?>
+								</button>
 							</div>
 						</div>
-						<button type="button" class="pix-blur-overlay" aria-pressed="<?php echo ( 'show' === $prefs['ma_mode'] ) ? 'true' : 'false'; ?>">
-							<span class="pix-blur-pill">MA &middot; <?php esc_html_e( 'Explicit', 'pix-gallery-ratings' ); ?></span>
-							<span class="pix-blur-cta"><?php esc_html_e( 'Click to unblur preview', 'pix-gallery-ratings' ); ?></span>
-						</button>
-						<button type="button" class="pix-reblur-btn" aria-label="<?php esc_attr_e( 'Re-blur preview', 'pix-gallery-ratings' ); ?>">
-							<?php esc_html_e( 'Re-blur', 'pix-gallery-ratings' ); ?>
-						</button>
+						<div class="pix-blur-demo-copy">
+							<strong><?php esc_html_e( 'Live Blur Preview', 'pix-gallery-ratings' ); ?></strong>
+							<span><?php esc_html_e( 'Click the sample card to test unblurring and re-blurring.', 'pix-gallery-ratings' ); ?></span>
+						</div>
 					</div>
-				</div>
-			</fieldset>
+				</fieldset>
+			</section>
 
-			<fieldset class="pix-prefs-section">
-				<legend><?php esc_html_e( '3. Default AI-Generated Filter', 'pix-gallery-ratings' ); ?></legend>
-				<div class="pix-radio-grid pix-ai-grid">
-					<?php foreach ( $ai_opt as $filter_key => $filter_meta ) : ?>
-						<label class="pix-radio-card <?php echo ( $prefs['ai_filter'] === $filter_key ) ? 'is-selected' : ''; ?>">
-							<input
-								type="radio"
-								name="pix_ai_filter"
-								value="<?php echo esc_attr( $filter_key ); ?>"
-								<?php checked( $prefs['ai_filter'], $filter_key ); ?>
-							/>
-							<span class="pix-radio-card-title"><?php echo esc_html( $filter_meta['label'] ); ?></span>
-							<span class="pix-radio-card-desc"><?php echo esc_html( $filter_meta['description'] ); ?></span>
-						</label>
-					<?php endforeach; ?>
+			<section class="pix-prefs-group" aria-labelledby="pix-group-ai-heading">
+				<div class="pix-prefs-group-head">
+					<h3 id="pix-group-ai-heading"><?php esc_html_e( 'AI & Discovery', 'pix-gallery-ratings' ); ?></h3>
+					<p><?php esc_html_e( 'Set your default feed filter for AI-generated and original artwork (always overridable in the filter bar).', 'pix-gallery-ratings' ); ?></p>
 				</div>
-			</fieldset>
+
+				<fieldset class="pix-prefs-subsection">
+					<legend class="pix-prefs-subhead"><?php esc_html_e( 'Default AI Origin Filter', 'pix-gallery-ratings' ); ?></legend>
+					<div class="pix-radio-grid pix-ai-grid">
+						<?php foreach ( $ai_opt as $filter_key => $filter_meta ) : ?>
+							<label class="pix-radio-card <?php echo ( $prefs['ai_filter'] === $filter_key ) ? 'is-selected' : ''; ?>">
+								<input
+									type="radio"
+									name="pix_ai_filter"
+									value="<?php echo esc_attr( $filter_key ); ?>"
+									<?php checked( $prefs['ai_filter'], $filter_key ); ?>
+								/>
+								<span class="pix-radio-card-title"><?php echo esc_html( $filter_meta['label'] ); ?></span>
+								<span class="pix-radio-card-desc"><?php echo esc_html( $filter_meta['description'] ); ?></span>
+							</label>
+						<?php endforeach; ?>
+					</div>
+				</fieldset>
+			</section>
 
 			<div class="pix-prefs-actions">
 				<button type="submit" class="pix-btn pix-btn-primary">
