@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.8.1
+
+### Patch Changes
+
+- Support comma-separated multi-select values for `?rating=` (e.g., `?rating=g,pg`) and `?origin=` (e.g., `?origin=ai-generated,ai-assisted`) in server-side query filtering. Mixed rating lists safely filter to allowed tiers only; the restricted notice triggers only when every requested valid rating is disallowed.
+
 ## 1.8.0
 
 ### Minor Changes

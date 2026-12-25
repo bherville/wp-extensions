@@ -1,5 +1,12 @@
 # pix-gallery
 
+## 1.7.0
+
+### Minor Changes
+
+- Enable **multi-select across all gallery filters** (`Origin`, `Rating`, `Category`, `Series`, and `Tag`): selecting multiple values within a group matches **any** of them (OR / `IN`, e.g., `G` + `PG`), while combining across groups matches **all** (AND).
+- Render individual removable active-filter pills (remove one value without clearing the rest of the group), emit readable comma-separated URL parameters (`/?rating=g,pg&category_name=anime,portraits`), and keep **Slideshow View** pagination and browser Back/Forward history fully synced.
+
 ## 1.6.0
 
 ### Minor Changes

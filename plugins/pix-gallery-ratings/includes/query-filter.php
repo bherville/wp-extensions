@@ -8,23 +8,72 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Determine whether the current request targets a rating term the user is not allowed to see.
+ * Parse a comma-separated query parameter into a deduplicated array of sanitized keys.
+ *
+ * @return array<int, string>
+ */
+function pix_parse_query_slug_list( string $raw, int $max = 25 ): array {
+	$parts = explode( ',', $raw );
+	$out   = array();
+	$seen  = array();
+
+	foreach ( $parts as $part ) {
+		$key = sanitize_key( trim( $part ) );
+		if ( '' === $key || isset( $seen[ $key ] ) ) {
+			continue;
+		}
+		$seen[ $key ] = true;
+		$out[]        = $key;
+		if ( count( $out ) >= $max ) {
+			break;
+		}
+	}
+
+	return $out;
+}
+
+/**
+ * Determine whether the current request targets rating term(s) the user is not allowed to see.
  */
 function pix_get_restricted_requested_rating(): ?string {
-	$prefs = pix_get_effective_prefs();
+	$prefs  = pix_get_effective_prefs();
+	$levels = pix_get_rating_levels();
 
-	$requested = '';
 	if ( is_tax( 'age_rating' ) ) {
 		$term = get_queried_object();
 		if ( $term instanceof WP_Term ) {
 			$requested = sanitize_key( $term->slug );
+			if ( '' !== $requested && in_array( $requested, $prefs['disallowed_ratings'], true ) ) {
+				return $requested;
+			}
 		}
-	} elseif ( isset( $_GET['rating'] ) ) {
-		$requested = sanitize_key( wp_unslash( $_GET['rating'] ) );
+		return null;
 	}
 
-	if ( '' !== $requested && in_array( $requested, $prefs['disallowed_ratings'], true ) ) {
-		return $requested;
+	if ( isset( $_GET['rating'] ) ) {
+		$req_list = pix_parse_query_slug_list( (string) wp_unslash( $_GET['rating'] ) );
+		$valid    = array();
+		$allowed  = array();
+		$first_no = null;
+
+		foreach ( $req_list as $slug ) {
+			if ( ! isset( $levels[ $slug ] ) ) {
+				continue;
+			}
+			$valid[] = $slug;
+			if ( in_array( $slug, $prefs['disallowed_ratings'], true ) ) {
+				if ( null === $first_no ) {
+					$first_no = $slug;
+				}
+			} elseif ( in_array( $slug, $prefs['allowed_ratings'], true ) ) {
+				$allowed[] = $slug;
+			}
+		}
+
+		// Only block with a restricted notice when every requested valid rating is disallowed.
+		if ( ! empty( $valid ) && empty( $allowed ) && null !== $first_no ) {
+			return $first_no;
+		}
 	}
 
 	return null;
@@ -52,54 +101,77 @@ function pix_build_rating_tax_clauses( bool $include_get_filters = true ): array
 	}
 
 	if ( $include_get_filters ) {
-		// ?rating=<slug> — only honor if allowed by the user's preferences.
+		// ?rating=<slug[,slug]> — only honor values allowed by the user's preferences.
 		if ( isset( $_GET['rating'] ) ) {
-			$req_rating = sanitize_key( wp_unslash( $_GET['rating'] ) );
-			if ( isset( $levels[ $req_rating ] ) ) {
-				if ( in_array( $req_rating, $prefs['allowed_ratings'], true ) ) {
+			$req_ratings = pix_parse_query_slug_list( (string) wp_unslash( $_GET['rating'] ) );
+			$valid_req   = array();
+			$allowed_req = array();
+
+			foreach ( $req_ratings as $slug ) {
+				if ( ! isset( $levels[ $slug ] ) ) {
+					continue;
+				}
+				$valid_req[] = $slug;
+				if ( in_array( $slug, $prefs['allowed_ratings'], true ) ) {
+					$allowed_req[] = $slug;
+				}
+			}
+
+			if ( ! empty( $allowed_req ) ) {
+				$clauses[] = array(
+					'taxonomy' => 'age_rating',
+					'field'    => 'slug',
+					'terms'    => $allowed_req,
+					'operator' => 'IN',
+				);
+			} elseif ( ! empty( $valid_req ) ) {
+				// All requested valid ratings are disallowed: force zero results without leaking.
+				$clauses[] = array(
+					'taxonomy' => 'age_rating',
+					'field'    => 'slug',
+					'terms'    => array( '__pix_blocked__' ),
+					'operator' => 'IN',
+				);
+			}
+		}
+
+		// ?origin=<slug[,slug]> overrides user's default AI filter for this view.
+		$req_origins = isset( $_GET['origin'] ) ? pix_parse_query_slug_list( (string) wp_unslash( $_GET['origin'] ) ) : array();
+		if ( in_array( 'all', $req_origins, true ) ) {
+			// Explicitly show all origins on this view.
+		} else {
+			$valid_origins = array_values(
+				array_filter(
+					$req_origins,
+					static function ( string $slug ) use ( $origins ): bool {
+						return isset( $origins[ $slug ] );
+					}
+				)
+			);
+			if ( ! empty( $valid_origins ) ) {
+				$clauses[] = array(
+					'taxonomy' => 'ai_origin',
+					'field'    => 'slug',
+					'terms'    => $valid_origins,
+					'operator' => 'IN',
+				);
+			} elseif ( empty( $req_origins ) ) {
+				if ( 'hide_ai' === $prefs['ai_filter'] && ! is_tax( 'ai_origin' ) ) {
 					$clauses[] = array(
-						'taxonomy' => 'age_rating',
+						'taxonomy' => 'ai_origin',
 						'field'    => 'slug',
-						'terms'    => array( $req_rating ),
-						'operator' => 'IN',
+						'terms'    => array( 'ai-generated' ),
+						'operator' => 'NOT IN',
 					);
-				} else {
-					// Disallowed rating explicitly requested: force zero results without leaking.
+				} elseif ( 'only_ai' === $prefs['ai_filter'] && ! is_tax( 'ai_origin' ) ) {
 					$clauses[] = array(
-						'taxonomy' => 'age_rating',
+						'taxonomy' => 'ai_origin',
 						'field'    => 'slug',
-						'terms'    => array( '__pix_blocked__' ),
+						'terms'    => array( 'ai-generated' ),
 						'operator' => 'IN',
 					);
 				}
 			}
-		}
-
-		// ?origin=<slug> overrides user's default AI filter for this view.
-		$req_origin = isset( $_GET['origin'] ) ? sanitize_key( wp_unslash( $_GET['origin'] ) ) : '';
-		if ( 'all' === $req_origin ) {
-			// Explicitly show all origins on this view.
-		} elseif ( '' !== $req_origin && isset( $origins[ $req_origin ] ) ) {
-			$clauses[] = array(
-				'taxonomy' => 'ai_origin',
-				'field'    => 'slug',
-				'terms'    => array( $req_origin ),
-				'operator' => 'IN',
-			);
-		} elseif ( 'hide_ai' === $prefs['ai_filter'] && ! is_tax( 'ai_origin' ) ) {
-			$clauses[] = array(
-				'taxonomy' => 'ai_origin',
-				'field'    => 'slug',
-				'terms'    => array( 'ai-generated' ),
-				'operator' => 'NOT IN',
-			);
-		} elseif ( 'only_ai' === $prefs['ai_filter'] && ! is_tax( 'ai_origin' ) ) {
-			$clauses[] = array(
-				'taxonomy' => 'ai_origin',
-				'field'    => 'slug',
-				'terms'    => array( 'ai-generated' ),
-				'operator' => 'IN',
-			);
 		}
 	}
 

@@ -1,6 +1,6 @@
 <?php
 /**
- * Filter bar: AI Origin pills, Allowed Rating pills, Sort selector, Category/Series rows, #tags ribbon, and active filter status.
+ * Filter bar: multi-select AI Origin, Rating, Category, Series, and Tag chips with Sort, Slideshow, and active filter status.
  *
  * @package pix-gallery
  */
@@ -15,12 +15,12 @@ $pix_origins = function_exists( 'pix_get_ai_origins' ) ? pix_get_ai_origins() : 
 $pix_state   = function_exists( 'pix_theme_get_current_filter_state' )
 	? pix_theme_get_current_filter_state()
 	: array(
-		'origin'   => '',
-		'rating'   => '',
+		'origin'   => array(),
+		'rating'   => array(),
 		'sort'     => 'newest',
-		'category' => '',
-		'tag'      => '',
-		'series'   => '',
+		'category' => array(),
+		'tag'      => array(),
+		'series'   => array(),
 		's'        => '',
 		'author'   => 0,
 		'year'     => 0,
@@ -29,12 +29,15 @@ $pix_state   = function_exists( 'pix_theme_get_current_filter_state' )
 		'paged'    => 1,
 	);
 
-$pix_active_origin = ( '' !== $pix_state['origin'] ) ? $pix_state['origin'] : 'all';
-$pix_active_rating = (string) $pix_state['rating'];
-$pix_active_sort   = (string) $pix_state['sort'];
-$pix_active_cat    = (string) $pix_state['category'];
-$pix_active_series = (string) $pix_state['series'];
-$pix_active_tag    = (string) $pix_state['tag'];
+$pix_active_origins = is_array( $pix_state['origin'] ) ? $pix_state['origin'] : array();
+$pix_active_ratings = is_array( $pix_state['rating'] ) ? $pix_state['rating'] : array();
+$pix_active_sort    = (string) $pix_state['sort'];
+$pix_active_cats    = is_array( $pix_state['category'] ) ? $pix_state['category'] : array();
+$pix_active_series  = is_array( $pix_state['series'] ) ? $pix_state['series'] : array();
+$pix_active_tags    = is_array( $pix_state['tag'] ) ? $pix_state['tag'] : array();
+
+$pix_origin_all_active = empty( $pix_active_origins ) || ( 1 === count( $pix_active_origins ) && 'all' === $pix_active_origins[0] );
+
 $pix_restricted    = function_exists( 'pix_get_restricted_requested_rating' )
 	? pix_get_restricted_requested_rating()
 	: null;
@@ -49,6 +52,26 @@ $pix_build_url = static function ( array $overrides ) use ( $pix_state ): string
 		return pix_theme_build_gallery_url( $merged, 1 );
 	}
 	return home_url( '/' );
+};
+
+$pix_toggle_url = static function ( string $group, string $slug ) use ( $pix_state, $pix_build_url ): string {
+	$current = isset( $pix_state[ $group ] ) && is_array( $pix_state[ $group ] ) ? $pix_state[ $group ] : array();
+	$current = array_values(
+		array_filter(
+			$current,
+			static function ( string $item ) use ( $group ): bool {
+				return ! ( 'origin' === $group && 'all' === $item );
+			}
+		)
+	);
+	$idx = array_search( $slug, $current, true );
+	if ( false !== $idx ) {
+		unset( $current[ $idx ] );
+		$current = array_values( $current );
+	} else {
+		$current[] = $slug;
+	}
+	return $pix_build_url( array( $group => $current ) );
 };
 
 $pix_popular_tags = get_tags(
@@ -74,6 +97,18 @@ $pix_categories = array_values(
 		}
 	)
 );
+
+$pix_origin_form_val = implode(
+	',',
+	array_values(
+		array_filter(
+			$pix_active_origins,
+			static function ( string $item ): bool {
+				return 'all' !== $item;
+			}
+		)
+	)
+);
 ?>
 
 <section class="pix-filter-bar" data-pix-filter-bar aria-label="<?php esc_attr_e( 'Artwork filters', 'pix-gallery' ); ?>">
@@ -84,23 +119,24 @@ $pix_categories = array_values(
 			<div class="pix-chip-group">
 				<span class="pix-chip-group-label"><?php esc_html_e( 'Origin', 'pix-gallery' ); ?></span>
 				<a
-					class="pix-chip <?php echo ( 'all' === $pix_active_origin ) ? 'is-active' : ''; ?>"
-					href="<?php echo esc_url( $pix_build_url( array( 'origin' => 'all' ) ) ); ?>"
+					class="pix-chip <?php echo $pix_origin_all_active ? 'is-active' : ''; ?>"
+					href="<?php echo esc_url( $pix_build_url( array( 'origin' => array( 'all' ) ) ) ); ?>"
 					data-filter-type="origin"
 					data-filter-value="all"
 					data-filter-label="<?php esc_attr_e( 'All', 'pix-gallery' ); ?>"
-					aria-pressed="<?php echo ( 'all' === $pix_active_origin ) ? 'true' : 'false'; ?>"
+					aria-pressed="<?php echo $pix_origin_all_active ? 'true' : 'false'; ?>"
 				>
 					<?php esc_html_e( 'All', 'pix-gallery' ); ?>
 				</a>
 				<?php foreach ( $pix_origins as $slug => $meta ) : ?>
+					<?php $is_cur_origin = in_array( $slug, $pix_active_origins, true ); ?>
 					<a
-						class="pix-chip <?php echo ( $pix_active_origin === $slug ) ? 'is-active' : ''; ?>"
-						href="<?php echo esc_url( $pix_build_url( array( 'origin' => $slug ) ) ); ?>"
+						class="pix-chip <?php echo $is_cur_origin ? 'is-active' : ''; ?>"
+						href="<?php echo esc_url( $pix_toggle_url( 'origin', $slug ) ); ?>"
 						data-filter-type="origin"
 						data-filter-value="<?php echo esc_attr( $slug ); ?>"
 						data-filter-label="<?php echo esc_attr( $meta['name'] ); ?>"
-						aria-pressed="<?php echo ( $pix_active_origin === $slug ) ? 'true' : 'false'; ?>"
+						aria-pressed="<?php echo $is_cur_origin ? 'true' : 'false'; ?>"
 					>
 						<?php echo esc_html( $meta['name'] ); ?>
 					</a>
@@ -112,24 +148,25 @@ $pix_categories = array_values(
 			<div class="pix-chip-group">
 				<span class="pix-chip-group-label"><?php esc_html_e( 'Rating', 'pix-gallery' ); ?></span>
 				<a
-					class="pix-chip <?php echo ( '' === $pix_active_rating ) ? 'is-active' : ''; ?>"
-					href="<?php echo esc_url( $pix_build_url( array( 'rating' => '' ) ) ); ?>"
+					class="pix-chip <?php echo empty( $pix_active_ratings ) ? 'is-active' : ''; ?>"
+					href="<?php echo esc_url( $pix_build_url( array( 'rating' => array() ) ) ); ?>"
 					data-filter-type="rating"
 					data-filter-value=""
 					data-filter-label="<?php esc_attr_e( 'All Allowed', 'pix-gallery' ); ?>"
-					aria-pressed="<?php echo ( '' === $pix_active_rating ) ? 'true' : 'false'; ?>"
+					aria-pressed="<?php echo empty( $pix_active_ratings ) ? 'true' : 'false'; ?>"
 				>
 					<?php esc_html_e( 'All Allowed', 'pix-gallery' ); ?>
 				</a>
 				<?php foreach ( $pix_prefs['allowed_ratings'] as $allowed_slug ) : ?>
 					<?php if ( ! isset( $pix_levels[ $allowed_slug ] ) ) { continue; } ?>
+					<?php $is_cur_rating = in_array( $allowed_slug, $pix_active_ratings, true ); ?>
 					<a
-						class="pix-chip <?php echo ( $pix_active_rating === $allowed_slug ) ? 'is-active' : ''; ?>"
-						href="<?php echo esc_url( $pix_build_url( array( 'rating' => $allowed_slug ) ) ); ?>"
+						class="pix-chip <?php echo $is_cur_rating ? 'is-active' : ''; ?>"
+						href="<?php echo esc_url( $pix_toggle_url( 'rating', $allowed_slug ) ); ?>"
 						data-filter-type="rating"
 						data-filter-value="<?php echo esc_attr( $allowed_slug ); ?>"
 						data-filter-label="<?php echo esc_attr( $pix_levels[ $allowed_slug ]['label'] ); ?>"
-						aria-pressed="<?php echo ( $pix_active_rating === $allowed_slug ) ? 'true' : 'false'; ?>"
+						aria-pressed="<?php echo $is_cur_rating ? 'true' : 'false'; ?>"
 					>
 						<?php echo esc_html( $pix_levels[ $allowed_slug ]['label'] ); ?>
 					</a>
@@ -142,20 +179,20 @@ $pix_categories = array_values(
 				<?php if ( '' !== $pix_state['s'] ) : ?>
 					<input type="hidden" name="s" value="<?php echo esc_attr( (string) $pix_state['s'] ); ?>" />
 				<?php endif; ?>
-				<?php if ( '' !== $pix_active_cat ) : ?>
-					<input type="hidden" name="category_name" value="<?php echo esc_attr( $pix_active_cat ); ?>" />
+				<?php if ( ! empty( $pix_active_cats ) ) : ?>
+					<input type="hidden" name="category_name" value="<?php echo esc_attr( implode( ',', $pix_active_cats ) ); ?>" />
 				<?php endif; ?>
-				<?php if ( '' !== $pix_active_series ) : ?>
-					<input type="hidden" name="pix_series" value="<?php echo esc_attr( $pix_active_series ); ?>" />
+				<?php if ( ! empty( $pix_active_series ) ) : ?>
+					<input type="hidden" name="pix_series" value="<?php echo esc_attr( implode( ',', $pix_active_series ) ); ?>" />
 				<?php endif; ?>
-				<?php if ( '' !== $pix_active_tag ) : ?>
-					<input type="hidden" name="tag" value="<?php echo esc_attr( $pix_active_tag ); ?>" />
+				<?php if ( ! empty( $pix_active_tags ) ) : ?>
+					<input type="hidden" name="tag" value="<?php echo esc_attr( implode( ',', $pix_active_tags ) ); ?>" />
 				<?php endif; ?>
-				<?php if ( 'all' !== $pix_active_origin && '' !== $pix_active_origin ) : ?>
-					<input type="hidden" name="origin" value="<?php echo esc_attr( $pix_active_origin ); ?>" />
+				<?php if ( '' !== $pix_origin_form_val ) : ?>
+					<input type="hidden" name="origin" value="<?php echo esc_attr( $pix_origin_form_val ); ?>" />
 				<?php endif; ?>
-				<?php if ( '' !== $pix_active_rating ) : ?>
-					<input type="hidden" name="rating" value="<?php echo esc_attr( $pix_active_rating ); ?>" />
+				<?php if ( ! empty( $pix_active_ratings ) ) : ?>
+					<input type="hidden" name="rating" value="<?php echo esc_attr( implode( ',', $pix_active_ratings ) ); ?>" />
 				<?php endif; ?>
 				<label for="pix-sort-select"><?php esc_html_e( 'Sort', 'pix-gallery' ); ?></label>
 				<select id="pix-sort-select" class="pix-sort-select" name="sort" data-pix-sort-select onchange="this.form.submit()">
@@ -187,20 +224,20 @@ $pix_categories = array_values(
 			<div class="pix-chip-group">
 				<span class="pix-chip-group-label"><?php esc_html_e( 'Category', 'pix-gallery' ); ?></span>
 				<a
-					class="pix-chip <?php echo ( '' === $pix_active_cat ) ? 'is-active' : ''; ?>"
-					href="<?php echo esc_url( $pix_build_url( array( 'category' => '' ) ) ); ?>"
+					class="pix-chip <?php echo empty( $pix_active_cats ) ? 'is-active' : ''; ?>"
+					href="<?php echo esc_url( $pix_build_url( array( 'category' => array() ) ) ); ?>"
 					data-filter-type="category"
 					data-filter-value=""
 					data-filter-label="<?php esc_attr_e( 'All', 'pix-gallery' ); ?>"
-					aria-pressed="<?php echo ( '' === $pix_active_cat ) ? 'true' : 'false'; ?>"
+					aria-pressed="<?php echo empty( $pix_active_cats ) ? 'true' : 'false'; ?>"
 				>
 					<?php esc_html_e( 'All', 'pix-gallery' ); ?>
 				</a>
 				<?php foreach ( $pix_categories as $cat ) : ?>
-					<?php $is_cur_cat = ( $pix_active_cat === $cat->slug ); ?>
+					<?php $is_cur_cat = in_array( $cat->slug, $pix_active_cats, true ); ?>
 					<a
 						class="pix-chip <?php echo $is_cur_cat ? 'is-active' : ''; ?>"
-						href="<?php echo esc_url( $pix_build_url( array( 'category' => $cat->slug ) ) ); ?>"
+						href="<?php echo esc_url( $pix_toggle_url( 'category', $cat->slug ) ); ?>"
 						data-filter-type="category"
 						data-filter-value="<?php echo esc_attr( $cat->slug ); ?>"
 						data-filter-label="<?php echo esc_attr( $cat->name ); ?>"
@@ -230,10 +267,10 @@ $pix_categories = array_values(
 			<div class="pix-chip-group">
 				<span class="pix-chip-group-label"><?php esc_html_e( 'Series', 'pix-gallery' ); ?></span>
 				<?php foreach ( $pix_series_terms as $series_term ) : ?>
-					<?php $is_cur_series = ( $pix_active_series === $series_term->slug ); ?>
+					<?php $is_cur_series = in_array( $series_term->slug, $pix_active_series, true ); ?>
 					<a
 						class="pix-chip <?php echo $is_cur_series ? 'is-active' : ''; ?>"
-						href="<?php echo esc_url( $pix_build_url( array( 'series' => $series_term->slug ) ) ); ?>"
+						href="<?php echo esc_url( $pix_toggle_url( 'series', $series_term->slug ) ); ?>"
 						data-filter-type="series"
 						data-filter-value="<?php echo esc_attr( $series_term->slug ); ?>"
 						data-filter-label="<?php echo esc_attr( $series_term->name ); ?>"
@@ -249,10 +286,10 @@ $pix_categories = array_values(
 	<?php if ( ! empty( $pix_popular_tags ) && ! is_wp_error( $pix_popular_tags ) ) : ?>
 		<nav class="pix-tag-ribbon" aria-label="<?php esc_attr_e( 'Popular tags', 'pix-gallery' ); ?>">
 			<?php foreach ( $pix_popular_tags as $tag ) : ?>
-				<?php $is_cur_tag = ( $pix_active_tag === $tag->slug ); ?>
+				<?php $is_cur_tag = in_array( $tag->slug, $pix_active_tags, true ); ?>
 				<a
 					class="pix-tag-pill <?php echo $is_cur_tag ? 'is-active' : ''; ?>"
-					href="<?php echo esc_url( $pix_build_url( array( 'tag' => $tag->slug ) ) ); ?>"
+					href="<?php echo esc_url( $pix_toggle_url( 'tag', $tag->slug ) ); ?>"
 					data-filter-type="tag"
 					data-filter-value="<?php echo esc_attr( $tag->slug ); ?>"
 					data-filter-label="<?php echo esc_attr( $tag->name ); ?>"

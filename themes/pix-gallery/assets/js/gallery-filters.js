@@ -1,9 +1,10 @@
-/* Pix Gallery dynamic zero-reload filtering, live search, pagination, and history sync */
+/* Pix Gallery dynamic zero-reload multi-select filtering, live search, pagination, and history sync */
 (function () {
 	'use strict';
 
 	var CACHE_LIMIT = 25;
 	var SEARCH_DEBOUNCE_MS = 300;
+	var MULTI_KEYS = ['origin', 'rating', 'category', 'series', 'tag'];
 
 	document.addEventListener('DOMContentLoaded', function () {
 		var cfg = window.pixGalleryConfig;
@@ -32,6 +33,21 @@
 			elSortSelect.removeAttribute('onchange');
 		}
 
+		function toList(raw) {
+			var arr = Array.isArray(raw) ? raw : (raw ? String(raw).split(',') : []);
+			var out = [];
+			var seen = Object.create(null);
+			arr.forEach(function (item) {
+				var val = String(item || '').trim();
+				if (!val || seen[val]) {
+					return;
+				}
+				seen[val] = true;
+				out.push(val);
+			});
+			return out;
+		}
+
 		function normalizeState(raw) {
 			raw = raw || {};
 			var sortVal = String(raw.sort || 'newest');
@@ -39,12 +55,12 @@
 				sortVal = 'newest';
 			}
 			return {
-				origin: String(raw.origin || ''),
-				rating: String(raw.rating || ''),
+				origin: toList(raw.origin),
+				rating: toList(raw.rating),
 				sort: sortVal,
-				category: String(raw.category || ''),
-				tag: String(raw.tag || ''),
-				series: String(raw.series || ''),
+				category: toList(raw.category),
+				tag: toList(raw.tag),
+				series: toList(raw.series),
 				s: String(raw.s || '').trim(),
 				author: Math.max(0, parseInt(raw.author, 10) || 0),
 				year: Math.max(0, parseInt(raw.year, 10) || 0),
@@ -54,22 +70,55 @@
 			};
 		}
 
-		function cloneObj(obj) {
-			var copy = {};
-			Object.keys(obj || {}).forEach(function (k) {
-				copy[k] = obj[k];
+		function cloneState(st) {
+			return {
+				origin: st.origin.slice(),
+				rating: st.rating.slice(),
+				sort: st.sort,
+				category: st.category.slice(),
+				tag: st.tag.slice(),
+				series: st.series.slice(),
+				s: st.s,
+				author: st.author,
+				year: st.year,
+				monthnum: st.monthnum,
+				day: st.day,
+				paged: st.paged
+			};
+		}
+
+		function normalizeLabels(raw) {
+			raw = raw || {};
+			var out = {
+				origin: {},
+				rating: {},
+				category: {},
+				series: {},
+				tag: {},
+				author: typeof raw.author === 'string' ? raw.author : ''
+			};
+			MULTI_KEYS.forEach(function (k) {
+				if (raw[k] && typeof raw[k] === 'object' && !Array.isArray(raw[k])) {
+					Object.keys(raw[k]).forEach(function (slug) {
+						out[k][slug] = String(raw[k][slug]);
+					});
+				}
 			});
-			return copy;
+			return out;
+		}
+
+		function cloneLabels(lbl) {
+			return normalizeLabels(lbl);
 		}
 
 		function stateCacheKey(st) {
 			return JSON.stringify([
-				st.origin,
-				st.rating,
+				st.origin.join(','),
+				st.rating.join(','),
 				st.sort,
-				st.category,
-				st.tag,
-				st.series,
+				st.category.join(','),
+				st.tag.join(','),
+				st.series.join(','),
 				st.s,
 				st.author,
 				st.year,
@@ -80,7 +129,7 @@
 		}
 
 		var state = normalizeState(cfg.initialState);
-		var labels = cloneObj(cfg.labels);
+		var labels = normalizeLabels(cfg.labels);
 		var totalPosts = Math.max(0, parseInt(cfg.totalPosts, 10) || 0);
 		var isRestricted = Boolean(cfg.isRestricted);
 		var defaultAiFilter = String(cfg.defaultAiFilter || 'all');
@@ -93,8 +142,8 @@
 				var type = el.getAttribute('data-filter-type');
 				var val = el.getAttribute('data-filter-value');
 				var label = el.getAttribute('data-filter-label');
-				if (type && val && val !== 'all' && label && state[type] === val && !labels[type]) {
-					labels[type] = label;
+				if (MULTI_KEYS.indexOf(type) !== -1 && val && val !== 'all' && label && !labels[type][val]) {
+					labels[type][val] = label;
 				}
 			});
 		}
@@ -120,23 +169,13 @@
 		function buildRestUrl(st) {
 			var params = new URLSearchParams();
 			params.set('paged', String(st.paged || 1));
-			if (st.origin) {
-				params.set('origin', st.origin);
-			}
-			if (st.rating) {
-				params.set('rating', st.rating);
-			}
+			MULTI_KEYS.forEach(function (key) {
+				if (st[key] && st[key].length) {
+					params.set(key, st[key].join(','));
+				}
+			});
 			if (st.sort && st.sort !== 'newest') {
 				params.set('sort', st.sort);
-			}
-			if (st.category) {
-				params.set('category', st.category);
-			}
-			if (st.tag) {
-				params.set('tag', st.tag);
-			}
-			if (st.series) {
-				params.set('series', st.series);
 			}
 			if (st.s) {
 				params.set('s', st.s);
@@ -154,20 +193,20 @@
 				}
 			}
 			var sep = String(cfg.restUrl).indexOf('?') === -1 ? '?' : '&';
-			return String(cfg.restUrl) + sep + params.toString();
+			return String(cfg.restUrl) + sep + params.toString().replace(/%2C/gi, ',');
 		}
 
 		function buildFallbackUrl(st) {
 			var base = String(cfg.homeUrl || '/');
 			var params = new URLSearchParams();
-			if (st.category) {
-				params.set('category_name', st.category);
+			if (st.category.length) {
+				params.set('category_name', st.category.join(','));
 			}
-			if (st.tag) {
-				params.set('tag', st.tag);
+			if (st.tag.length) {
+				params.set('tag', st.tag.join(','));
 			}
-			if (st.series) {
-				params.set('pix_series', st.series);
+			if (st.series.length) {
+				params.set('pix_series', st.series.join(','));
 			}
 			if (st.s) {
 				params.set('s', st.s);
@@ -184,11 +223,11 @@
 					}
 				}
 			}
-			if (st.origin && (st.origin !== 'all' || defaultAiFilter !== 'all')) {
-				params.set('origin', st.origin);
+			if (st.origin.length && !(st.origin.length === 1 && st.origin[0] === 'all' && defaultAiFilter === 'all')) {
+				params.set('origin', st.origin.join(','));
 			}
-			if (st.rating) {
-				params.set('rating', st.rating);
+			if (st.rating.length) {
+				params.set('rating', st.rating.join(','));
 			}
 			if (st.sort && st.sort !== 'newest') {
 				params.set('sort', st.sort);
@@ -196,7 +235,7 @@
 			if (st.paged > 1) {
 				params.set('paged', String(st.paged));
 			}
-			var qs = params.toString();
+			var qs = params.toString().replace(/%2C/gi, ',');
 			if (!qs) {
 				return base;
 			}
@@ -204,12 +243,13 @@
 		}
 
 		function hasActiveFilters(st) {
+			var hasOrigin = st.origin.some(function (v) { return v !== 'all'; });
 			return Boolean(
-				(st.origin && st.origin !== 'all') ||
-				st.rating ||
-				st.category ||
-				st.series ||
-				st.tag ||
+				hasOrigin ||
+				st.rating.length ||
+				st.category.length ||
+				st.series.length ||
+				st.tag.length ||
 				st.s ||
 				st.author > 0 ||
 				st.year > 0 ||
@@ -226,26 +266,29 @@
 			}
 
 			var pills = [];
-			if (state.origin && state.origin !== 'all') {
-				pills.push({ key: 'origin', text: labels.origin || state.origin });
-			}
-			if (state.rating) {
-				pills.push({ key: 'rating', text: labels.rating || state.rating.toUpperCase() });
-			}
-			if (state.category) {
-				pills.push({ key: 'category', text: labels.category || state.category });
-			}
-			if (state.series) {
-				pills.push({ key: 'series', text: labels.series || state.series });
-			}
-			if (state.tag) {
-				pills.push({ key: 'tag', text: '#' + (labels.tag || state.tag) });
-			}
+			state.origin.forEach(function (slug) {
+				if (slug === 'all') {
+					return;
+				}
+				pills.push({ key: 'origin', value: slug, text: labels.origin[slug] || slug });
+			});
+			state.rating.forEach(function (slug) {
+				pills.push({ key: 'rating', value: slug, text: labels.rating[slug] || slug.toUpperCase() });
+			});
+			state.category.forEach(function (slug) {
+				pills.push({ key: 'category', value: slug, text: labels.category[slug] || slug });
+			});
+			state.series.forEach(function (slug) {
+				pills.push({ key: 'series', value: slug, text: labels.series[slug] || slug });
+			});
+			state.tag.forEach(function (slug) {
+				pills.push({ key: 'tag', value: slug, text: '#' + (labels.tag[slug] || slug) });
+			});
 			if (state.s) {
-				pills.push({ key: 's', text: '"' + state.s + '"' });
+				pills.push({ key: 's', value: '', text: '"' + state.s + '"' });
 			}
 			if (state.author > 0) {
-				pills.push({ key: 'author', text: labels.author || ('Author #' + state.author) });
+				pills.push({ key: 'author', value: '', text: labels.author || ('Author #' + state.author) });
 			}
 			if (state.year > 0) {
 				var dateStr = String(state.year);
@@ -255,10 +298,10 @@
 						dateStr += '-' + (state.day < 10 ? '0' : '') + String(state.day);
 					}
 				}
-				pills.push({ key: 'date', text: dateStr });
+				pills.push({ key: 'date', value: '', text: dateStr });
 			}
 			if (state.sort && state.sort !== 'newest') {
-				pills.push({ key: 'sort', text: state.sort === 'oldest' ? 'Oldest' : 'Title A–Z' });
+				pills.push({ key: 'sort', value: '', text: state.sort === 'oldest' ? 'Oldest' : 'Title A–Z' });
 			}
 
 			pills.forEach(function (pill) {
@@ -266,6 +309,9 @@
 				btn.type = 'button';
 				btn.className = 'pix-active-pill';
 				btn.setAttribute('data-pix-remove-filter', pill.key);
+				if (pill.value) {
+					btn.setAttribute('data-pix-remove-value', pill.value);
+				}
 				btn.setAttribute('aria-label', 'Remove filter ' + pill.text);
 
 				var span = document.createElement('span');
@@ -287,22 +333,19 @@
 		}
 
 		function syncFilterBarUI() {
-			var effOrigin = state.origin || 'all';
+			var originIsAll = state.origin.length === 0 || (state.origin.length === 1 && state.origin[0] === 'all');
+
 			elFilterBar.querySelectorAll('[data-filter-type]').forEach(function (el) {
 				var type = el.getAttribute('data-filter-type');
 				var val = el.getAttribute('data-filter-value') || '';
 				var isActive = false;
 
-				if (type === 'origin') {
-					isActive = effOrigin === val;
-				} else if (type === 'rating') {
-					isActive = state.rating === val;
-				} else if (type === 'category') {
-					isActive = state.category === val;
-				} else if (type === 'series') {
-					isActive = state.series === val;
-				} else if (type === 'tag') {
-					isActive = state.tag === val;
+				if (type === 'origin' && val === 'all') {
+					isActive = originIsAll;
+				} else if (val === '') {
+					isActive = Array.isArray(state[type]) && state[type].length === 0;
+				} else if (Array.isArray(state[type])) {
+					isActive = state[type].indexOf(val) !== -1;
 				}
 
 				el.classList.toggle('is-active', isActive);
@@ -350,13 +393,25 @@
 			window.scrollTo({ top: Math.max(0, top), behavior: 'smooth' });
 		}
 
+		function mergeServerLabels(serverLabels) {
+			var normalized = normalizeLabels(serverLabels);
+			MULTI_KEYS.forEach(function (k) {
+				Object.keys(normalized[k]).forEach(function (slug) {
+					labels[k][slug] = normalized[k][slug];
+				});
+			});
+			if (normalized.author) {
+				labels.author = normalized.author;
+			}
+		}
+
 		function applyResponse(data, opts) {
 			opts = opts || {};
 			if (data.filters) {
 				state = normalizeState(data.filters);
 			}
 			if (data.labels && typeof data.labels === 'object') {
-				labels = cloneObj(data.labels);
+				mergeServerLabels(data.labels);
 			}
 			totalPosts = Math.max(0, parseInt(data.totalPosts, 10) || 0);
 			isRestricted = Boolean(data.isRestricted);
@@ -380,9 +435,9 @@
 				window.dispatchEvent(new CustomEvent('pix:gallery-updated', { detail: data.slideshow }));
 			}
 
-			var targetUrl = data.url || buildFallbackUrl(state);
+			var targetUrl = (data.url || buildFallbackUrl(state)).replace(/%2C/gi, ',');
 			if (!opts.skipPush && window.history && typeof window.history.pushState === 'function') {
-				window.history.pushState({ pixFilters: cloneObj(state), pixLabels: cloneObj(labels) }, '', targetUrl);
+				window.history.pushState({ pixFilters: cloneState(state), pixLabels: cloneLabels(labels) }, '', targetUrl);
 			}
 
 			if (opts.scroll) {
@@ -452,17 +507,17 @@
 		}
 
 		function clearAllFilters() {
-			labels = {};
+			labels.author = '';
 			if (elSearchInput) {
 				elSearchInput.value = '';
 			}
 			navigate({
-				origin: '',
-				rating: '',
+				origin: [],
+				rating: [],
 				sort: 'newest',
-				category: '',
-				tag: '',
-				series: '',
+				category: [],
+				tag: [],
+				series: [],
 				s: '',
 				author: 0,
 				year: 0,
@@ -472,10 +527,16 @@
 			}, { scroll: false });
 		}
 
-		function removeSingleFilter(key) {
-			var next = cloneObj(state);
+		function removeSingleFilter(key, value) {
+			var next = cloneState(state);
 			next.paged = 1;
-			if (key === 'date') {
+			if (MULTI_KEYS.indexOf(key) !== -1) {
+				if (value) {
+					next[key] = next[key].filter(function (item) { return item !== value; });
+				} else {
+					next[key] = [];
+				}
+			} else if (key === 'date') {
 				next.year = 0;
 				next.monthnum = 0;
 				next.day = 0;
@@ -483,11 +544,10 @@
 				next.sort = 'newest';
 			} else if (key === 'author') {
 				next.author = 0;
-				delete labels.author;
-			} else {
-				next[key] = '';
-				delete labels[key];
-				if (key === 's' && elSearchInput) {
+				labels.author = '';
+			} else if (key === 's') {
+				next.s = '';
+				if (elSearchInput) {
 					elSearchInput.value = '';
 				}
 			}
@@ -535,6 +595,19 @@
 			return e.metaKey || e.ctrlKey || e.shiftKey || e.altKey || e.button !== 0;
 		}
 
+		function toggleGroupValue(list, val, stripAll) {
+			var copy = list.filter(function (item) {
+				return !(stripAll && item === 'all');
+			});
+			var idx = copy.indexOf(val);
+			if (idx !== -1) {
+				copy.splice(idx, 1);
+			} else {
+				copy.push(val);
+			}
+			return copy;
+		}
+
 		// Delegated click handler inside the gallery app.
 		app.addEventListener('click', function (e) {
 			if (isModifiedClick(e)) {
@@ -550,7 +623,10 @@
 			var removeBtn = e.target.closest('[data-pix-remove-filter]');
 			if (removeBtn) {
 				e.preventDefault();
-				removeSingleFilter(removeBtn.getAttribute('data-pix-remove-filter'));
+				removeSingleFilter(
+					removeBtn.getAttribute('data-pix-remove-filter'),
+					removeBtn.getAttribute('data-pix-remove-value') || ''
+				);
 				return;
 			}
 
@@ -567,34 +643,17 @@
 				var type = chip.getAttribute('data-filter-type');
 				var val = chip.getAttribute('data-filter-value') || '';
 				var label = chip.getAttribute('data-filter-label') || '';
-				var next = cloneObj(state);
+				var next = cloneState(state);
 				next.paged = 1;
 
-				if (type === 'origin') {
-					next.origin = val;
-					if (val && val !== 'all') {
-						labels.origin = label;
-					} else {
-						delete labels.origin;
-					}
-				} else if (type === 'rating') {
-					next.rating = val;
-					if (val) {
-						labels.rating = label;
-					} else {
-						delete labels.rating;
-					}
-				} else if (type === 'category' || type === 'series' || type === 'tag') {
-					if (val && next[type] === val) {
-						next[type] = '';
-						delete labels[type];
-					} else {
-						next[type] = val;
-						if (val) {
-							labels[type] = label;
-						} else {
-							delete labels[type];
-						}
+				if (type === 'origin' && val === 'all') {
+					next.origin = defaultAiFilter !== 'all' ? ['all'] : [];
+				} else if (val === '') {
+					next[type] = [];
+				} else if (MULTI_KEYS.indexOf(type) !== -1) {
+					next[type] = toggleGroupValue(next[type], val, type === 'origin');
+					if (label) {
+						labels[type][val] = label;
 					}
 				}
 
@@ -607,16 +666,11 @@
 				e.preventDefault();
 				var tagSlug = cardTag.getAttribute('data-pix-card-tag') || '';
 				var tagLabel = cardTag.getAttribute('data-pix-card-tag-label') || tagSlug;
-				var nextFromCard = cloneObj(state);
+				var nextFromCard = cloneState(state);
 				nextFromCard.paged = 1;
-				if (tagSlug && nextFromCard.tag === tagSlug) {
-					nextFromCard.tag = '';
-					delete labels.tag;
-				} else {
-					nextFromCard.tag = tagSlug;
-					if (tagSlug) {
-						labels.tag = tagLabel;
-					}
+				if (tagSlug) {
+					nextFromCard.tag = toggleGroupValue(nextFromCard.tag, tagSlug, false);
+					labels.tag[tagSlug] = tagLabel;
 				}
 				navigate(nextFromCard, { scroll: true });
 				return;
@@ -629,7 +683,7 @@
 				if (nextPage === state.paged) {
 					return;
 				}
-				var nextPaged = cloneObj(state);
+				var nextPaged = cloneState(state);
 				nextPaged.paged = nextPage;
 				navigate(nextPaged, { scroll: true });
 			}
@@ -638,7 +692,7 @@
 		// Sort selector.
 		if (elSortSelect) {
 			elSortSelect.addEventListener('change', function () {
-				var next = cloneObj(state);
+				var next = cloneState(state);
 				next.sort = elSortSelect.value || 'newest';
 				next.paged = 1;
 				navigate(next, { scroll: false });
@@ -650,7 +704,7 @@
 			elSearchForm.addEventListener('submit', function (e) {
 				e.preventDefault();
 				window.clearTimeout(searchTimer);
-				var next = cloneObj(state);
+				var next = cloneState(state);
 				next.s = elSearchInput.value.trim();
 				next.paged = 1;
 				navigate(next, { scroll: false });
@@ -661,7 +715,7 @@
 				var q = elSearchInput.value.trim();
 				if (q === '') {
 					if (state.s !== '') {
-						var cleared = cloneObj(state);
+						var cleared = cloneState(state);
 						cleared.s = '';
 						cleared.paged = 1;
 						navigate(cleared, { scroll: false });
@@ -672,7 +726,7 @@
 					if (q === state.s) {
 						return;
 					}
-					var next = cloneObj(state);
+					var next = cloneState(state);
 					next.s = q;
 					next.paged = 1;
 					navigate(next, { scroll: false });
@@ -685,10 +739,9 @@
 			var restored;
 			if (event.state && event.state.pixFilters) {
 				restored = normalizeState(event.state.pixFilters);
-				labels = cloneObj(event.state.pixLabels);
+				mergeServerLabels(event.state.pixLabels || {});
 			} else {
 				restored = parseStateFromUrl();
-				labels = {};
 			}
 			if (elSearchInput) {
 				elSearchInput.value = restored.s || '';
@@ -700,7 +753,7 @@
 		seedLabelsFromDom();
 		syncFilterBarUI();
 		if (window.history && typeof window.history.replaceState === 'function') {
-			window.history.replaceState({ pixFilters: cloneObj(state), pixLabels: cloneObj(labels) }, '', window.location.href);
+			window.history.replaceState({ pixFilters: cloneState(state), pixLabels: cloneLabels(labels) }, '', window.location.href);
 		}
 	});
 })();

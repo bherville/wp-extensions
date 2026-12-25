@@ -41,13 +41,20 @@ function pix_theme_build_slideshow_context_from_query( array $filters, WP_Query 
 		? pix_theme_build_filter_summary( $filters )
 		: __( 'All Artworks', 'pix-gallery' );
 
+	$to_csv = static function ( $val, bool $key_only ): string {
+		if ( function_exists( 'pix_theme_parse_filter_list' ) ) {
+			return implode( ',', pix_theme_parse_filter_list( $val, $key_only ) );
+		}
+		return is_array( $val ) ? implode( ',', $val ) : (string) $val;
+	};
+
 	return array(
-		'origin'        => (string) ( $filters['origin'] ?? '' ),
-		'rating'        => (string) ( $filters['rating'] ?? '' ),
+		'origin'        => $to_csv( $filters['origin'] ?? array(), true ),
+		'rating'        => $to_csv( $filters['rating'] ?? array(), true ),
 		'sort'          => (string) ( $filters['sort'] ?? 'newest' ),
-		'category'      => (string) ( $filters['category'] ?? '' ),
-		'tag'           => (string) ( $filters['tag'] ?? '' ),
-		'series'        => (string) ( $filters['series'] ?? '' ),
+		'category'      => $to_csv( $filters['category'] ?? array(), false ),
+		'tag'           => $to_csv( $filters['tag'] ?? array(), false ),
+		'series'        => $to_csv( $filters['series'] ?? array(), false ),
 		's'             => trim( (string) ( $filters['s'] ?? '' ) ),
 		'author'        => absint( $filters['author'] ?? 0 ),
 		'year'          => absint( $filters['year'] ?? 0 ),
@@ -292,12 +299,16 @@ function pix_theme_register_slideshow_rest_route(): void {
 				'origin'   => array(
 					'type'              => 'string',
 					'default'           => '',
-					'sanitize_callback' => 'sanitize_key',
+					'sanitize_callback' => static function ( $val ): string {
+						return implode( ',', pix_theme_parse_filter_list( $val, true ) );
+					},
 				),
 				'rating'   => array(
 					'type'              => 'string',
 					'default'           => '',
-					'sanitize_callback' => 'sanitize_key',
+					'sanitize_callback' => static function ( $val ): string {
+						return implode( ',', pix_theme_parse_filter_list( $val, true ) );
+					},
 				),
 				'sort'     => array(
 					'type'              => 'string',
@@ -310,17 +321,23 @@ function pix_theme_register_slideshow_rest_route(): void {
 				'category' => array(
 					'type'              => 'string',
 					'default'           => '',
-					'sanitize_callback' => 'pix_theme_sanitize_term_filter',
+					'sanitize_callback' => static function ( $val ): string {
+						return implode( ',', pix_theme_parse_filter_list( $val, false ) );
+					},
 				),
 				'tag'      => array(
 					'type'              => 'string',
 					'default'           => '',
-					'sanitize_callback' => 'pix_theme_sanitize_term_filter',
+					'sanitize_callback' => static function ( $val ): string {
+						return implode( ',', pix_theme_parse_filter_list( $val, false ) );
+					},
 				),
 				'series'   => array(
 					'type'              => 'string',
 					'default'           => '',
-					'sanitize_callback' => 'pix_theme_sanitize_term_filter',
+					'sanitize_callback' => static function ( $val ): string {
+						return implode( ',', pix_theme_parse_filter_list( $val, false ) );
+					},
 				),
 				's'        => array(
 					'type'              => 'string',
@@ -375,12 +392,12 @@ function pix_theme_rest_get_slideshow_items( WP_REST_Request $request ): WP_REST
 	$per_page = (int) $request->get_param( 'per_page' );
 
 	$filters = array(
-		'origin'   => (string) $request->get_param( 'origin' ),
-		'rating'   => (string) $request->get_param( 'rating' ),
+		'origin'   => pix_theme_parse_filter_list( $request->get_param( 'origin' ), true ),
+		'rating'   => pix_theme_parse_filter_list( $request->get_param( 'rating' ), true ),
 		'sort'     => (string) $request->get_param( 'sort' ),
-		'category' => (string) $request->get_param( 'category' ),
-		'tag'      => (string) $request->get_param( 'tag' ),
-		'series'   => (string) $request->get_param( 'series' ),
+		'category' => pix_theme_parse_filter_list( $request->get_param( 'category' ), false ),
+		'tag'      => pix_theme_parse_filter_list( $request->get_param( 'tag' ), false ),
+		'series'   => pix_theme_parse_filter_list( $request->get_param( 'series' ), false ),
 		's'        => trim( (string) $request->get_param( 's' ) ),
 		'author'   => (int) $request->get_param( 'author' ),
 		'year'     => (int) $request->get_param( 'year' ),
