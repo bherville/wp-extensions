@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.4.1
+
+### Patch Changes
+
+- Remove the rating / MA status pill from the sticky site header (users continue to manage rating and MA blur preferences from `/preferences/` and the account/footer links).
+
 ## 1.4.0
 
 ### Minor Changes

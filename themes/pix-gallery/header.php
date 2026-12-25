@@ -8,7 +8,6 @@
 defined( 'ABSPATH' ) || exit;
 
 $pix_prefs_url  = pix_theme_get_preferences_url();
-$pix_status     = pix_theme_get_status_pill();
 $pix_login_url  = wp_login_url( is_singular() ? get_permalink() : home_url( add_query_arg( array() ) ) );
 $pix_search_val = get_search_query();
 ?>
@@ -73,14 +72,6 @@ $pix_search_val = get_search_query();
 				)
 			);
 			?>
-
-			<?php if ( function_exists( 'pix_get_effective_prefs' ) ) : ?>
-				<a class="pix-status-pill" href="<?php echo esc_url( $pix_prefs_url ); ?>" title="<?php esc_attr_e( 'Manage content rating preferences', 'pix-gallery' ); ?>">
-					<span class="pix-status-dot <?php echo esc_attr( $pix_status['dot_class'] ); ?>" aria-hidden="true"></span>
-					<span class="pix-status-label"><?php echo esc_html( $pix_status['label'] ); ?></span>
-					<span class="screen-reader-text"><?php echo esc_html( $pix_status['short'] ); ?></span>
-				</a>
-			<?php endif; ?>
 
 			<div class="pix-theme-switcher" role="group" aria-label="<?php esc_attr_e( 'Theme mode', 'pix-gallery' ); ?>">
 				<button type="button" class="pix-theme-opt is-active" data-theme-value="system" aria-pressed="true" aria-label="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>">
