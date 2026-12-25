@@ -21,7 +21,7 @@ scripts/
 
 ## How WordPress Admin UI Updates Work
 
-Both `pix-gallery-ratings` and `pix-gallery` use WordPress 5.8+'s native `Update URI: https://github.com/bher20/wp-extensions` mechanism:
+Both `pix-gallery-ratings` and `pix-gallery` use WordPress 5.8+'s native `Update URI: https://github.com/bherville/wp-extensions` mechanism:
 
 - `plugins/pix-gallery-ratings/includes/github-updater.php` watches releases tagged `pix-gallery-ratings@<version>` and downloads the attached `pix-gallery-ratings.zip`.
 - `themes/pix-gallery/inc/github-updater.php` watches releases tagged `pix-gallery@<version>` and downloads the attached `pix-gallery.zip`.

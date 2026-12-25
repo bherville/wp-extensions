@@ -27,7 +27,7 @@ function tagExistsRemotely(tag) {
   return res.status === 0 && res.stdout.trim().length > 0;
 }
 
-const repoSlug = process.env.GITHUB_REPOSITORY || 'bher20/wp-extensions';
+const repoSlug = process.env.GITHUB_REPOSITORY || 'bherville/wp-extensions';
 const groups = ['plugins', 'themes'];
 let published = 0;
 

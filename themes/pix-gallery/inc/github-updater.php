@@ -3,7 +3,7 @@
  * Native WordPress Update URI integration for the Pix Gallery theme backed by GitHub Releases.
  *
  * Uses WordPress 5.8+ `update_themes_{$hostname}` filter against
- * `https://github.com/bher20/wp-extensions` releases tagged `pix-gallery@<version>`
+ * `https://github.com/bherville/wp-extensions` releases tagged `pix-gallery@<version>`
  * with an attached `pix-gallery.zip` release asset.
  *
  * @package pix-gallery
@@ -11,7 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_GH_REPO', 'bher20/wp-extensions' );
+define( 'PIX_THEME_GH_REPO', 'bherville/wp-extensions' );
 define( 'PIX_THEME_GH_SLUG', 'pix-gallery' );
 define( 'PIX_THEME_GH_TAG_PREFIX', 'pix-gallery@' );
 define( 'PIX_THEME_GH_ASSET', 'pix-gallery.zip' );

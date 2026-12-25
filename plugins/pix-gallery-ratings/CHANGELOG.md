@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- Add native WordPress `Update URI` updater backed by GitHub Releases (`bher20/wp-extensions`, tag prefix `pix-gallery-ratings@`, asset `pix-gallery-ratings.zip`).
+- Add native WordPress `Update URI` updater backed by GitHub Releases (`bherville/wp-extensions`, tag prefix `pix-gallery-ratings@`, asset `pix-gallery-ratings.zip`).
 - Add WP Admin "View version details" changelog modal integration and automatic update cache invalidation.
 
 ## 1.0.0

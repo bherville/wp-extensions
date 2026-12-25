@@ -1,13 +1,13 @@
 <?php
 /**
  * Plugin Name:       Pix Gallery & Content Ratings
- * Plugin URI:        https://github.com/bher20/wp-extensions
+ * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
  * Version:           1.0.1
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
- * Update URI:        https://github.com/bher20/wp-extensions
+ * Update URI:        https://github.com/bherville/wp-extensions
  * Text Domain:       pix-gallery-ratings
  */
 

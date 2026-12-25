@@ -3,7 +3,7 @@
  * Native WordPress Update URI integration backed by GitHub Releases.
  *
  * Uses WordPress 5.8+ `update_plugins_{$hostname}` filter against
- * `https://github.com/bher20/wp-extensions` releases tagged `pix-gallery-ratings@<version>`
+ * `https://github.com/bherville/wp-extensions` releases tagged `pix-gallery-ratings@<version>`
  * with an attached `pix-gallery-ratings.zip` release asset.
  *
  * @package pix-gallery-ratings
@@ -11,7 +11,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_GH_REPO', 'bher20/wp-extensions' );
+define( 'PIX_RATINGS_GH_REPO', 'bherville/wp-extensions' );
 define( 'PIX_RATINGS_GH_SLUG', 'pix-gallery-ratings' );
 define( 'PIX_RATINGS_GH_TAG_PREFIX', 'pix-gallery-ratings@' );
 define( 'PIX_RATINGS_GH_ASSET', 'pix-gallery-ratings.zip' );
@@ -174,7 +174,7 @@ function pix_ratings_plugin_info_modal( $result, string $action, object $args ) 
 	$info->name          = 'Pix Gallery & Content Ratings';
 	$info->slug          = PIX_RATINGS_GH_SLUG;
 	$info->version       = $release['version'];
-	$info->author        = '<a href="https://github.com/bher20">Brad Herring</a>';
+	$info->author        = '<a href="https://github.com/bherville">Brad Herring</a>';
 	$info->homepage      = 'https://github.com/' . PIX_RATINGS_GH_REPO;
 	$info->requires      = '6.2';
 	$info->requires_php  = '8.0';

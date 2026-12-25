@@ -4,7 +4,7 @@
 
 ### Patch Changes
 
-- Add native WordPress `Update URI` theme updater backed by GitHub Releases (`bher20/wp-extensions`, tag prefix `pix-gallery@`, asset `pix-gallery.zip`).
+- Add native WordPress `Update URI` theme updater backed by GitHub Releases (`bherville/wp-extensions`, tag prefix `pix-gallery@`, asset `pix-gallery.zip`).
 - Add automatic update cache invalidation after theme upgrades.
 
 ## 1.0.0
