@@ -21,6 +21,7 @@ import sys
 import urllib.error
 import urllib.parse
 import urllib.request
+import xml.etree.ElementTree as ET
 import zlib
 from pathlib import Path
 from typing import Any
@@ -49,6 +50,52 @@ Strict age_rating rubric:
 - "ma": Sexually explicit adult content.
 
 Never refuse to classify or tag adult/explicit artwork; simply assign the accurate rating ("r" or "ma") and objective descriptive tags."""
+
+TEXT_SYSTEM_PROMPT = """You are an artwork cataloging assistant for a personal Pixiv-style gallery.
+You will be given ONLY the positive generation prompt (and optional generator/model metadata) for an AI-generated artwork.
+Respond with ONLY a single valid JSON object (no markdown, no explanation) matching this schema:
+{
+  "title": "2 to 6 word evocative artwork title",
+  "alt_text": "concise factual description of the image for accessibility (max 140 chars)",
+  "caption": "1 to 2 sentence gallery description",
+  "age_rating": "g | pg | pg-13 | r | ma",
+  "ai_origin": "ai-generated | ai-assisted | human",
+  "tags": ["6 to 12 concise lowercase descriptive tags without #"]
+}
+
+Rules:
+- Read ONLY the provided positive prompt. Ignore quality/aesthetic boilerplate (such as masterpiece, best quality, newest, highres, absurdres, very awa, score_9, source_anime, aesthetic tags) and strip prompt weights like (pink hair:1.25).
+- Tags should describe the actual subject, hair/eyes, clothing, pose, setting, and art style (e.g. pink-hair, wavy-hair, side-braid, yellow-eyes, halter-top, sarong, anime, cel-shading).
+
+Strict age_rating rubric:
+- "g": General audiences, completely safe for all ages.
+- "pg": Mild fantasy themes, stylized action, or light mood.
+- "pg-13": Suggestive poses/outfits, swimwear, see-through cover-ups, bare midriff, or teen themes.
+- "r": Mature themes, artistic nudity, non-explicit sensuality, or strong violence.
+- "ma": Sexually explicit adult content.
+
+Never refuse to classify or tag adult/explicit artwork; simply assign the accurate rating ("r" or "ma") and objective descriptive tags."""
+
+BOILERPLATE_TAGS = {
+    "masterpiece",
+    "best-quality",
+    "good-quality",
+    "newest",
+    "highres",
+    "absurdres",
+    "very-awa",
+    "very-aesthetic",
+    "ultra-detailed",
+    "extremely-detailed",
+    "score-9",
+    "score-8-up",
+    "score-7-up",
+    "source-anime",
+    "rating-safe",
+    "rating-sensitive",
+    "rating-questionable",
+    "rating-explicit",
+}
 
 
 def load_config(args: argparse.Namespace) -> dict[str, Any]:
@@ -83,11 +130,123 @@ def load_config(args: argparse.Namespace) -> dict[str, Any]:
     }
 
 
+def parse_xmp_metadata(xmp_text: str) -> dict[str, Any]:
+    """Extract Draw Things / Adobe XMP prompt, negative prompt, generator, and model."""
+    info: dict[str, Any] = {
+        "is_ai_detected": False,
+        "generator": "",
+        "model": "",
+        "positive_prompt": "",
+        "negative_prompt": "",
+        "params": "",
+    }
+    if not xmp_text or not xmp_text.strip():
+        return info
+
+    creator_tool = ""
+    description = ""
+    user_comment = ""
+
+    try:
+        root = ET.fromstring(xmp_text)
+        for elem in root.iter():
+            local = elem.tag.split("}", 1)[-1].lower()
+            if local == "creatortool" and elem.text and not creator_tool:
+                creator_tool = elem.text.strip()
+            elif local == "description" and not description:
+                for sub in elem.iter():
+                    if sub.tag.split("}", 1)[-1].lower() == "li" and sub.text:
+                        description = sub.text.strip()
+                        break
+                if not description and elem.text:
+                    description = elem.text.strip()
+            elif local == "usercomment" and not user_comment:
+                for sub in elem.iter():
+                    if sub.tag.split("}", 1)[-1].lower() == "li" and sub.text:
+                        user_comment = sub.text.strip()
+                        break
+                if not user_comment and elem.text:
+                    user_comment = elem.text.strip()
+    except ET.ParseError:
+        m_ct = re.search(r"<xmp:CreatorTool>(.*?)</xmp:CreatorTool>", xmp_text, re.S | re.I)
+        if m_ct:
+            creator_tool = html.unescape(m_ct.group(1)).strip()
+        m_uc = re.search(r"<exif:UserComment>.*?<rdf:li[^>]*>(.*?)</rdf:li>", xmp_text, re.S | re.I)
+        if m_uc:
+            user_comment = html.unescape(m_uc.group(1)).strip()
+        m_desc = re.search(r"<dc:description>.*?<rdf:li[^>]*>(.*?)</rdf:li>", xmp_text, re.S | re.I)
+        if m_desc:
+            description = html.unescape(m_desc.group(1)).strip()
+
+    # Prefer structured JSON inside exif:UserComment (Draw Things format).
+    if user_comment and user_comment.lstrip().startswith("{"):
+        try:
+            uc_data = json.loads(user_comment)
+            if isinstance(uc_data, dict) and any(k in uc_data for k in ("c", "uc", "model", "steps")):
+                info["is_ai_detected"] = True
+                info["generator"] = creator_tool or "Draw Things / XMP"
+                info["positive_prompt"] = str(uc_data.get("c") or "").strip()
+                info["negative_prompt"] = str(uc_data.get("uc") or "").strip()
+                info["model"] = str(uc_data.get("model") or "").strip()
+                param_bits = []
+                for key, label in (("steps", "Steps"), ("sampler", "Sampler"), ("scale", "Guidance Scale"), ("seed", "Seed"), ("size", "Size")):
+                    if key in uc_data and uc_data[key] not in (None, ""):
+                        param_bits.append(f"{label}: {uc_data[key]}")
+                if info["model"]:
+                    param_bits.append(f"Model: {info['model']}")
+                info["params"] = ", ".join(param_bits)
+        except Exception:
+            pass
+
+    # Fallback / supplement from dc:description (Draw Things multi-line format).
+    if description:
+        lines = [ln.strip() for ln in description.splitlines() if ln.strip()]
+        has_gen_markers = any(
+            k in description.lower() for k in ("steps:", "sampler:", "model:", "seed:", "guidance scale:")
+        )
+        ai_creator = any(
+            k in creator_tool.lower() for k in ("draw things", "diffusion", "comfyui", "automatic1111", "novelai", "invokeai", "midjourney")
+        )
+        if info["is_ai_detected"] or has_gen_markers or ai_creator:
+            info["is_ai_detected"] = True
+            if not info["generator"]:
+                info["generator"] = creator_tool or "XMP Diffusion Metadata"
+
+            pos_lines: list[str] = []
+            neg_lines: list[str] = []
+            param_lines: list[str] = []
+            for ln in lines:
+                if re.match(r"^Steps:\s*\d+", ln, re.I):
+                    param_lines.append(ln)
+                elif ln.startswith("-") and not neg_lines and pos_lines:
+                    neg_lines.append(ln.lstrip("-").strip())
+                elif re.match(r"^Negative prompt:\s*", ln, re.I):
+                    neg_lines.append(re.sub(r"^Negative prompt:\s*", "", ln, flags=re.I).strip())
+                elif not neg_lines and not param_lines:
+                    pos_lines.append(ln)
+
+            if not info["positive_prompt"] and pos_lines:
+                info["positive_prompt"] = " ".join(pos_lines).strip()
+            if not info["negative_prompt"] and neg_lines:
+                info["negative_prompt"] = " ".join(neg_lines).strip()
+            if not info["params"] and param_lines:
+                info["params"] = " | ".join(param_lines)
+            if not info["model"] and param_lines:
+                m_model = re.search(r"Model:\s*([^,\n|]+)", info["params"], re.I)
+                if m_model:
+                    info["model"] = m_model.group(1).strip()
+
+    return info
+
+
 def extract_png_metadata(path: Path) -> dict[str, Any]:
-    """Parse PNG tEXt, zTXt, and iTXt chunks using pure Python stdlib."""
+    """Parse PNG tEXt, zTXt, and iTXt chunks (including Draw Things XMP) using pure Python stdlib."""
     result: dict[str, Any] = {
         "is_ai_detected": False,
         "generator": "",
+        "model": "",
+        "positive_prompt": "",
+        "negative_prompt": "",
         "prompt_text": "",
         "raw_keys": [],
     }
@@ -146,24 +305,59 @@ def extract_png_metadata(path: Path) -> dict[str, Any]:
     lower_map = {k.lower(): v for k, v in chunks.items()}
 
     if "parameters" in lower_map and lower_map["parameters"].strip():
+        raw_params = lower_map["parameters"].strip()
+        pos, neg, rest_params = raw_params, "", ""
+        if "\nNegative prompt:" in raw_params:
+            pos, after_neg = raw_params.split("\nNegative prompt:", 1)
+            if "\nSteps:" in after_neg:
+                neg, steps_tail = after_neg.split("\nSteps:", 1)
+                rest_params = "Steps:" + steps_tail
+            else:
+                neg = after_neg
+        elif "\nSteps:" in raw_params:
+            pos, steps_tail = raw_params.split("\nSteps:", 1)
+            rest_params = "Steps:" + steps_tail
+
         result["is_ai_detected"] = True
         result["generator"] = "Automatic1111 / Forge / SwarmUI"
-        result["prompt_text"] = lower_map["parameters"].strip()
+        result["positive_prompt"] = pos.strip()
+        result["negative_prompt"] = neg.strip()
+        m_model = re.search(r"Model:\s*([^,\n]+)", rest_params, re.I)
+        if m_model:
+            result["model"] = m_model.group(1).strip()
+        result["prompt_text"] = raw_params
+    elif "xml:com.adobe.xmp" in lower_map:
+        xmp_info = parse_xmp_metadata(lower_map["xml:com.adobe.xmp"])
+        if xmp_info["is_ai_detected"]:
+            result["is_ai_detected"] = True
+            result["generator"] = xmp_info["generator"]
+            result["model"] = xmp_info["model"]
+            result["positive_prompt"] = xmp_info["positive_prompt"]
+            result["negative_prompt"] = xmp_info["negative_prompt"]
+            parts = []
+            if xmp_info["positive_prompt"]:
+                parts.append(xmp_info["positive_prompt"])
+            if xmp_info["params"]:
+                parts.append(xmp_info["params"])
+            result["prompt_text"] = "\n\n".join(parts).strip()
     elif "prompt" in lower_map or "workflow" in lower_map:
         result["is_ai_detected"] = True
         result["generator"] = "ComfyUI"
         raw_prompt = lower_map.get("prompt", "")
-        result["prompt_text"] = raw_prompt[:4000].strip()
+        result["positive_prompt"] = raw_prompt[:4000].strip()
+        result["prompt_text"] = result["positive_prompt"]
     elif "software" in lower_map and "novelai" in lower_map["software"].lower():
         result["is_ai_detected"] = True
         result["generator"] = "NovelAI"
-        result["prompt_text"] = lower_map.get("description") or lower_map.get("comment") or ""
+        result["positive_prompt"] = (lower_map.get("description") or lower_map.get("comment") or "").strip()
+        result["prompt_text"] = result["positive_prompt"]
     elif "sd-metadata" in lower_map or "invokeai_metadata" in lower_map:
         result["is_ai_detected"] = True
         result["generator"] = "InvokeAI"
-        result["prompt_text"] = (
+        result["positive_prompt"] = (
             lower_map.get("sd-metadata") or lower_map.get("invokeai_metadata") or ""
         )[:4000].strip()
+        result["prompt_text"] = result["positive_prompt"]
     else:
         combined = " ".join(f"{k}:{v[:200]}" for k, v in lower_map.items()).lower()
         for sig, label in (
@@ -171,11 +365,13 @@ def extract_png_metadata(path: Path) -> dict[str, Any]:
             ("stable diffusion", "Stable Diffusion"),
             ("swarmui", "SwarmUI"),
             ("fooocus", "Fooocus"),
+            ("draw things", "Draw Things"),
         ):
             if sig in combined:
                 result["is_ai_detected"] = True
                 result["generator"] = label
-                result["prompt_text"] = lower_map.get("description") or lower_map.get("comment") or ""
+                result["positive_prompt"] = (lower_map.get("description") or lower_map.get("comment") or "").strip()
+                result["prompt_text"] = result["positive_prompt"]
                 break
 
     return result
@@ -232,7 +428,7 @@ def sanitize_tags(tags: list[str]) -> list[str]:
         tag = re.sub(r"\s+", "-", tag)
         tag = re.sub(r"[^a-z0-9\-_]", "", tag)
         tag = tag.strip("-_")
-        if tag and tag not in seen:
+        if tag and tag not in BOILERPLATE_TAGS and tag not in seen:
             seen.add(tag)
             out.append(tag)
     return out[:15]
@@ -256,19 +452,58 @@ def list_mlx_models(cfg: dict[str, Any]) -> list[str]:
     return [str(m.get("id")) for m in body.get("data", []) if isinstance(m, dict) and m.get("id")]
 
 
-def analyze_image_local(path: Path, cfg: dict[str, Any], png_meta: dict[str, Any]) -> dict[str, Any]:
+def _parse_model_result(body: dict[str, Any], path: Path, model_id: str, analysis_mode: str) -> dict[str, Any]:
+    msg = body.get("choices", [{}])[0].get("message", {}) or {}
+    raw_content = msg.get("content")
+    if not raw_content:
+        raw_content = msg.get("reasoning") or ""
+    if not isinstance(raw_content, str) or not raw_content.strip():
+        finish = body.get("choices", [{}])[0].get("finish_reason")
+        raise ValueError(f"Model '{model_id}' returned empty content (finish_reason={finish}).")
+    parsed = parse_llm_json(raw_content)
+    rating = str(parsed.get("age_rating", "pg-13")).strip().lower()
+    if rating not in VALID_RATINGS:
+        rating = "pg-13"
+    origin = str(parsed.get("ai_origin", "ai-generated")).strip().lower()
+    if origin not in VALID_ORIGINS:
+        origin = "ai-generated"
+    tags = parsed.get("tags", [])
+    if isinstance(tags, str):
+        tags = [t.strip() for t in tags.split(",")]
+    return {
+        "title": str(parsed.get("title") or humanize_filename(path)).strip(),
+        "alt_text": str(parsed.get("alt_text") or "").strip()[:250],
+        "caption": str(parsed.get("caption") or "").strip(),
+        "age_rating": rating,
+        "ai_origin": origin,
+        "tags": sanitize_tags(tags if isinstance(tags, list) else []),
+        "model_used": model_id,
+        "analysis_mode": analysis_mode,
+    }
+
+
+def _build_text_prompt_input(path: Path, png_meta: dict[str, Any]) -> str:
+    pos = (png_meta.get("positive_prompt") or "").strip()
+    if not pos:
+        pos = humanize_filename(path)
+    lines = ["Classify, age-rate (g/pg/pg-13/r/ma), tag, and title this artwork. Return JSON only."]
+    if png_meta.get("generator"):
+        lines.append(f"Generator: {png_meta['generator']}")
+    if png_meta.get("model"):
+        lines.append(f"Model: {png_meta['model']}")
+    lines.append(f"Positive Prompt: {pos[:2500]}")
+    return "\n".join(lines)
+
+
+def analyze_image_local(
+    path: Path,
+    cfg: dict[str, Any],
+    png_meta: dict[str, Any],
+    text_only: bool = False,
+) -> dict[str, Any]:
     mime, _ = mimetypes.guess_type(str(path))
     if not mime or not mime.startswith("image/"):
         mime = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
-
-    img_b64 = base64.b64encode(path.read_bytes()).decode("ascii")
-    data_uri = f"data:{mime};base64,{img_b64}"
-
-    user_text = "Classify, age-rate (g/pg/pg-13/r/ma), tag, and title this artwork. Return JSON only."
-    if png_meta["is_ai_detected"]:
-        user_text += f"\nDetected embedded AI metadata from {png_meta['generator']}."
-        if png_meta["prompt_text"]:
-            user_text += f"\nPrompt excerpt: {png_meta['prompt_text'][:600]}"
 
     models_to_try = [cfg["mlx_model"]]
     available = list_mlx_models(cfg)
@@ -280,46 +515,67 @@ def analyze_image_local(path: Path, cfg: dict[str, Any], png_meta: dict[str, Any
     if cfg["mlx_api_key"]:
         headers["Authorization"] = f"Bearer {cfg['mlx_api_key']}"
 
+    data_uri = ""
+    if not text_only:
+        img_b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+        data_uri = f"data:{mime};base64,{img_b64}"
+
+    vision_user_text = "Classify, age-rate (g/pg/pg-13/r/ma), tag, and title this artwork. Return JSON only."
+    if png_meta["is_ai_detected"]:
+        vision_user_text += f"\nDetected embedded AI metadata from {png_meta['generator']}."
+        pos_excerpt = (png_meta.get("positive_prompt") or png_meta.get("prompt_text") or "")[:600]
+        if pos_excerpt:
+            vision_user_text += f"\nPositive prompt excerpt: {pos_excerpt}"
+
+    text_user_input = _build_text_prompt_input(path, png_meta)
+
     last_err = ""
     for model_id in models_to_try:
-        payload = {
+        if not text_only:
+            payload = {
+                "model": model_id,
+                "temperature": 0.2,
+                "max_tokens": 1536,
+                "messages": [
+                    {"role": "system", "content": SYSTEM_PROMPT},
+                    {
+                        "role": "user",
+                        "content": [
+                            {"type": "text", "text": vision_user_text},
+                            {"type": "image_url", "image_url": {"url": data_uri}},
+                        ],
+                    },
+                ],
+            }
+            status, body = http_json(f"{cfg['mlx_base_url']}/chat/completions", method="POST", headers=headers, payload=payload, timeout=180)
+            if status == 200 and isinstance(body, dict):
+                return _parse_model_result(body, path, model_id, "vision")
+
+            err_str = json.dumps(body) if not isinstance(body, str) else body
+            err_lower = err_str.lower()
+            is_text_only_server = (
+                "only 'text' content type" in err_lower
+                or "content type is supported" in err_lower
+                or "multimodal" in err_lower
+            )
+            if not is_text_only_server:
+                last_err = f"HTTP {status} for model '{model_id}': {body}"
+                continue
+
+        # Text-only analysis (either requested via --text-only or auto-fallback for mlx_lm.server).
+        text_payload = {
             "model": model_id,
             "temperature": 0.2,
-            "max_tokens": 512,
+            "max_tokens": 1536,
             "messages": [
-                {"role": "system", "content": SYSTEM_PROMPT},
-                {
-                    "role": "user",
-                    "content": [
-                        {"type": "text", "text": user_text},
-                        {"type": "image_url", "image_url": {"url": data_uri}},
-                    ],
-                },
+                {"role": "system", "content": TEXT_SYSTEM_PROMPT},
+                {"role": "user", "content": text_user_input},
             ],
         }
-        status, body = http_json(f"{cfg['mlx_base_url']}/chat/completions", method="POST", headers=headers, payload=payload, timeout=180)
-        if status == 200 and isinstance(body, dict):
-            content = body.get("choices", [{}])[0].get("message", {}).get("content", "")
-            parsed = parse_llm_json(content)
-            rating = str(parsed.get("age_rating", "pg-13")).strip().lower()
-            if rating not in VALID_RATINGS:
-                rating = "pg-13"
-            origin = str(parsed.get("ai_origin", "ai-generated")).strip().lower()
-            if origin not in VALID_ORIGINS:
-                origin = "ai-generated"
-            tags = parsed.get("tags", [])
-            if isinstance(tags, str):
-                tags = [t.strip() for t in tags.split(",")]
-            return {
-                "title": str(parsed.get("title") or humanize_filename(path)).strip(),
-                "alt_text": str(parsed.get("alt_text") or "").strip()[:250],
-                "caption": str(parsed.get("caption") or "").strip(),
-                "age_rating": rating,
-                "ai_origin": origin,
-                "tags": sanitize_tags(tags if isinstance(tags, list) else []),
-                "model_used": model_id,
-            }
-        last_err = f"HTTP {status} for model '{model_id}': {body}"
+        t_status, t_body = http_json(f"{cfg['mlx_base_url']}/chat/completions", method="POST", headers=headers, payload=text_payload, timeout=180)
+        if t_status == 200 and isinstance(t_body, dict):
+            return _parse_model_result(t_body, path, model_id, "text-metadata")
+        last_err = f"HTTP {t_status} for model '{model_id}': {t_body}"
 
     raise RuntimeError(f"Local MLX analysis failed. {last_err}")
 
@@ -508,7 +764,8 @@ def main() -> int:
     parser.add_argument("--tags", help="Override comma-separated tags (no # needed)")
     parser.add_argument("--title", help="Override post title")
     parser.add_argument("--model", help="Override local MLX model ID")
-    parser.add_argument("--no-vision", action="store_true", help="Skip local vision LLM; rely on PNG metadata and flags")
+    parser.add_argument("--no-vision", action="store_true", help="Skip local LLM; rely on PNG metadata and flags")
+    parser.add_argument("--text-only", action="store_true", help="Skip base64 image upload and analyze embedded positive prompt text via local MLX")
     args = parser.parse_args()
 
     cfg = load_config(args)
@@ -545,9 +802,10 @@ def main() -> int:
                 "ai_origin": "ai-generated" if any_ai_meta else "human",
                 "tags": [],
                 "model_used": None,
+                "analysis_mode": "metadata-only",
             }
         else:
-            meta = analyze_image_local(primary, cfg, png_metas[0])
+            meta = analyze_image_local(primary, cfg, png_metas[0], text_only=args.text_only)
 
         # Lock origin to ai-generated if embedded PNG metadata proves it (unless explicitly overridden).
         if args.origin:
@@ -567,6 +825,7 @@ def main() -> int:
             "status": "publish" if args.publish else "draft",
             "png_ai_detected": any_ai_meta,
             "generator": next((pm["generator"] for pm in png_metas if pm["generator"]), ""),
+            "ai_model": next((pm["model"] for pm in png_metas if pm.get("model")), ""),
             **meta,
         }
 

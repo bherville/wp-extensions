@@ -88,10 +88,13 @@ python3 scripts/pix_upload.py \
 | `--tags "a,b,c"` | Override comma-separated tags (no `#` needed) |
 | `--title "..."` | Override post title |
 | `--model <id>` | Override local MLX model ID |
-| `--no-vision` | Skip local vision LLM; rely on PNG metadata + defaults/overrides |
+| `--text-only` | Analyze embedded positive prompt text via local MLX (skips base64 image payload) |
+| `--no-vision` | Skip local LLM completely; rely on PNG metadata + defaults/overrides |
 
 ## Safety Notes
 
-- When PNG AI metadata is detected (A1111 `parameters`, ComfyUI `prompt`/`workflow`, NovelAI, InvokeAI, etc.), `ai_origin` is automatically locked to `ai-generated` unless `--origin` is explicitly passed.
+- When PNG AI metadata is detected (Draw Things `XML:com.adobe.xmp`, A1111 `parameters`, ComfyUI `prompt`/`workflow`, NovelAI, InvokeAI, etc.), `ai_origin` is automatically locked to `ai-generated` unless `--origin` is explicitly passed.
+- Negative prompts are automatically separated and excluded from tagging and rating so negative terms never leak into tags.
+- If your local MLX server is text-only (`mlx_lm.server`, returning `"Only 'text' content type is supported."`), `pix_upload.py` automatically falls back to analyzing the extracted positive prompt (reporting `"analysis_mode": "text-metadata"`). To enable true pixel vision analysis later, switch to `mlx_vlm.server`.
 - Never print or commit `~/.config/pix-upload/config.json` or application passwords.
 - When acting autonomously for a user, upload as `draft` unless the user explicitly asks to publish.
