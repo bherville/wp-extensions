@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.0.3
+
+### Patch Changes
+
+- Add `1200×900` `screenshot.png` thumbnail for the WordPress **Appearance → Themes** selector.
+
 ## 1.0.2
 
 ### Patch Changes
