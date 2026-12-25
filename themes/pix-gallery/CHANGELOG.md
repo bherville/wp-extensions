@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.1.2
+
+### Patch Changes
+
+- Subtract WordPress admin bar height (`32px` desktop / `46px` mobile) from `body.admin-bar` min-height so the footer never clips off the bottom of the viewport, and offset the sticky header below the desktop admin bar.
+
 ## 1.1.1
 
 ### Patch Changes

@@ -3,7 +3,7 @@ Theme Name: Pix Gallery
 Theme URI: https://github.com/bherville/wp-extensions
 Author: Bherville
 Description: A fast, dense, Pixiv-inspired WordPress gallery theme built for AI and digital artwork with age-rating badges, AI origin filters, dark mode, blur-overlay support, and a built-in lightbox.
-Version: 1.1.1
+Version: 1.1.2
 Requires at least: 6.2
 Requires PHP: 8.0
 Update URI: https://github.com/bherville/wp-extensions
@@ -78,8 +78,21 @@ body {
 	color: var(--pix-ink);
 	line-height: 1.5;
 	min-height: 100vh;
+	min-height: 100dvh;
 	display: flex;
 	flex-direction: column;
+}
+
+body.admin-bar {
+	min-height: calc(100vh - 32px);
+	min-height: calc(100dvh - 32px);
+}
+
+@media (max-width: 782px) {
+	body.admin-bar {
+		min-height: calc(100vh - 46px);
+		min-height: calc(100dvh - 46px);
+	}
 }
 
 img {
@@ -126,6 +139,12 @@ a {
 	border-bottom: 1px solid var(--pix-border);
 	backdrop-filter: blur(12px);
 	-webkit-backdrop-filter: blur(12px);
+}
+
+@media (min-width: 783px) {
+	body.admin-bar .pix-header {
+		top: 32px;
+	}
 }
 
 .pix-header-inner {
