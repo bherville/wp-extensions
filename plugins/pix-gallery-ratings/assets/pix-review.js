@@ -75,7 +75,9 @@
 			draftItemId: 0,
 			dirty: false,
 			busy: false,
-			loading: false
+			loading: false,
+			geminiProgress: null,
+			explicitModal: null
 		};
 
 		var toastContainer = el('div', { className: 'pix-review-toasts', 'aria-live': 'polite' });
@@ -323,6 +325,124 @@
 					state.busy = false;
 					render();
 				});
+		}
+
+		function isItemExplicit(item) {
+			if (!item) {
+				return false;
+			}
+			if (item.rating && item.rating.slug === 'ma') {
+				return true;
+			}
+			if (state.mode === 'wizard' && state.draft && state.draftItemId === item.id && state.draft.age_rating === 'ma') {
+				return true;
+			}
+			return false;
+		}
+
+		function requestGeminiReclassify(targetItems) {
+			if (state.busy || !Array.isArray(targetItems) || !targetItems.length) {
+				return;
+			}
+			if (!cfg.geminiAvailable) {
+				showToast('Google Gemini provider is not active. Activate "AI Provider for Google" in WP Admin.', 'error');
+				return;
+			}
+
+			var explicitItems = [];
+			var safeItems = [];
+			targetItems.forEach(function (it) {
+				if (isItemExplicit(it)) {
+					explicitItems.push(it);
+				} else {
+					safeItems.push(it);
+				}
+			});
+
+			if (explicitItems.length > 0) {
+				state.explicitModal = {
+					targetItems: targetItems.slice(),
+					explicitItems: explicitItems,
+					safeItems: safeItems
+				};
+				render();
+				return;
+			}
+
+			runGeminiReclassify(targetItems, false);
+		}
+
+		function runGeminiReclassify(items, confirmExplicit) {
+			if (!items.length || state.busy) {
+				return;
+			}
+			state.explicitModal = null;
+			state.busy = true;
+			var updatedCount = 0;
+			var errors = [];
+
+			function processNext(idx) {
+				if (idx >= items.length) {
+					state.busy = false;
+					state.geminiProgress = null;
+					if (updatedCount > 0) {
+						showToast('Reclassified ' + updatedCount + ' artwork' + (updatedCount === 1 ? '' : 's') + ' with Gemini!', 'success');
+					}
+					if (errors.length > 0) {
+						var firstErr = errors[0];
+						showToast(
+							errors.length === 1
+								? ('Gemini failed for "' + (firstErr.title || 'artwork') + '": ' + firstErr.reason)
+								: (errors.length + ' failed — ' + firstErr.reason),
+							'error'
+						);
+					}
+					render();
+					return;
+				}
+
+				var currentItem = items[idx];
+				state.geminiProgress = {
+					current: idx + 1,
+					total: items.length,
+					label: currentItem.title || ('Post #' + currentItem.id)
+				};
+				render();
+
+				apiRequest('/reclassify', 'POST', {
+					post_ids: [currentItem.id],
+					confirm_explicit: Boolean(confirmExplicit)
+				})
+					.then(function (data) {
+						if (data && typeof data.remaining_count === 'number') {
+							syncHeaderCount(data.remaining_count);
+						}
+						if (data && Array.isArray(data.updated) && data.updated.length) {
+							var refreshed = data.updated[0];
+							for (var i = 0; i < state.items.length; i++) {
+								if (state.items[i].id === refreshed.id) {
+									state.items[i] = refreshed;
+									if (state.activeIndex === i) {
+										ensureDraft(true);
+									}
+									break;
+								}
+							}
+							updatedCount += 1;
+						}
+						if (data && Array.isArray(data.failed) && data.failed.length) {
+							errors.push(data.failed[0]);
+						}
+					})
+					.catch(function (err) {
+						errors.push({ id: currentItem.id, title: currentItem.title || '', reason: err.message });
+					})
+					.then(function () {
+						processNext(idx + 1);
+					});
+			}
+
+			processNext(0);
 		}
 
 		function openGalleryLightbox(item, startIdx) {
@@ -582,6 +702,19 @@
 				onClick: function () { handleSaveDraft(); }
 			});
 
+			var geminiBtn = el('button', {
+				type: 'button',
+				className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
+				disabled: state.busy || !cfg.geminiAvailable,
+				title: cfg.geminiAvailable
+					? 'Send image and metadata to Google Gemini to reclassify'
+					: 'Activate and configure AI Provider for Google in WP Admin to enable',
+				text: state.geminiProgress ? 'Gemini…' : '✨ Send to Gemini',
+				onClick: function () {
+					requestGeminiReclassify([item]);
+				}
+			});
+
 			var approveBtn = el('button', {
 				type: 'button',
 				className: 'pix-review-btn pix-review-btn-approve pix-review-btn-sm',
@@ -640,6 +773,7 @@
 						onClick: function () { handleTrash([item.id]); }
 					}),
 					saveBtn,
+					geminiBtn,
 					approveBtn
 				])
 			]);
@@ -905,9 +1039,8 @@
 				return renderEmpty();
 			}
 
-			var selectedList = state.items
-				.filter(function (it) { return Boolean(state.selectedIds[it.id]); })
-				.map(function (it) { return it.id; });
+			var selectedItems = state.items.filter(function (it) { return Boolean(state.selectedIds[it.id]); });
+			var selectedList = selectedItems.map(function (it) { return it.id; });
 			var allSelected = selectedList.length === state.items.length && state.items.length > 0;
 
 			var bulkBar = el('div', { className: 'pix-review-bulk-bar' }, [
@@ -932,6 +1065,16 @@
 					})
 				]),
 				el('div', { className: 'pix-review-bulk-right' }, [
+					el('button', {
+						type: 'button',
+						className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
+						disabled: !selectedList.length || state.busy || !cfg.geminiAvailable,
+						title: cfg.geminiAvailable
+							? 'Send selected artwork(s) to Google Gemini to reclassify'
+							: 'Activate and configure AI Provider for Google in WP Admin to enable',
+						text: '✨ Send to Gemini (' + selectedList.length + ')',
+						onClick: function () { requestGeminiReclassify(selectedItems); }
+					}),
 					el('button', {
 						type: 'button',
 						className: 'pix-review-btn pix-review-btn-approve pix-review-btn-sm',
@@ -1024,6 +1167,16 @@
 						}),
 						el('button', {
 							type: 'button',
+							className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
+							disabled: state.busy || !cfg.geminiAvailable,
+							title: cfg.geminiAvailable
+								? 'Reclassify with Google Gemini'
+								: 'Activate AI Provider for Google in WP Admin to enable',
+							text: '✨ Gemini',
+							onClick: function () { requestGeminiReclassify([item]); }
+						}),
+						el('button', {
+							type: 'button',
 							className: 'pix-review-btn pix-review-btn-approve pix-review-btn-sm',
 							disabled: state.busy,
 							text: 'Approve',
@@ -1036,19 +1189,123 @@
 			return el('div', { style: 'display:flex;flex-direction:column;gap:14px;' }, [bulkBar, grid]);
 		}
 
+		function renderGeminiBanner() {
+			if (!state.geminiProgress) {
+				return null;
+			}
+			var p = state.geminiProgress;
+			var pct = Math.round((p.current / Math.max(1, p.total)) * 100);
+			return el('div', { className: 'pix-review-gemini-banner', role: 'status' }, [
+				el('span', {
+					className: 'pix-review-gemini-banner-text',
+					text: '✨ Sending to Gemini (' + p.current + ' of ' + p.total + '): ' + p.label + '…'
+				}),
+				el('div', { className: 'pix-review-progress-track' }, [
+					el('div', { className: 'pix-review-progress-fill is-gemini', style: 'width:' + pct + '%' })
+				])
+			]);
+		}
+
+		function renderExplicitModal() {
+			if (!state.explicitModal) {
+				return null;
+			}
+			var modal = state.explicitModal;
+			var explicitCount = modal.explicitItems.length;
+			var totalCount = modal.targetItems.length;
+			var safeCount = modal.safeItems.length;
+
+			var heading = explicitCount === 1
+				? 'Send explicit artwork to Google Gemini?'
+				: 'Send ' + explicitCount + ' explicit artworks to Google Gemini?';
+
+			var description = totalCount === 1
+				? 'This artwork is currently tagged MA (Explicit). Sending explicit imagery to Google Gemini may trigger safety blocks or violate provider content policies.'
+				: explicitCount + ' of the ' + totalCount + ' selected artworks are tagged MA (Explicit). Sending explicit imagery to Google Gemini may trigger safety blocks or violate provider content policies.';
+
+			var listNodes = modal.explicitItems.slice(0, 5).map(function (it) {
+				return el('li', { text: it.title || ('Post #' + it.id) });
+			});
+			if (explicitCount > 5) {
+				listNodes.push(el('li', { className: 'is-more', text: '…and ' + (explicitCount - 5) + ' more' }));
+			}
+
+			var closeModal = function () {
+				state.explicitModal = null;
+				render();
+			};
+
+			return el('div', {
+				className: 'pix-review-modal-backdrop',
+				role: 'dialog',
+				'aria-modal': 'true',
+				'aria-labelledby': 'pix-explicit-modal-title',
+				onClick: function (e) {
+					if (e.target === e.currentTarget) {
+						closeModal();
+					}
+				}
+			}, [
+				el('div', { className: 'pix-review-modal' }, [
+					el('span', { className: 'pix-blur-pill', text: 'MA · EXPLICIT' }),
+					el('h2', { id: 'pix-explicit-modal-title', text: heading }),
+					el('p', { text: description }),
+					el('ul', { className: 'pix-review-modal-list' }, listNodes),
+					el('div', { className: 'pix-review-modal-actions' }, [
+						el('button', {
+							type: 'button',
+							className: 'pix-review-btn pix-review-btn-sm',
+							text: 'Cancel',
+							onClick: closeModal
+						}),
+						safeCount > 0 ? el('button', {
+							type: 'button',
+							className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
+							text: 'Skip Explicit & Send Others (' + safeCount + ')',
+							onClick: function () { runGeminiReclassify(modal.safeItems, false); }
+						}) : null,
+						el('button', {
+							type: 'button',
+							className: 'pix-review-btn pix-review-btn-danger pix-review-btn-sm',
+							text: safeCount > 0
+								? 'Send All Including Explicit (' + totalCount + ')'
+								: 'Send to Gemini Anyway',
+							onClick: function () { runGeminiReclassify(modal.targetItems, true); }
+						})
+					])
+				])
+			]);
+		}
+
 		function render() {
 			while (root.firstChild) {
 				root.removeChild(root.firstChild);
 			}
 			root.appendChild(renderToolbar());
+			var banner = renderGeminiBanner();
+			if (banner) {
+				root.appendChild(banner);
+			}
 			if (state.loading) {
 				root.appendChild(el('div', { className: 'pix-review-loading', text: 'Loading review queue…' }));
-				return;
+			} else {
+				root.appendChild(state.mode === 'grid' ? renderBulkGrid() : renderWizard());
 			}
-			root.appendChild(state.mode === 'grid' ? renderBulkGrid() : renderWizard());
+			var modal = renderExplicitModal();
+			if (modal) {
+				root.appendChild(modal);
+			}
 		}
 
 		document.addEventListener('keydown', function (event) {
+			if (state.explicitModal) {
+				if (event.key === 'Escape') {
+					event.preventDefault();
+					state.explicitModal = null;
+					render();
+				}
+				return;
+			}
 			if (state.mode !== 'wizard' || !state.items.length || state.busy) {
 				return;
 			}

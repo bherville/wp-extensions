@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.5.0
+
+### Minor Changes
+
+- Add **Send to Gemini** reclassification via WordPress `wp_ai_client_prompt()` (`AI Provider for Google`) to both the Wizard action bar and Bulk Grid (per-card and bulk action bar), with a confirmation modal before sending `MA` (Explicit) artworks while non-explicit artworks are sent immediately.
+
 ## 1.4.1
 
 ### Patch Changes
