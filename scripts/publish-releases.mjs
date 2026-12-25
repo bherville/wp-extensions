@@ -56,7 +56,7 @@ for (const group of groups) {
     }
 
     console.log(`[publish-releases] Packaging ${tag}...`);
-    run('npx', ['nx', 'run', pkg.name, '--target=package'], { stdio: 'inherit' });
+    run('npx', ['nx', 'run', `${pkg.name}:package`], { stdio: 'inherit' });
 
     const zipPath = resolve('dist', `${pkg.name}.zip`);
     if (!existsSync(zipPath)) {
