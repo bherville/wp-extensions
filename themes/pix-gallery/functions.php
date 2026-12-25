@@ -7,9 +7,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.4.2' );
+define( 'PIX_THEME_VERSION', '1.5.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
+require_once get_template_directory() . '/inc/slideshow.php';
 
 /**
  * Configure theme supports and custom artwork image sizes.
@@ -62,6 +63,32 @@ function pix_theme_enqueue_assets(): void {
 		PIX_THEME_VERSION,
 		true
 	);
+
+	if ( function_exists( 'pix_theme_should_enable_slideshow' ) && pix_theme_should_enable_slideshow() ) {
+		$prefs = pix_theme_get_prefs();
+
+		wp_enqueue_script(
+			'pix-gallery-slideshow',
+			get_template_directory_uri() . '/assets/js/slideshow.js',
+			array(),
+			PIX_THEME_VERSION,
+			true
+		);
+
+		wp_localize_script(
+			'pix-gallery-slideshow',
+			'pixSlideshowConfig',
+			array(
+				'restUrl'       => esc_url_raw( rest_url( 'pix-gallery/v1/slideshow' ) ),
+				'nonce'         => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+				'isLoggedIn'    => is_user_logged_in(),
+				'bookmarkUrl'   => esc_url_raw( rest_url( 'pix/v1/bookmarks/toggle' ) ),
+				'maMode'        => $prefs['ma_mode'],
+				'context'       => pix_theme_get_slideshow_context(),
+				'initialSlides' => pix_theme_get_initial_slideshow_slides(),
+			)
+		);
+	}
 }
 add_action( 'wp_enqueue_scripts', 'pix_theme_enqueue_assets' );
 

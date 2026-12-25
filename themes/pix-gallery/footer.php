@@ -71,6 +71,12 @@ defined( 'ABSPATH' ) || exit;
 	<div class="pix-lightbox-counter" id="pix-lightbox-counter"></div>
 </div>
 
+<?php
+if ( function_exists( 'pix_theme_render_slideshow_modal' ) ) {
+	pix_theme_render_slideshow_modal();
+}
+?>
+
 <?php wp_footer(); ?>
 </body>
 </html>

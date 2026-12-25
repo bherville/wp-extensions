@@ -84,6 +84,10 @@
 			if (lb && !lb.hidden) {
 				return;
 			}
+			var ss = document.getElementById('pix-slideshow');
+			if (ss && !ss.hidden) {
+				return;
+			}
 			if (event.key === 'ArrowLeft') {
 				var prevLink = document.querySelector('.pix-post-nav a[rel="prev"]');
 				if (prevLink && prevLink.href) {

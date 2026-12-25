@@ -136,23 +136,39 @@ $pix_build_archive_url = static function ( string $base ) use ( $pix_active_orig
 			</div>
 		<?php endif; ?>
 
-		<form class="pix-sort-wrap" method="get" action="<?php echo esc_url( $pix_base_url ); ?>">
-			<?php if ( is_search() ) : ?>
-				<input type="hidden" name="s" value="<?php echo esc_attr( get_search_query() ); ?>" />
+		<div class="pix-filter-utilities">
+			<form class="pix-sort-wrap" method="get" action="<?php echo esc_url( $pix_base_url ); ?>">
+				<?php if ( is_search() ) : ?>
+					<input type="hidden" name="s" value="<?php echo esc_attr( get_search_query() ); ?>" />
+				<?php endif; ?>
+				<?php if ( 'all' !== $pix_active_origin && '' !== $pix_active_origin ) : ?>
+					<input type="hidden" name="origin" value="<?php echo esc_attr( $pix_active_origin ); ?>" />
+				<?php endif; ?>
+				<?php if ( '' !== $pix_active_rating ) : ?>
+					<input type="hidden" name="rating" value="<?php echo esc_attr( $pix_active_rating ); ?>" />
+				<?php endif; ?>
+				<label for="pix-sort-select"><?php esc_html_e( 'Sort', 'pix-gallery' ); ?></label>
+				<select id="pix-sort-select" class="pix-sort-select" name="sort" onchange="this.form.submit()">
+					<option value="newest" <?php selected( $pix_active_sort, 'newest' ); ?>><?php esc_html_e( 'Newest', 'pix-gallery' ); ?></option>
+					<option value="oldest" <?php selected( $pix_active_sort, 'oldest' ); ?>><?php esc_html_e( 'Oldest', 'pix-gallery' ); ?></option>
+					<option value="title" <?php selected( $pix_active_sort, 'title' ); ?>><?php esc_html_e( 'Title A–Z', 'pix-gallery' ); ?></option>
+				</select>
+			</form>
+
+			<?php if ( function_exists( 'pix_theme_should_enable_slideshow' ) && pix_theme_should_enable_slideshow() ) : ?>
+				<button
+					type="button"
+					class="pix-slideshow-trigger"
+					data-pix-slideshow-trigger
+					title="<?php esc_attr_e( 'Start fullscreen slideshow of filtered artworks', 'pix-gallery' ); ?>"
+				>
+					<svg width="13" height="13" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+						<path d="M8 5v14l11-7z"></path>
+					</svg>
+					<span><?php esc_html_e( 'Slideshow', 'pix-gallery' ); ?></span>
+				</button>
 			<?php endif; ?>
-			<?php if ( 'all' !== $pix_active_origin && '' !== $pix_active_origin ) : ?>
-				<input type="hidden" name="origin" value="<?php echo esc_attr( $pix_active_origin ); ?>" />
-			<?php endif; ?>
-			<?php if ( '' !== $pix_active_rating ) : ?>
-				<input type="hidden" name="rating" value="<?php echo esc_attr( $pix_active_rating ); ?>" />
-			<?php endif; ?>
-			<label for="pix-sort-select"><?php esc_html_e( 'Sort', 'pix-gallery' ); ?></label>
-			<select id="pix-sort-select" class="pix-sort-select" name="sort" onchange="this.form.submit()">
-				<option value="newest" <?php selected( $pix_active_sort, 'newest' ); ?>><?php esc_html_e( 'Newest', 'pix-gallery' ); ?></option>
-				<option value="oldest" <?php selected( $pix_active_sort, 'oldest' ); ?>><?php esc_html_e( 'Oldest', 'pix-gallery' ); ?></option>
-				<option value="title" <?php selected( $pix_active_sort, 'title' ); ?>><?php esc_html_e( 'Title A–Z', 'pix-gallery' ); ?></option>
-			</select>
-		</form>
+		</div>
 	</div>
 
 	<?php if ( ! empty( $pix_categories ) ) : ?>

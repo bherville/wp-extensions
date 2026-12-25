@@ -1,5 +1,12 @@
 # pix-gallery
 
+## 1.5.0
+
+### Minor Changes
+
+- Add fullscreen **Slideshow View** (`inc/slideshow.php`, `assets/js/slideshow.js`) triggered from the gallery filter bar and honoring the user's currently active filters (`origin`, `rating`, `sort`, `category`, `tag`, `series`, search, author, date) and content rating preferences.
+- Include instant launch from already-loaded posts, background pagination via `GET /wp-json/pix-gallery/v1/slideshow` (with strict server-side rating filtering and `no-store` caching), multi-image set expansion, autoplay progress bar with configurable interval (`3s`–`20s`), Shuffle (`S`), Loop (`L`), Fit/Fill (`Z`), Bookmark sync (`B`), Artwork Info drawer (`I`), MA blur veil with per-slide reveal (`U`) and optional session toggle, native Fullscreen (`F`), touch swipe navigation, auto-hiding HUD on idle, and explicit **Hide HUD** lock (`H` or click image to restore).
+
 ## 1.4.2
 
 ### Patch Changes
