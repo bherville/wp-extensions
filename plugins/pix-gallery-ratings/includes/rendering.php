@@ -112,6 +112,11 @@ function pix_wrap_blur_html( string $inner_html, int $post_id, string $context =
  * Return the front-end Preferences page URL (falls back to wp-admin profile).
  */
 function pix_get_preferences_page_url(): string {
+	$page_id = absint( get_option( 'pix_preferences_page_id', 0 ) );
+	if ( $page_id > 0 && 'publish' === get_post_status( $page_id ) ) {
+		return (string) get_permalink( $page_id );
+	}
+
 	$page = get_page_by_path( 'preferences' );
 	if ( $page instanceof WP_Post && 'publish' === $page->post_status ) {
 		return (string) get_permalink( $page );

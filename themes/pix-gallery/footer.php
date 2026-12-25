@@ -20,12 +20,14 @@ defined( 'ABSPATH' ) || exit;
 		</div>
 		<nav class="pix-footer-links" aria-label="<?php esc_attr_e( 'Footer links', 'pix-gallery' ); ?>">
 			<a href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'Gallery', 'pix-gallery' ); ?></a>
-			<a href="<?php echo esc_url( pix_theme_get_preferences_url() ); ?>"><?php esc_html_e( 'Content Preferences', 'pix-gallery' ); ?></a>
+			<?php if ( function_exists( 'pix_get_effective_prefs' ) ) : ?>
+				<a href="<?php echo esc_url( pix_theme_get_preferences_url() ); ?>"><?php esc_html_e( 'Content Preferences', 'pix-gallery' ); ?></a>
+			<?php endif; ?>
 			<?php
-			$pix_bm_page = get_page_by_path( 'bookmarks' );
-			if ( $pix_bm_page instanceof WP_Post && 'publish' === $pix_bm_page->post_status ) :
+			$pix_footer_bookmarks_url = pix_theme_get_bookmarks_url();
+			if ( '' !== $pix_footer_bookmarks_url ) :
 				?>
-				<a href="<?php echo esc_url( (string) get_permalink( $pix_bm_page ) ); ?>"><?php esc_html_e( 'Bookmarks', 'pix-gallery' ); ?></a>
+				<a href="<?php echo esc_url( $pix_footer_bookmarks_url ); ?>"><?php esc_html_e( 'Bookmarks', 'pix-gallery' ); ?></a>
 			<?php endif; ?>
 			<?php
 			$pix_privacy_url = get_privacy_policy_url();

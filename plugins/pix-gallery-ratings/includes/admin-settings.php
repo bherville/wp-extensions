@@ -82,6 +82,26 @@ function pix_register_settings(): void {
 			},
 		)
 	);
+
+	register_setting(
+		'pix_ratings_settings_group',
+		'pix_preferences_page_id',
+		array(
+			'type'              => 'integer',
+			'default'           => 0,
+			'sanitize_callback' => 'absint',
+		)
+	);
+
+	register_setting(
+		'pix_ratings_settings_group',
+		'pix_bookmarks_page_id',
+		array(
+			'type'              => 'integer',
+			'default'           => 0,
+			'sanitize_callback' => 'absint',
+		)
+	);
 }
 add_action( 'admin_init', 'pix_register_settings' );
 
@@ -99,6 +119,8 @@ function pix_render_settings_page(): void {
 	$default_user_max  = sanitize_key( (string) get_option( 'pix_default_user_max_rating', 'pg-13' ) );
 	$default_user_mode = sanitize_key( (string) get_option( 'pix_default_user_ma_mode', 'disabled' ) );
 	$blur_radius       = (int) get_option( 'pix_blur_radius', 24 );
+	$prefs_page_id     = absint( get_option( 'pix_preferences_page_id', 0 ) );
+	$bookmarks_page_id = absint( get_option( 'pix_bookmarks_page_id', 0 ) );
 	$prefs_url         = pix_get_preferences_page_url();
 	?>
 	<div class="wrap">
@@ -185,6 +207,48 @@ function pix_render_settings_page(): void {
 						/>
 						<p class="description">
 							<?php esc_html_e( 'Strength of CSS blur on MA images when blurred by default (8–60px, default 24px).', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_preferences_page_id"><?php esc_html_e( 'Preferences Page', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<?php
+						wp_dropdown_pages(
+							array(
+								'name'              => 'pix_preferences_page_id',
+								'id'                => 'pix_preferences_page_id',
+								'selected'          => $prefs_page_id,
+								'show_option_none'  => __( '— Auto-detect by slug —', 'pix-gallery-ratings' ),
+								'option_none_value' => '0',
+							)
+						);
+						?>
+						<p class="description">
+							<?php esc_html_e( 'Page containing the [pix_content_preferences] shortcode (falls back to slug "preferences").', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_bookmarks_page_id"><?php esc_html_e( 'Bookmarks Page', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<?php
+						wp_dropdown_pages(
+							array(
+								'name'              => 'pix_bookmarks_page_id',
+								'id'                => 'pix_bookmarks_page_id',
+								'selected'          => $bookmarks_page_id,
+								'show_option_none'  => __( '— Auto-detect by slug —', 'pix-gallery-ratings' ),
+								'option_none_value' => '0',
+							)
+						);
+						?>
+						<p class="description">
+							<?php esc_html_e( 'Page containing the [pix_bookmarks] shortcode (falls back to slug "bookmarks").', 'pix-gallery-ratings' ); ?>
 						</p>
 					</td>
 				</tr>

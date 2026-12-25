@@ -389,6 +389,28 @@ function pix_filter_sitemap_posts_query_args( array $args, string $post_type ): 
 add_filter( 'wp_sitemaps_posts_query_args', 'pix_filter_sitemap_posts_query_args', 20, 2 );
 
 /**
+ * Determine whether a post's link preview image/description should be suppressed.
+ */
+function pix_is_post_preview_restricted( int $post_id ): bool {
+	if ( $post_id <= 0 ) {
+		return false;
+	}
+
+	return 'ma' === pix_get_post_rating( $post_id )['slug'] || ! pix_can_view_post( $post_id, 0 );
+}
+
+/**
+ * Neutral description text used in link previews for restricted artworks.
+ */
+function pix_get_restricted_preview_notice(): string {
+	return sprintf(
+		/* translators: %s: Site name */
+		__( 'Restricted artwork on %s. Sign in to view.', 'pix-gallery-ratings' ),
+		wp_strip_all_tags( get_bloginfo( 'name' ) )
+	);
+}
+
+/**
  * Strip OpenGraph / Twitter Card images on MA or guest-hidden posts so link unfurls do not leak previews.
  *
  * @param array<string, mixed> $tags Jetpack OpenGraph tags.
@@ -400,12 +422,7 @@ function pix_guard_open_graph_tags( array $tags ): array {
 	}
 
 	$post_id = get_queried_object_id();
-	if ( $post_id <= 0 ) {
-		return $tags;
-	}
-
-	$rating = pix_get_post_rating( $post_id );
-	if ( 'ma' === $rating['slug'] || ! pix_can_view_post( $post_id, 0 ) ) {
+	if ( pix_is_post_preview_restricted( $post_id ) ) {
 		unset(
 			$tags['og:image'],
 			$tags['og:image:secure_url'],
@@ -415,7 +432,7 @@ function pix_guard_open_graph_tags( array $tags ): array {
 			$tags['twitter:image'],
 			$tags['twitter:image:alt']
 		);
-		$notice                      = __( 'Restricted artwork on Bherville Pix. Sign in to view.', 'pix-gallery-ratings' );
+		$notice                      = pix_get_restricted_preview_notice();
 		$tags['og:description']      = $notice;
 		$tags['twitter:description'] = $notice;
 	}
@@ -423,6 +440,36 @@ function pix_guard_open_graph_tags( array $tags ): array {
 	return $tags;
 }
 add_filter( 'jetpack_open_graph_tags', 'pix_guard_open_graph_tags', 20 );
+
+/**
+ * Suppress OpenGraph / Twitter Card preview images in Yoast SEO and Rank Math for restricted posts.
+ */
+function pix_guard_seo_plugin_og_image( string $image ): string {
+	if ( is_singular( 'post' ) && pix_is_post_preview_restricted( get_queried_object_id() ) ) {
+		return '';
+	}
+
+	return $image;
+}
+add_filter( 'wpseo_opengraph_image', 'pix_guard_seo_plugin_og_image', 20 );
+add_filter( 'wpseo_twitter_image', 'pix_guard_seo_plugin_og_image', 20 );
+add_filter( 'rank_math/opengraph/facebook/image', 'pix_guard_seo_plugin_og_image', 20 );
+add_filter( 'rank_math/opengraph/twitter/image', 'pix_guard_seo_plugin_og_image', 20 );
+
+/**
+ * Replace OpenGraph / Twitter Card descriptions in Yoast SEO and Rank Math for restricted posts.
+ */
+function pix_guard_seo_plugin_og_desc( string $description ): string {
+	if ( is_singular( 'post' ) && pix_is_post_preview_restricted( get_queried_object_id() ) ) {
+		return pix_get_restricted_preview_notice();
+	}
+
+	return $description;
+}
+add_filter( 'wpseo_opengraph_desc', 'pix_guard_seo_plugin_og_desc', 20 );
+add_filter( 'wpseo_twitter_description', 'pix_guard_seo_plugin_og_desc', 20 );
+add_filter( 'rank_math/opengraph/facebook/description', 'pix_guard_seo_plugin_og_desc', 20 );
+add_filter( 'rank_math/opengraph/twitter/description', 'pix_guard_seo_plugin_og_desc', 20 );
 
 /**
  * Skip disallowed age ratings in Previous / Next post navigation links.

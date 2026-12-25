@@ -11,7 +11,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_GH_REPO', 'bherville/wp-extensions' );
+if ( ! defined( 'PIX_RATINGS_GH_REPO' ) ) {
+	define( 'PIX_RATINGS_GH_REPO', 'bherville/wp-extensions' );
+}
 define( 'PIX_RATINGS_GH_SLUG', 'pix-gallery-ratings' );
 define( 'PIX_RATINGS_GH_TAG_PREFIX', 'pix-gallery-ratings@' );
 define( 'PIX_RATINGS_GH_ASSET', 'pix-gallery-ratings.zip' );

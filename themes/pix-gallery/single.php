@@ -249,12 +249,14 @@ while ( have_posts() ) :
 				</div>
 			<?php endif; ?>
 
-			<div>
-				<h2 class="pix-sidebar-label"><?php esc_html_e( 'Viewing Preferences', 'pix-gallery' ); ?></h2>
-				<a class="pix-chip" href="<?php echo esc_url( pix_theme_get_preferences_url() ); ?>">
-					<?php esc_html_e( 'Manage rating & MA blur settings', 'pix-gallery' ); ?>
-				</a>
-			</div>
+			<?php if ( function_exists( 'pix_get_effective_prefs' ) ) : ?>
+				<div>
+					<h2 class="pix-sidebar-label"><?php esc_html_e( 'Viewing Preferences', 'pix-gallery' ); ?></h2>
+					<a class="pix-chip" href="<?php echo esc_url( pix_theme_get_preferences_url() ); ?>">
+						<?php esc_html_e( 'Manage rating & MA blur settings', 'pix-gallery' ); ?>
+					</a>
+				</div>
+			<?php endif; ?>
 
 			<nav class="pix-post-nav" aria-label="<?php esc_attr_e( 'Adjacent artworks', 'pix-gallery' ); ?>">
 				<span><?php previous_post_link( '%link', '&larr; ' . __( 'Previous', 'pix-gallery' ) ); ?></span>

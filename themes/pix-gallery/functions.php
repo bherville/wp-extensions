@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.2.1' );
+define( 'PIX_THEME_VERSION', '1.3.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 
@@ -163,8 +163,9 @@ function pix_theme_output_seo_and_schema(): void {
 		return;
 	}
 
-	$site_name = wp_strip_all_tags( get_bloginfo( 'name' ) );
-	$desc      = '';
+	$site_name      = wp_strip_all_tags( get_bloginfo( 'name' ) );
+	$has_seo_plugin = defined( 'WPSEO_VERSION' ) || defined( 'RANK_MATH_VERSION' ) || defined( 'AIOSEO_VERSION' );
+	$desc           = '';
 
 	if ( is_front_page() || is_home() ) {
 		$desc = wp_strip_all_tags( get_bloginfo( 'description' ) );
@@ -196,7 +197,7 @@ function pix_theme_output_seo_and_schema(): void {
 		}
 		$desc = wp_html_excerpt( $clean_text, 160, '…' );
 
-		if ( '' === $seo_override && '' !== $desc ) {
+		if ( ! $has_seo_plugin && '' === $seo_override && '' !== $desc ) {
 			echo '<meta name="description" content="' . esc_attr( $desc ) . "\" />\n";
 		}
 
@@ -237,7 +238,7 @@ function pix_theme_output_seo_and_schema(): void {
 		return;
 	}
 
-	if ( '' !== $desc ) {
+	if ( ! $has_seo_plugin && '' !== $desc ) {
 		echo '<meta name="description" content="' . esc_attr( $desc ) . "\" />\n";
 	}
 }

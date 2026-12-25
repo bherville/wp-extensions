@@ -469,7 +469,7 @@ function pix_handle_frontend_prefs_submission(): void {
 
 	$redirect_url = wp_get_referer();
 	if ( ! $redirect_url ) {
-		$redirect_url = is_singular() ? get_permalink() : home_url( '/preferences/' );
+		$redirect_url = is_singular() ? get_permalink() : pix_get_preferences_page_url();
 	}
 	$redirect_url = remove_query_arg( array( 'saved', 'error' ), $redirect_url );
 	wp_safe_redirect( add_query_arg( 'saved', '1', $redirect_url ) );
@@ -488,7 +488,7 @@ function pix_render_frontend_prefs_shortcode(): string {
 	if ( ! is_user_logged_in() ) {
 		$guest_max   = pix_get_guest_max_rating();
 		$guest_label = $levels[ $guest_max ]['label'];
-		$current_url = is_singular() ? get_permalink() : home_url( '/preferences/' );
+		$current_url = is_singular() ? get_permalink() : pix_get_preferences_page_url();
 		$login_url   = wp_login_url( $current_url );
 
 		ob_start();

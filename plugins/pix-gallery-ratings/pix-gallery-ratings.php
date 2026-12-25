@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.2.1
+ * Version:           1.3.0
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.2.1' );
+define( 'PIX_RATINGS_VERSION', '1.3.0' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
@@ -29,7 +29,49 @@ require_once PIX_RATINGS_DIR . 'includes/bookmarks.php';
 require_once PIX_RATINGS_DIR . 'includes/github-updater.php';
 
 /**
- * Activation handler: register taxonomies, seed default terms, and flush rewrite rules.
+ * Ensure a configured page option points to a valid page, optionally creating it on first activation.
+ */
+function pix_ratings_ensure_default_page( string $option_key, string $slug, string $title, string $shortcode, bool $create_if_missing = false ): int {
+	$existing_id = absint( get_option( $option_key, 0 ) );
+	if ( $existing_id > 0 ) {
+		$status = get_post_status( $existing_id );
+		if ( false !== $status && 'trash' !== $status ) {
+			return $existing_id;
+		}
+	}
+
+	$by_slug = get_page_by_path( $slug );
+	if ( $by_slug instanceof WP_Post && 'trash' !== $by_slug->post_status ) {
+		update_option( $option_key, (int) $by_slug->ID );
+		return (int) $by_slug->ID;
+	}
+
+	if ( ! $create_if_missing ) {
+		return 0;
+	}
+
+	$created_id = wp_insert_post(
+		array(
+			'post_type'      => 'page',
+			'post_status'    => 'publish',
+			'post_title'     => $title,
+			'post_name'      => $slug,
+			'comment_status' => 'closed',
+			'ping_status'    => 'closed',
+			'post_content'   => "<!-- wp:shortcode -->\n[" . $shortcode . "]\n<!-- /wp:shortcode -->",
+		)
+	);
+
+	if ( ! is_wp_error( $created_id ) && $created_id > 0 ) {
+		update_option( $option_key, (int) $created_id );
+		return (int) $created_id;
+	}
+
+	return 0;
+}
+
+/**
+ * Activation handler: register taxonomies, seed default terms, create default pages, and flush rewrite rules.
  */
 function pix_ratings_activate(): void {
 	pix_register_taxonomies();
@@ -47,6 +89,9 @@ function pix_ratings_activate(): void {
 	if ( false === get_option( 'pix_blur_radius' ) ) {
 		add_option( 'pix_blur_radius', 24 );
 	}
+
+	pix_ratings_ensure_default_page( 'pix_preferences_page_id', 'preferences', __( 'Content Preferences', 'pix-gallery-ratings' ), 'pix_content_preferences', true );
+	pix_ratings_ensure_default_page( 'pix_bookmarks_page_id', 'bookmarks', __( 'Bookmarks', 'pix-gallery-ratings' ), 'pix_bookmarks', true );
 
 	update_option( 'pix_ratings_flush_rewrite', '1' );
 	update_option( 'pix_ratings_version', PIX_RATINGS_VERSION );
@@ -71,6 +116,8 @@ function pix_ratings_maybe_upgrade(): void {
 
 	if ( $installed_version !== PIX_RATINGS_VERSION ) {
 		pix_seed_default_terms();
+		pix_ratings_ensure_default_page( 'pix_preferences_page_id', 'preferences', __( 'Content Preferences', 'pix-gallery-ratings' ), 'pix_content_preferences', false );
+		pix_ratings_ensure_default_page( 'pix_bookmarks_page_id', 'bookmarks', __( 'Bookmarks', 'pix-gallery-ratings' ), 'pix_bookmarks', false );
 		update_option( 'pix_ratings_version', PIX_RATINGS_VERSION );
 		$needs_flush = true;
 	}

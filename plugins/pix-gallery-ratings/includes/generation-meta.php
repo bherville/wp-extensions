@@ -174,11 +174,11 @@ function pix_render_generation_meta_box( WP_Post $post ): void {
 	<table class="form-table" role="presentation">
 		<tr>
 			<th scope="row"><label for="pix_gen_generator"><?php esc_html_e( 'Generator', 'pix-gallery-ratings' ); ?></label></th>
-			<td><input type="text" class="regular-text" id="pix_gen_generator" name="pix_gen_generator" value="<?php echo esc_attr( $generator ); ?>" placeholder="Draw Things" /></td>
+			<td><input type="text" class="regular-text" id="pix_gen_generator" name="pix_gen_generator" value="<?php echo esc_attr( $generator ); ?>" placeholder="ComfyUI, Draw Things, Automatic1111" /></td>
 		</tr>
 		<tr>
 			<th scope="row"><label for="pix_gen_model"><?php esc_html_e( 'Model', 'pix-gallery-ratings' ); ?></label></th>
-			<td><input type="text" class="regular-text" id="pix_gen_model" name="pix_gen_model" value="<?php echo esc_attr( $model ); ?>" placeholder="noobai_xl_vpred" /></td>
+			<td><input type="text" class="regular-text" id="pix_gen_model" name="pix_gen_model" value="<?php echo esc_attr( $model ); ?>" placeholder="SDXL, Flux, Illustrious" /></td>
 		</tr>
 		<tr>
 			<th scope="row"><label for="pix_gen_params"><?php esc_html_e( 'Parameters', 'pix-gallery-ratings' ); ?></label></th>

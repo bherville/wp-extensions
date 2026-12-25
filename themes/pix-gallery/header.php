@@ -28,7 +28,17 @@ $pix_search_val = get_search_query();
 			<?php if ( has_custom_logo() ) : ?>
 				<?php the_custom_logo(); ?>
 			<?php else : ?>
-				<span class="pix-brand-mark" aria-hidden="true">P</span>
+				<?php
+				$pix_brand_name = trim( wp_strip_all_tags( get_bloginfo( 'name' ) ) );
+				if ( '' !== $pix_brand_name ) {
+					$pix_brand_initial = function_exists( 'mb_substr' )
+						? mb_strtoupper( mb_substr( $pix_brand_name, 0, 1, 'UTF-8' ), 'UTF-8' )
+						: strtoupper( substr( $pix_brand_name, 0, 1 ) );
+				} else {
+					$pix_brand_initial = 'P';
+				}
+				?>
+				<span class="pix-brand-mark" aria-hidden="true"><?php echo esc_html( $pix_brand_initial ); ?></span>
 				<span class="pix-brand-text"><?php bloginfo( 'name' ); ?></span>
 			<?php endif; ?>
 		</a>
@@ -64,11 +74,13 @@ $pix_search_val = get_search_query();
 			);
 			?>
 
-			<a class="pix-status-pill" href="<?php echo esc_url( $pix_prefs_url ); ?>" title="<?php esc_attr_e( 'Manage content rating preferences', 'pix-gallery' ); ?>">
-				<span class="pix-status-dot <?php echo esc_attr( $pix_status['dot_class'] ); ?>" aria-hidden="true"></span>
-				<span class="pix-status-label"><?php echo esc_html( $pix_status['label'] ); ?></span>
-				<span class="screen-reader-text"><?php echo esc_html( $pix_status['short'] ); ?></span>
-			</a>
+			<?php if ( function_exists( 'pix_get_effective_prefs' ) ) : ?>
+				<a class="pix-status-pill" href="<?php echo esc_url( $pix_prefs_url ); ?>" title="<?php esc_attr_e( 'Manage content rating preferences', 'pix-gallery' ); ?>">
+					<span class="pix-status-dot <?php echo esc_attr( $pix_status['dot_class'] ); ?>" aria-hidden="true"></span>
+					<span class="pix-status-label"><?php echo esc_html( $pix_status['label'] ); ?></span>
+					<span class="screen-reader-text"><?php echo esc_html( $pix_status['short'] ); ?></span>
+				</a>
+			<?php endif; ?>
 
 			<div class="pix-theme-switcher" role="group" aria-label="<?php esc_attr_e( 'Theme mode', 'pix-gallery' ); ?>">
 				<button type="button" class="pix-theme-opt is-active" data-theme-value="system" aria-pressed="true" aria-label="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>">

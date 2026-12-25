@@ -51,19 +51,20 @@ function pix_is_post_bookmarked( int $post_id, ?int $user_id = null ): bool {
 }
 
 /**
- * Return the front-end Bookmarks page URL (or empty string if unavailable for guests).
+ * Return the front-end Bookmarks page URL, or empty string if none is configured/published.
  */
 function pix_get_bookmarks_page_url(): string {
+	$page_id = absint( get_option( 'pix_bookmarks_page_id', 0 ) );
+	if ( $page_id > 0 && 'publish' === get_post_status( $page_id ) ) {
+		return (string) get_permalink( $page_id );
+	}
+
 	$page = get_page_by_path( 'bookmarks' );
 	if ( $page instanceof WP_Post && 'publish' === $page->post_status ) {
 		return (string) get_permalink( $page );
 	}
 
-	if ( is_user_logged_in() ) {
-		return home_url( '/bookmarks/' );
-	}
-
-	return wp_login_url( home_url( '/bookmarks/' ) );
+	return '';
 }
 
 /**
@@ -204,7 +205,7 @@ function pix_rest_toggle_bookmark( WP_REST_Request $request ) {
  */
 function pix_render_bookmarks_shortcode(): string {
 	if ( ! is_user_logged_in() ) {
-		$current_url = is_singular() ? get_permalink() : home_url( '/bookmarks/' );
+		$current_url = is_singular() ? get_permalink() : ( pix_get_bookmarks_page_url() ?: home_url( '/' ) );
 		$login_url   = wp_login_url( $current_url );
 
 		ob_start();

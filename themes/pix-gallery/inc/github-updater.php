@@ -11,7 +11,9 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_GH_REPO', 'bherville/wp-extensions' );
+if ( ! defined( 'PIX_THEME_GH_REPO' ) ) {
+	define( 'PIX_THEME_GH_REPO', 'bherville/wp-extensions' );
+}
 define( 'PIX_THEME_GH_SLUG', 'pix-gallery' );
 define( 'PIX_THEME_GH_TAG_PREFIX', 'pix-gallery@' );
 define( 'PIX_THEME_GH_ASSET', 'pix-gallery.zip' );

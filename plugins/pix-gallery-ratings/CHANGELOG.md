@@ -1,5 +1,12 @@
 # pix-gallery-ratings
 
+## 1.3.0
+
+### Minor Changes
+
+- - **100% Site-Agnostic Portability (`pix-gallery-ratings`):** Replace hardcoded `"Bherville Pix"` text with `get_bloginfo( 'name' )`, add Yoast SEO & Rank Math OpenGraph/Twitter guards alongside Jetpack, add **Preferences Page** & **Bookmarks Page** dropdowns in **Settings → Pix Ratings** (auto-creating default pages on fresh activation and auto-binding existing slug-matched pages on upgrade), return `''` instead of 404 `/bookmarks/` URLs when unconfigured, generalize editor placeholders, and allow overriding `PIX_RATINGS_GH_REPO` via `wp-config.php`.
+  - **Standalone Portability (`pix-gallery`):** Derive fallback header monogram dynamically from the site title, hide plugin-dependent rating/preference links when `pix-gallery-ratings` is inactive, use `pix_theme_get_bookmarks_url()` in the footer, skip `<meta name="description">` when Yoast/Rank Math/AIOSEO is active, and allow overriding `PIX_THEME_GH_REPO` via `wp-config.php`.
+
 ## 1.2.1
 
 ### Patch Changes
