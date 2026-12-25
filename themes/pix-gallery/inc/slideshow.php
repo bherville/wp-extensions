@@ -605,6 +605,27 @@ function pix_theme_rest_get_slideshow_items( WP_REST_Request $request ): WP_REST
 }
 
 /**
+ * Determine whether the current user is allowed to view explicit (MA / MA-Scat) artworks.
+ */
+function pix_theme_user_can_view_explicit(): bool {
+	$prefs = pix_theme_get_prefs();
+	if ( 'disabled' === $prefs['ma_mode'] ) {
+		return false;
+	}
+
+	foreach ( $prefs['allowed_ratings'] as $slug ) {
+		$is_explicit = function_exists( 'pix_is_explicit_rating' )
+			? pix_is_explicit_rating( $slug )
+			: in_array( $slug, array( 'ma', 'ma-scat' ), true );
+		if ( $is_explicit ) {
+			return true;
+		}
+	}
+
+	return false;
+}
+
+/**
  * Render the fullscreen slideshow dialog markup in the footer when enabled.
  */
 function pix_theme_render_slideshow_modal(): void {
@@ -674,6 +695,12 @@ function pix_theme_render_slideshow_modal(): void {
 					</button>
 				</div>
 			</div>
+			<div class="pix-ss-empty" data-pix-ss-empty hidden>
+				<p><?php esc_html_e( 'All artworks in this view are MA+ and currently hidden.', 'pix-gallery' ); ?></p>
+				<button type="button" class="pix-ss-unblur-btn" data-pix-ss-empty-show-ma>
+					<?php esc_html_e( 'Show MA+ Images', 'pix-gallery' ); ?>
+				</button>
+			</div>
 			<div class="pix-ss-loader" data-pix-ss-loader hidden aria-label="<?php esc_attr_e( 'Loading image', 'pix-gallery' ); ?>"></div>
 			<button type="button" class="pix-ss-nav pix-ss-prev" data-pix-ss-prev aria-label="<?php esc_attr_e( 'Previous artwork', 'pix-gallery' ); ?>">&lsaquo;</button>
 			<button type="button" class="pix-ss-nav pix-ss-next" data-pix-ss-next aria-label="<?php esc_attr_e( 'Next artwork', 'pix-gallery' ); ?>">&rsaquo;</button>
@@ -736,6 +763,10 @@ function pix_theme_render_slideshow_modal(): void {
 						</svg>
 						<span><?php esc_html_e( 'Loop', 'pix-gallery' ); ?></span>
 					</button>
+					<label class="pix-ss-checkbox" data-pix-ss-ma-filter-wrap hidden title="<?php esc_attr_e( 'Show or hide MA / MA-Scat images in this slideshow (M)', 'pix-gallery' ); ?>">
+						<input type="checkbox" data-pix-ss-show-ma checked />
+						<span><?php esc_html_e( 'Show MA+', 'pix-gallery' ); ?></span>
+					</label>
 					<button type="button" class="pix-ss-btn pix-ss-btn-text" data-pix-ss-ma-toggle aria-pressed="false" hidden title="<?php esc_attr_e( 'Toggle MA blur for this slideshow session', 'pix-gallery' ); ?>">
 						<?php esc_html_e( 'MA: Blurred', 'pix-gallery' ); ?>
 					</button>
@@ -745,7 +776,7 @@ function pix_theme_render_slideshow_modal(): void {
 				</div>
 
 				<div class="pix-ss-ctrl-group pix-ss-hints-group">
-					<span class="pix-ss-hints"><?php esc_html_e( 'Space play · ←/→ nav · H hide HUD · F fullscreen · U reveal', 'pix-gallery' ); ?></span>
+					<span class="pix-ss-hints"><?php esc_html_e( 'Space play · ←/→ nav · H hide HUD · F fullscreen · M MA+ · U reveal', 'pix-gallery' ); ?></span>
 				</div>
 			</div>
 		</div>

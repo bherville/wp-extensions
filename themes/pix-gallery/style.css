@@ -3,7 +3,7 @@ Theme Name: Pix Gallery
 Theme URI: https://github.com/bherville/wp-extensions
 Author: Bherville
 Description: A fast, dense, Pixiv-inspired WordPress gallery theme built for AI and digital artwork with age-rating badges, AI origin filters, dark mode, blur-overlay support, and a built-in lightbox.
-Version: 1.5.0
+Version: 1.5.1
 Requires at least: 6.2
 Requires PHP: 8.0
 Update URI: https://github.com/bherville/wp-extensions
@@ -1875,7 +1875,10 @@ a {
 }
 
 .pix-ss-frame.is-blurred .pix-ss-img {
-	filter: blur(var(--pix-blur-radius, 24px)) scale(1.06);
+	filter: blur(calc(var(--pix-blur-radius, 24px) * 1.6)) saturate(0.75) brightness(0.72);
+	transform: scale(1.08);
+	transition: opacity 0.15s ease;
+	pointer-events: none;
 }
 
 .pix-ss-blur-veil {
@@ -1887,7 +1890,9 @@ a {
 	align-items: center;
 	justify-content: center;
 	gap: 12px;
-	background: rgba(6, 7, 10, 0.35);
+	background: rgba(6, 7, 10, 0.45);
+	backdrop-filter: blur(18px);
+	-webkit-backdrop-filter: blur(18px);
 	pointer-events: none;
 }
 
@@ -2141,6 +2146,82 @@ a {
 	white-space: nowrap;
 }
 
+.pix-ss-checkbox {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 36px;
+	padding: 0 12px;
+	border: 1px solid rgba(255, 255, 255, 0.16);
+	border-radius: 999px;
+	background: rgba(20, 22, 29, 0.68);
+	color: #f3f4f6;
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1;
+	white-space: nowrap;
+	cursor: pointer;
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+	transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pix-ss-checkbox:hover {
+	background: rgba(255, 255, 255, 0.22);
+	border-color: rgba(255, 255, 255, 0.36);
+	color: #fff;
+}
+
+.pix-ss-checkbox.is-checked {
+	background: rgba(56, 168, 255, 0.28);
+	border-color: #38a8ff;
+	color: #e0f2fe;
+}
+
+.pix-ss-checkbox input[type="checkbox"] {
+	margin: 0;
+	width: 14px;
+	height: 14px;
+	accent-color: #38a8ff;
+	cursor: pointer;
+}
+
+.pix-ss-checkbox[hidden] {
+	display: none;
+}
+
+.pix-ss-empty {
+	position: absolute;
+	inset: 0;
+	z-index: 4;
+	display: flex;
+	flex-direction: column;
+	align-items: center;
+	justify-content: center;
+	gap: 14px;
+	padding: 24px;
+	text-align: center;
+	color: rgba(243, 244, 246, 0.92);
+}
+
+.pix-ss-empty p {
+	margin: 0;
+	padding: 14px 20px;
+	border-radius: 14px;
+	border: 1px solid rgba(255, 255, 255, 0.14);
+	background: rgba(17, 19, 25, 0.85);
+	backdrop-filter: blur(12px);
+	-webkit-backdrop-filter: blur(12px);
+	font-size: 14px;
+	font-weight: 600;
+}
+
+.pix-ss-empty[hidden],
+.pix-ss-frame[hidden] {
+	display: none;
+}
+
 /* Auto-hide & explicit Hide HUD states */
 .pix-slideshow.is-hud-auto-hidden .pix-ss-topbar,
 .pix-slideshow.is-hud-locked-hidden .pix-ss-topbar {
@@ -2223,6 +2304,11 @@ a {
 	}
 	.pix-ss-select {
 		height: 32px;
+		font-size: 11px;
+	}
+	.pix-ss-checkbox {
+		height: 32px;
+		padding: 0 9px;
 		font-size: 11px;
 	}
 	.pix-ss-play-btn {

@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.5.0' );
+define( 'PIX_THEME_VERSION', '1.5.1' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 require_once get_template_directory() . '/inc/slideshow.php';
@@ -83,9 +83,10 @@ function pix_theme_enqueue_assets(): void {
 				'nonce'         => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
 				'isLoggedIn'    => is_user_logged_in(),
 				'bookmarkUrl'   => esc_url_raw( rest_url( 'pix/v1/bookmarks/toggle' ) ),
-				'maMode'        => $prefs['ma_mode'],
-				'context'       => pix_theme_get_slideshow_context(),
-				'initialSlides' => pix_theme_get_initial_slideshow_slides(),
+				'maMode'          => $prefs['ma_mode'],
+				'canViewExplicit' => pix_theme_user_can_view_explicit(),
+				'context'         => pix_theme_get_slideshow_context(),
+				'initialSlides'   => pix_theme_get_initial_slideshow_slides(),
 			)
 		);
 	}

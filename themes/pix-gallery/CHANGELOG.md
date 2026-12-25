@@ -1,5 +1,12 @@
 # pix-gallery
 
+## 1.5.1
+
+### Patch Changes
+
+- Fix MA / MA-Scat images failing to blur in the fullscreen **Slideshow View** caused by an invalid `scale(1.06)` placed inside the CSS `filter` property. Move scaling to `transform`, increase blur radius (`calc(var(--pix-blur-radius, 24px) * 1.6)`), remove `filter` transition delay on blurred slides, and add a frosted `backdrop-filter` veil.
+- Add a **Show MA+** checkbox control in the slideshow dock (with **`M`** keyboard shortcut and empty-state recovery button) so users allowed to view explicit ratings can hide or show MA / MA-Scat slides on the fly.
+
 ## 1.5.0
 
 ### Minor Changes
