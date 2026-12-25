@@ -216,6 +216,51 @@ function pix_get_effective_ai_agent( ?int $user_id = null, ?string $override = n
 }
 
 /**
+ * Return the minimum rating slug that triggers the AI reclassification confirmation modal
+ * (or 'never' to disable confirmation warnings).
+ */
+function pix_get_ai_warn_min_rating(): string {
+	$raw = sanitize_key( (string) get_option( 'pix_ai_warn_min_rating', 'ma' ) );
+	if ( 'never' === $raw ) {
+		return 'never';
+	}
+
+	$levels = pix_get_rating_levels();
+	return isset( $levels[ $raw ] ) ? $raw : 'ma';
+}
+
+/**
+ * Return all rating slugs at or above the configured AI confirmation warning threshold.
+ *
+ * @return array<int, string>
+ */
+function pix_get_ai_warn_rating_slugs(): array {
+	$min = pix_get_ai_warn_min_rating();
+	if ( 'never' === $min ) {
+		return array();
+	}
+
+	$levels    = pix_get_rating_levels();
+	$min_level = (int) ( $levels[ $min ]['level'] ?? 5 );
+	$slugs     = array();
+
+	foreach ( $levels as $slug => $meta ) {
+		if ( (int) $meta['level'] >= $min_level ) {
+			$slugs[] = $slug;
+		}
+	}
+
+	return $slugs;
+}
+
+/**
+ * Determine whether sending an artwork with the given rating slug to an AI agent requires confirmation.
+ */
+function pix_rating_requires_ai_confirmation( string $rating_slug ): bool {
+	return in_array( sanitize_key( $rating_slug ), pix_get_ai_warn_rating_slugs(), true );
+}
+
+/**
  * Backward-compatible helper for callers checking specifically for Google Gemini.
  */
 function pix_is_gemini_available(): bool {
@@ -561,6 +606,7 @@ function pix_reclassify_post_with_ai( int $post_id, ?string $provider_override =
 			'- "pg-13": Suggestive poses/outfits, swimwear, mild blood, or teen themes.',
 			'- "r": Mature themes, partial/artistic nudity, exposed underwear, non-explicit sensuality, or strong violence.',
 			'- "ma": Sexually explicit adult content.',
+			'- "ma-scat": Sexually explicit or fetish adult content involving scat themes.',
 			'',
 			'ai_origin values: "ai-generated", "ai-assisted", "human". If embedded AI generation metadata is present, assign "ai-generated" unless clearly human/assisted.',
 			'',
@@ -868,15 +914,17 @@ function pix_rest_review_reclassify( WP_REST_Request $request ) {
 			continue;
 		}
 
-		$rating_slug = pix_get_post_rating( $post_id )['slug'];
-		if ( 'ma' === $rating_slug && ! $confirm_explicit ) {
+		$rating_info = pix_get_post_rating( $post_id );
+		$rating_slug = $rating_info['slug'];
+		if ( pix_rating_requires_ai_confirmation( $rating_slug ) && ! $confirm_explicit ) {
 			$failed[] = array(
 				'id'     => $post_id,
 				'title'  => $title,
 				'code'   => 'explicit_confirmation_required',
 				'reason' => sprintf(
-					/* translators: %s: Provider label */
-					__( 'Explicit (MA) artwork requires confirmation before sending to %s.', 'pix-gallery-ratings' ),
+					/* translators: 1: Rating label, 2: Provider label */
+					__( '%1$s-rated artwork requires confirmation before sending to %2$s.', 'pix-gallery-ratings' ),
+					$rating_info['label'],
 					$effective['label']
 				),
 			);

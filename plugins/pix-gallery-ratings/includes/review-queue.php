@@ -135,10 +135,11 @@ function pix_get_review_taxonomy_options(): array {
 	$ratings = array();
 	foreach ( pix_get_rating_levels() as $slug => $meta ) {
 		$ratings[] = array(
-			'slug'  => $slug,
-			'label' => $meta['label'],
-			'name'  => $meta['name'],
-			'color' => $meta['color'],
+			'slug'        => $slug,
+			'label'       => $meta['label'],
+			'name'        => $meta['name'],
+			'color'       => $meta['color'],
+			'is_explicit' => pix_is_explicit_rating( $slug ),
 		);
 	}
 

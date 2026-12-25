@@ -37,8 +37,8 @@ function pix_register_settings(): void {
 				if ( ! isset( $levels[ $slug ] ) ) {
 					return 'pg-13';
 				}
-				// MA is always restricted to logged-in accounts.
-				return ( $levels[ $slug ]['level'] >= 5 ) ? 'r' : $slug;
+				// Explicit tiers (MA, MA-Scat) are always restricted to logged-in accounts.
+				return pix_is_explicit_rating( $slug ) ? 'r' : $slug;
 			},
 		)
 	);
@@ -125,6 +125,23 @@ function pix_register_settings(): void {
 			},
 		)
 	);
+
+	register_setting(
+		'pix_ratings_settings_group',
+		'pix_ai_warn_min_rating',
+		array(
+			'type'              => 'string',
+			'default'           => 'ma',
+			'sanitize_callback' => static function ( $value ): string {
+				$clean = sanitize_key( (string) $value );
+				if ( 'never' === $clean ) {
+					return 'never';
+				}
+				$levels = pix_get_rating_levels();
+				return isset( $levels[ $clean ] ) ? $clean : 'ma';
+			},
+		)
+	);
 }
 add_action( 'admin_init', 'pix_register_settings' );
 
@@ -146,6 +163,7 @@ function pix_render_settings_page(): void {
 	$bookmarks_page_id = absint( get_option( 'pix_bookmarks_page_id', 0 ) );
 	$review_page_id    = absint( get_option( 'pix_review_page_id', 0 ) );
 	$default_ai_agent  = pix_get_site_default_ai_agent();
+	$ai_warn_min       = pix_get_ai_warn_min_rating();
 	$ai_providers      = pix_get_registered_ai_providers();
 	$prefs_url         = pix_get_preferences_page_url();
 	?>
@@ -171,7 +189,7 @@ function pix_render_settings_page(): void {
 					<td>
 						<select name="pix_guest_max_rating" id="pix_guest_max_rating">
 							<?php foreach ( $levels as $slug => $meta ) : ?>
-								<?php if ( 'ma' === $slug ) { continue; } ?>
+								<?php if ( pix_is_explicit_rating( $slug ) ) { continue; } ?>
 								<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $guest_max, $slug ); ?>>
 									<?php echo esc_html( $meta['name'] ); ?>
 								</option>
@@ -324,6 +342,38 @@ function pix_render_settings_page(): void {
 						</select>
 						<p class="description">
 							<?php esc_html_e( 'Any WordPress AI Client provider plugin (Google/Gemini, Anthropic/Claude, OpenAI/ChatGPT, OpenRouter, etc.) configured in Settings → Connectors appears here automatically. Reviewers can override their own default on the Preferences page or in Users → Profile.', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_ai_warn_min_rating"><?php esc_html_e( 'AI Agent Confirmation Warning', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<?php
+						$level_keys    = array_keys( $levels );
+						$highest_slug  = end( $level_keys );
+						?>
+						<select name="pix_ai_warn_min_rating" id="pix_ai_warn_min_rating">
+							<option value="never" <?php selected( $ai_warn_min, 'never' ); ?>>
+								<?php esc_html_e( 'Never warn (send all ratings immediately)', 'pix-gallery-ratings' ); ?>
+							</option>
+							<?php foreach ( $levels as $slug => $meta ) : ?>
+								<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $ai_warn_min, $slug ); ?>>
+									<?php
+									if ( $slug === $highest_slug ) {
+										/* translators: %s: Rating name */
+										printf( esc_html__( '%s only', 'pix-gallery-ratings' ), esc_html( $meta['name'] ) );
+									} else {
+										/* translators: %s: Rating name */
+										printf( esc_html__( '%s and above', 'pix-gallery-ratings' ), esc_html( $meta['name'] ) );
+									}
+									?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description">
+							<?php esc_html_e( 'Show a confirmation popup (and require server confirmation) before sending artworks rated at or above this level to an external AI provider in the Review Queue.', 'pix-gallery-ratings' ); ?>
 						</p>
 					</td>
 				</tr>

@@ -81,9 +81,13 @@ function pix_count_post_images( int $post_id ): int {
  */
 function pix_wrap_blur_html( string $inner_html, int $post_id, string $context = 'card' ): string {
 	$rating = pix_get_post_rating( $post_id );
-	$label  = ( 'ma' === $rating['slug'] )
-		? __( 'MA · Explicit', 'pix-gallery-ratings' )
-		: $rating['name'];
+	if ( 'ma-scat' === $rating['slug'] ) {
+		$label = __( 'MA-Scat · Explicit', 'pix-gallery-ratings' );
+	} elseif ( 'ma' === $rating['slug'] ) {
+		$label = __( 'MA · Explicit', 'pix-gallery-ratings' );
+	} else {
+		$label = $rating['name'];
+	}
 	$cta    = ( 'card' === $context )
 		? __( 'Click to unblur', 'pix-gallery-ratings' )
 		: __( 'Click to reveal explicit artwork', 'pix-gallery-ratings' );

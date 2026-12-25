@@ -233,13 +233,17 @@
 			}
 		}
 
+		function isInputExplicit(input) {
+			return Boolean(input && (input.getAttribute('data-rating-explicit') === '1' || input.value === 'ma' || input.value === 'ma-scat'));
+		}
+
 		ratingInputs.forEach(function (input) {
 			input.addEventListener('change', function () {
-				if (input.checked && input.value !== 'ma') {
+				if (input.checked && !isInputExplicit(input)) {
 					maModeInputs.forEach(function (m) {
 						m.checked = (m.value === 'disabled');
 					});
-				} else if (input.checked && input.value === 'ma') {
+				} else if (input.checked && isInputExplicit(input)) {
 					var checkedMode = container.querySelector('input[data-ma-mode-input]:checked');
 					if (!checkedMode || checkedMode.value === 'disabled') {
 						maModeInputs.forEach(function (m) {
@@ -254,13 +258,15 @@
 
 		maModeInputs.forEach(function (input) {
 			input.addEventListener('change', function () {
+				var checkedRating = container.querySelector('input[data-rating-input]:checked');
 				if (input.checked && (input.value === 'blur' || input.value === 'show')) {
-					ratingInputs.forEach(function (r) {
-						r.checked = (r.value === 'ma');
-					});
+					if (!isInputExplicit(checkedRating)) {
+						ratingInputs.forEach(function (r) {
+							r.checked = (r.value === 'ma');
+						});
+					}
 				} else if (input.checked && input.value === 'disabled') {
-					var checkedRating = container.querySelector('input[data-rating-input]:checked');
-					if (checkedRating && checkedRating.value === 'ma') {
+					if (isInputExplicit(checkedRating)) {
 						ratingInputs.forEach(function (r) {
 							r.checked = (r.value === 'r');
 						});

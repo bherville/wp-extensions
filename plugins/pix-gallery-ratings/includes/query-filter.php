@@ -253,7 +253,7 @@ function pix_output_rating_meta_tags(): void {
 	}
 
 	$rating = pix_get_post_rating( $post_id );
-	if ( 'ma' === $rating['slug'] ) {
+	if ( pix_is_explicit_rating( $rating['slug'] ) ) {
 		echo "<meta name=\"rating\" content=\"adult\" />\n";
 		echo "<meta name=\"robots\" content=\"noimageindex\" />\n";
 	}
@@ -359,7 +359,7 @@ function pix_filter_sitemap_posts_query_args( array $args, string $post_type ): 
 	$disallowed = array();
 
 	foreach ( $levels as $slug => $meta ) {
-		if ( $meta['level'] > $max_level || 'ma' === $slug ) {
+		if ( $meta['level'] > $max_level || pix_is_explicit_rating( $slug ) ) {
 			$disallowed[] = $slug;
 		}
 	}
@@ -396,7 +396,7 @@ function pix_is_post_preview_restricted( int $post_id ): bool {
 		return false;
 	}
 
-	return 'ma' === pix_get_post_rating( $post_id )['slug'] || ! pix_can_view_post( $post_id, 0 );
+	return pix_is_explicit_rating( pix_get_post_rating( $post_id )['slug'] ) || ! pix_can_view_post( $post_id, 0 );
 }
 
 /**

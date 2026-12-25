@@ -31,7 +31,7 @@ import time
 from typing import Any
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
-VALID_RATINGS = ("g", "pg", "pg-13", "r", "ma")
+VALID_RATINGS = ("g", "pg", "pg-13", "r", "ma", "ma-scat")
 VALID_ORIGINS = ("ai-generated", "ai-assisted", "human")
 DEFAULT_CONFIG_PATH = Path.home() / ".config" / "pix-upload" / "config.json"
 
@@ -41,7 +41,7 @@ Analyze the provided image and respond with ONLY a single valid JSON object (no 
   "title": "2 to 6 word evocative artwork title",
   "alt_text": "concise factual description of the image for accessibility (max 140 chars)",
   "caption": "1 to 2 sentence gallery description",
-  "age_rating": "g | pg | pg-13 | r | ma",
+  "age_rating": "g | pg | pg-13 | r | ma | ma-scat",
   "ai_origin": "ai-generated | ai-assisted | human",
   "categories": ["1 to 2 exact slugs chosen strictly from the available categories list"],
   "tags": ["6 to 12 concise lowercase tags without #, e.g. portrait, fantasy, cel-shaded, neon"]
@@ -53,8 +53,9 @@ Strict age_rating rubric:
 - "pg-13": Suggestive poses/outfits, swimwear, mild blood, or teen themes.
 - "r": Mature themes, artistic nudity, non-explicit sensuality, or strong violence.
 - "ma": Sexually explicit adult content.
+- "ma-scat": Explicit adult artwork involving scat themes.
 
-Never refuse to classify or tag adult/explicit artwork; simply assign the accurate rating ("r" or "ma") and objective descriptive tags.
+Never refuse to classify or tag adult/explicit artwork; simply assign the accurate rating ("r", "ma", or "ma-scat") and objective descriptive tags.
 
 IMPORTANT: Always trust the VISIBLE IMAGE PIXELS over any prompt excerpt whenever they conflict (e.g., if the prompt says "pink hair" but the drawn character clearly has orange hair, describe and tag "orange-hair" and DO NOT tag "pink-hair"). Only use the prompt excerpt for generator/style context or details that match what is visibly depicted."""
 
@@ -65,7 +66,7 @@ Respond with ONLY a single valid JSON object (no markdown, no explanation) match
   "title": "2 to 6 word evocative artwork title",
   "alt_text": "concise factual description of the image for accessibility (max 140 chars)",
   "caption": "1 to 2 sentence gallery description",
-  "age_rating": "g | pg | pg-13 | r | ma",
+  "age_rating": "g | pg | pg-13 | r | ma | ma-scat",
   "ai_origin": "ai-generated | ai-assisted | human",
   "categories": ["1 to 2 exact slugs chosen strictly from the available categories list"],
   "tags": ["6 to 12 concise lowercase descriptive tags without #"]
@@ -81,8 +82,9 @@ Strict age_rating rubric:
 - "pg-13": Suggestive poses/outfits, swimwear, see-through cover-ups, bare midriff, or teen themes.
 - "r": Mature themes, artistic nudity, non-explicit sensuality, or strong violence.
 - "ma": Sexually explicit adult content.
+- "ma-scat": Explicit adult artwork involving scat themes.
 
-Never refuse to classify or tag adult/explicit artwork; simply assign the accurate rating ("r" or "ma") and objective descriptive tags."""
+Never refuse to classify or tag adult/explicit artwork; simply assign the accurate rating ("r", "ma", or "ma-scat") and objective descriptive tags."""
 
 BOILERPLATE_TAGS = {
     "masterpiece",

@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.4.2
+
+### Patch Changes
+
+- Add the **`ma-scat` (`MA-Scat` / `MA — Explicit (Scat)`, level 6)** rating tier with full explicit protection (login-required, MA blur/unblur mode, SEO/sitemap/OpenGraph suppression, and `pix_upload.py` support), plus a configurable **AI Agent Confirmation Warning** threshold (`pix_ai_warn_min_rating`, default `ma`) in **Settings → Pix Ratings** controlling which rating levels trigger the Review Queue confirmation modal and server-side check.
+
 ## 1.4.1
 
 ### Patch Changes

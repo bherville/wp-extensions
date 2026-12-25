@@ -100,7 +100,7 @@ python3 scripts/pix_upload.py \
 | `--draft` | Save posts as private `draft` instead of `pending` review |
 | `--group-as-set` | Upload all input images into one multi-image post |
 | `--include-prompt` | Append extracted PNG prompt/workflow notes inside a collapsible `<details>` block |
-| `--rating <slug>` | Override age rating (`g`, `pg`, `pg-13`, `r`, `ma`) |
+| `--rating <slug>` | Override age rating (`g`, `pg`, `pg-13`, `r`, `ma`, `ma-scat`) |
 | `--origin <slug>` | Override AI origin (`ai-generated`, `ai-assisted`, `human`) |
 | `--category "a,b"` | Override comma-separated category slugs/names (otherwise auto-picked from live WP categories) |
 | `--tags "a,b,c"` | Override comma-separated tags (no `#` needed) |

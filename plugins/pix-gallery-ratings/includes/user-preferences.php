@@ -87,15 +87,17 @@ function pix_normalize_rating_prefs( string $max_rating, string $ma_mode, string
 	}
 
 	if ( 'max_rating' === $priority ) {
-		if ( 'ma' !== $max_rating ) {
+		if ( ! pix_is_explicit_rating( $max_rating ) ) {
 			$ma_mode = 'disabled';
 		} elseif ( 'disabled' === $ma_mode ) {
 			$ma_mode = 'blur';
 		}
 	} else {
 		if ( in_array( $ma_mode, array( 'blur', 'show' ), true ) ) {
-			$max_rating = 'ma';
-		} elseif ( 'ma' === $max_rating ) {
+			if ( ! pix_is_explicit_rating( $max_rating ) ) {
+				$max_rating = 'ma';
+			}
+		} elseif ( pix_is_explicit_rating( $max_rating ) ) {
 			$max_rating = 'r';
 		}
 	}
@@ -168,7 +170,7 @@ function pix_get_effective_prefs( ?int $user_id = null ): array {
 
 	foreach ( $levels as $slug => $meta ) {
 		$is_allowed = $meta['level'] <= $max_level;
-		if ( 'ma' === $slug && 'disabled' === $ma_mode ) {
+		if ( pix_is_explicit_rating( $slug ) && 'disabled' === $ma_mode ) {
 			$is_allowed = false;
 		}
 
@@ -259,7 +261,7 @@ function pix_can_view_post( int $post_id, ?int $user_id = null ): bool {
  */
 function pix_should_blur_post( int $post_id, ?int $user_id = null ): bool {
 	$rating = pix_get_post_rating( $post_id );
-	if ( 'ma' !== $rating['slug'] ) {
+	if ( ! pix_is_explicit_rating( $rating['slug'] ) ) {
 		return false;
 	}
 
@@ -281,12 +283,12 @@ function pix_save_user_preferences( int $user_id, string $max_rating, string $ma
 
 	// If the user explicitly chose an MA display mode (blur/show), ensure ceiling includes MA.
 	// If the user picked a ceiling below MA, force MA disabled.
-	if ( 'ma' !== $max_rating && 'disabled' !== $ma_mode ) {
+	if ( ! pix_is_explicit_rating( $max_rating ) && 'disabled' !== $ma_mode ) {
 		$priority   = 'ma_mode';
 		$normalized = pix_normalize_rating_prefs( $max_rating, $ma_mode, $priority );
 		$max_rating = $normalized['max_rating'];
 		$ma_mode    = $normalized['ma_mode'];
-	} elseif ( 'ma' === $max_rating && 'disabled' === $ma_mode ) {
+	} elseif ( pix_is_explicit_rating( $max_rating ) && 'disabled' === $ma_mode ) {
 		$max_rating = 'r';
 	}
 
@@ -317,7 +319,7 @@ function pix_render_profile_fields( WP_User $user ): void {
 			<td>
 				<select name="pix_max_rating" id="pix_max_rating">
 					<?php foreach ( $levels as $slug => $meta ) : ?>
-						<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $prefs['max_rating'], $slug ); ?>>
+						<option value="<?php echo esc_attr( $slug ); ?>" data-explicit="<?php echo pix_is_explicit_rating( $slug ) ? '1' : '0'; ?>" <?php selected( $prefs['max_rating'], $slug ); ?>>
 							<?php echo esc_html( $meta['name'] ); ?>
 						</option>
 					<?php endforeach; ?>
@@ -415,8 +417,13 @@ function pix_render_profile_fields( WP_User $user ): void {
 		var maRadios = document.querySelectorAll('input[name="pix_ma_mode"]');
 		if (!ratingSel || !maRadios.length) return;
 
+		function isSelectedExplicit() {
+			var opt = ratingSel.options[ratingSel.selectedIndex];
+			return opt && opt.getAttribute('data-explicit') === '1';
+		}
+
 		ratingSel.addEventListener('change', function() {
-			if (ratingSel.value !== 'ma') {
+			if (!isSelectedExplicit()) {
 				maRadios.forEach(function(r) {
 					r.checked = (r.value === 'disabled');
 				});
@@ -433,8 +440,10 @@ function pix_render_profile_fields( WP_User $user ): void {
 		maRadios.forEach(function(r) {
 			r.addEventListener('change', function() {
 				if (r.checked && (r.value === 'blur' || r.value === 'show')) {
-					ratingSel.value = 'ma';
-				} else if (r.checked && r.value === 'disabled' && ratingSel.value === 'ma') {
+					if (!isSelectedExplicit()) {
+						ratingSel.value = 'ma';
+					}
+				} else if (r.checked && r.value === 'disabled' && isSelectedExplicit()) {
 					ratingSel.value = 'r';
 				}
 			});
@@ -640,6 +649,7 @@ function pix_render_frontend_prefs_shortcode(): string {
 									name="pix_max_rating"
 									value="<?php echo esc_attr( $slug ); ?>"
 									data-rating-input="1"
+									data-rating-explicit="<?php echo pix_is_explicit_rating( $slug ) ? '1' : '0'; ?>"
 									<?php checked( $prefs['max_rating'], $slug ); ?>
 								/>
 								<span class="pix-badge pix-badge-rating pix-rating-<?php echo esc_attr( $slug ); ?>"><?php echo esc_html( $meta['label'] ); ?></span>

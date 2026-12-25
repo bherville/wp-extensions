@@ -21,6 +21,7 @@ function pix_get_rating_levels(): array {
 			'description' => 'General audiences. Safe for all ages.',
 			'level'       => 1,
 			'color'       => '#16a34a',
+			'is_explicit' => false,
 		),
 		'pg'    => array(
 			'slug'        => 'pg',
@@ -29,6 +30,7 @@ function pix_get_rating_levels(): array {
 			'description' => 'Mild themes or stylized fantasy elements.',
 			'level'       => 2,
 			'color'       => '#0284c7',
+			'is_explicit' => false,
 		),
 		'pg-13' => array(
 			'slug'        => 'pg-13',
@@ -37,6 +39,7 @@ function pix_get_rating_levels(): array {
 			'description' => 'Suggestive themes, mild violence, or partial stylization.',
 			'level'       => 3,
 			'color'       => '#d97706',
+			'is_explicit' => false,
 		),
 		'r'     => array(
 			'slug'        => 'r',
@@ -45,6 +48,7 @@ function pix_get_rating_levels(): array {
 			'description' => 'Mature themes, strong artistic violence, or non-explicit sensuality.',
 			'level'       => 4,
 			'color'       => '#ea580c',
+			'is_explicit' => false,
 		),
 		'ma'    => array(
 			'slug'        => 'ma',
@@ -53,8 +57,31 @@ function pix_get_rating_levels(): array {
 			'description' => 'Explicit adult artwork. Respects user MA display mode (hidden, blurred, or unblurred).',
 			'level'       => 5,
 			'color'       => '#e11d48',
+			'is_explicit' => true,
+		),
+		'ma-scat' => array(
+			'slug'        => 'ma-scat',
+			'label'       => 'MA-Scat',
+			'name'        => 'MA — Explicit (Scat)',
+			'description' => 'Explicit adult artwork involving scat themes. Respects user MA display mode (hidden, blurred, or unblurred).',
+			'level'       => 6,
+			'color'       => '#881337',
+			'is_explicit' => true,
 		),
 	);
+}
+
+/**
+ * Determine whether a rating slug is an explicit (login-required, MA-mode governed) tier.
+ */
+function pix_is_explicit_rating( string $slug ): bool {
+	$levels = pix_get_rating_levels();
+	$key    = sanitize_key( $slug );
+	if ( ! isset( $levels[ $key ] ) ) {
+		return false;
+	}
+
+	return ! empty( $levels[ $key ]['is_explicit'] ) || ( (int) $levels[ $key ]['level'] >= 5 );
 }
 
 /**

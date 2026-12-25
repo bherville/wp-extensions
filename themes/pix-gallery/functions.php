@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.4.1' );
+define( 'PIX_THEME_VERSION', '1.4.2' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 
@@ -202,7 +202,8 @@ function pix_theme_output_seo_and_schema(): void {
 
 		$is_guest_safe = ! function_exists( 'pix_can_view_post' ) || pix_can_view_post( $post_id, 0 );
 		$rating_slug   = function_exists( 'pix_get_post_rating' ) ? pix_get_post_rating( $post_id )['slug'] : 'g';
-		if ( ! $is_guest_safe || 'ma' === $rating_slug ) {
+		$is_explicit   = function_exists( 'pix_is_explicit_rating' ) ? pix_is_explicit_rating( $rating_slug ) : in_array( $rating_slug, array( 'ma', 'ma-scat' ), true );
+		if ( ! $is_guest_safe || $is_explicit ) {
 			return;
 		}
 
@@ -372,7 +373,7 @@ function pix_theme_get_prefs(): array {
 		'ma_mode'            => 'disabled',
 		'ai_filter'          => 'all',
 		'allowed_ratings'    => array( 'g', 'pg', 'pg-13' ),
-		'disallowed_ratings' => array( 'r', 'ma' ),
+		'disallowed_ratings' => array( 'r', 'ma', 'ma-scat' ),
 	);
 }
 
@@ -382,16 +383,19 @@ function pix_theme_get_prefs(): array {
  * @return array{label: string, short: string, dot_class: string}
  */
 function pix_theme_get_status_pill(): array {
-	$prefs = pix_theme_get_prefs();
+	$prefs       = pix_theme_get_prefs();
+	$is_explicit = function_exists( 'pix_is_explicit_rating' )
+		? pix_is_explicit_rating( $prefs['max_rating'] )
+		: in_array( $prefs['max_rating'], array( 'ma', 'ma-scat' ), true );
 
-	if ( 'ma' === $prefs['max_rating'] && 'show' === $prefs['ma_mode'] ) {
+	if ( $is_explicit && 'show' === $prefs['ma_mode'] ) {
 		return array(
 			'label'     => __( 'MA: Unblurred', 'pix-gallery' ),
 			'short'     => 'MA',
 			'dot_class' => 'is-ma',
 		);
 	}
-	if ( 'ma' === $prefs['max_rating'] && 'blur' === $prefs['ma_mode'] ) {
+	if ( $is_explicit && 'blur' === $prefs['ma_mode'] ) {
 		return array(
 			'label'     => __( 'MA: Blur', 'pix-gallery' ),
 			'short'     => 'MA',

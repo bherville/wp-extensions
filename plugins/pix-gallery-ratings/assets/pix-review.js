@@ -341,17 +341,40 @@
 				});
 		}
 
+		function getItemEffectiveRatingSlug(item) {
+			if (state.mode === 'wizard' && state.draft && item && state.draftItemId === item.id && state.draft.age_rating) {
+				return state.draft.age_rating;
+			}
+			return (item && item.rating && item.rating.slug) || 'g';
+		}
+
+		function getRatingMetaBySlug(slug) {
+			var list = (state.taxonomies && Array.isArray(state.taxonomies.ratings)) ? state.taxonomies.ratings : [];
+			for (var i = 0; i < list.length; i++) {
+				if (list[i].slug === slug) {
+					return list[i];
+				}
+			}
+			return { slug: slug, label: String(slug || '').toUpperCase(), name: String(slug || '').toUpperCase(), is_explicit: slug === 'ma' || slug === 'ma-scat' };
+		}
+
 		function isItemExplicit(item) {
+			if (!item || !item.rating) {
+				return false;
+			}
+			return Boolean(item.rating.is_explicit || item.rating.slug === 'ma' || item.rating.slug === 'ma-scat');
+		}
+
+		function requiresAiWarning(item) {
 			if (!item) {
 				return false;
 			}
-			if (item.rating && item.rating.slug === 'ma') {
-				return true;
+			var warnSlugs = Array.isArray(cfg.aiWarnSlugs) ? cfg.aiWarnSlugs : ['ma', 'ma-scat'];
+			if (!warnSlugs.length) {
+				return false;
 			}
-			if (state.mode === 'wizard' && state.draft && state.draftItemId === item.id && state.draft.age_rating === 'ma') {
-				return true;
-			}
-			return false;
+			var slug = getItemEffectiveRatingSlug(item);
+			return warnSlugs.indexOf(slug) !== -1;
 		}
 
 		function requestAiReclassify(targetItems) {
@@ -366,7 +389,7 @@
 			var explicitItems = [];
 			var safeItems = [];
 			targetItems.forEach(function (it) {
-				if (isItemExplicit(it)) {
+				if (requiresAiWarning(it)) {
 					explicitItems.push(it);
 				} else {
 					safeItems.push(it);
@@ -491,7 +514,7 @@
 			if (!state.blurMa || state.revealedIds[item.id]) {
 				return false;
 			}
-			return item.rating && item.rating.slug === 'ma';
+			return isItemExplicit(item);
 		}
 
 		function navigateWizard(delta) {
@@ -862,7 +885,7 @@
 							render();
 						}
 					}, [
-						el('span', { className: 'pix-blur-pill', text: 'MA · EXPLICIT' }),
+						el('span', { className: 'pix-blur-pill', text: ((item.rating && item.rating.label) || 'MA').toUpperCase() + ' · EXPLICIT' }),
 						el('span', { className: 'pix-blur-cta', text: 'Click to reveal' })
 					]) : null
 				]);
@@ -1250,24 +1273,28 @@
 				return null;
 			}
 			var modal = state.explicitModal;
-			var explicitCount = modal.explicitItems.length;
+			var flaggedCount = modal.explicitItems.length;
 			var totalCount = modal.targetItems.length;
 			var safeCount = modal.safeItems.length;
 			var providerLabel = getActiveProviderLabel();
+			var thresholdMeta = getRatingMetaBySlug(cfg.aiWarnMinRating || 'ma');
+			var badgeText = (thresholdMeta.label || 'MA').toUpperCase() + '+';
 
-			var heading = explicitCount === 1
-				? ('Send explicit artwork to ' + providerLabel + '?')
-				: ('Send ' + explicitCount + ' explicit artworks to ' + providerLabel + '?');
+			var heading = flaggedCount === 1
+				? ('Send sensitive artwork to ' + providerLabel + '?')
+				: ('Send ' + flaggedCount + ' sensitive artworks to ' + providerLabel + '?');
 
 			var description = totalCount === 1
-				? ('This artwork is currently tagged MA (Explicit). Sending explicit imagery to ' + providerLabel + ' may trigger safety blocks or violate provider content policies.')
-				: (explicitCount + ' of the ' + totalCount + ' selected artworks are tagged MA (Explicit). Sending explicit imagery to ' + providerLabel + ' may trigger safety blocks or violate provider content policies.');
+				? ('This artwork is rated at or above your warning threshold (' + (thresholdMeta.label || 'MA') + '). Sending it to ' + providerLabel + ' may trigger safety blocks or violate provider content policies.')
+				: (flaggedCount + ' of the ' + totalCount + ' selected artworks are rated at or above your warning threshold (' + (thresholdMeta.label || 'MA') + '). Sending them to ' + providerLabel + ' may trigger safety blocks or violate provider content policies.');
 
 			var listNodes = modal.explicitItems.slice(0, 5).map(function (it) {
-				return el('li', { text: it.title || ('Post #' + it.id) });
+				var slug = getItemEffectiveRatingSlug(it);
+				var meta = getRatingMetaBySlug(slug);
+				return el('li', { text: (it.title || ('Post #' + it.id)) + ' (' + (meta.label || slug.toUpperCase()) + ')' });
 			});
-			if (explicitCount > 5) {
-				listNodes.push(el('li', { className: 'is-more', text: '…and ' + (explicitCount - 5) + ' more' }));
+			if (flaggedCount > 5) {
+				listNodes.push(el('li', { className: 'is-more', text: '…and ' + (flaggedCount - 5) + ' more' }));
 			}
 
 			var closeModal = function () {
@@ -1287,7 +1314,7 @@
 				}
 			}, [
 				el('div', { className: 'pix-review-modal' }, [
-					el('span', { className: 'pix-blur-pill', text: 'MA · EXPLICIT' }),
+					el('span', { className: 'pix-blur-pill', text: badgeText }),
 					el('h2', { id: 'pix-explicit-modal-title', text: heading }),
 					el('p', { text: description }),
 					el('ul', { className: 'pix-review-modal-list' }, listNodes),
@@ -1301,14 +1328,14 @@
 						safeCount > 0 ? el('button', {
 							type: 'button',
 							className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
-							text: 'Skip Explicit & Send Others (' + safeCount + ')',
+							text: 'Skip Flagged & Send Others (' + safeCount + ')',
 							onClick: function () { runAiReclassify(modal.safeItems, false); }
 						}) : null,
 						el('button', {
 							type: 'button',
 							className: 'pix-review-btn pix-review-btn-danger pix-review-btn-sm',
 							text: safeCount > 0
-								? 'Send All Including Explicit (' + totalCount + ')'
+								? 'Send All (' + totalCount + ')'
 								: 'Send to AI Agent Anyway',
 							onClick: function () { runAiReclassify(modal.targetItems, true); }
 						})
