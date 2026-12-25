@@ -10,6 +10,7 @@ defined( 'ABSPATH' ) || exit;
 $post_id     = get_the_ID();
 $permalink   = get_permalink( $post_id );
 $title       = get_the_title( $post_id );
+$thumb_id    = get_post_thumbnail_id( $post_id );
 $img_url     = function_exists( 'pix_get_artwork_image_url' ) ? pix_get_artwork_image_url( $post_id, 'pix-card' ) : (string) get_the_post_thumbnail_url( $post_id, 'pix-card' );
 $img_count   = function_exists( 'pix_count_post_images' ) ? pix_count_post_images( $post_id ) : ( $img_url ? 1 : 0 );
 $should_blur = function_exists( 'pix_should_blur_post' ) && pix_should_blur_post( $post_id );
@@ -34,12 +35,29 @@ $tags        = get_the_tags( $post_id );
 
 		<a class="pix-card-link" href="<?php echo esc_url( $permalink ); ?>" aria-label="<?php echo esc_attr( $title ); ?>">
 			<?php
-			if ( '' !== $img_url ) {
+			$img_tag = '';
+			if ( $thumb_id > 0 ) {
+				$img_tag = wp_get_attachment_image(
+					$thumb_id,
+					'pix-card',
+					false,
+					array(
+						'class'    => 'pix-card-img',
+						'alt'      => $title,
+						'loading'  => 'lazy',
+						'decoding' => 'async',
+						'sizes'    => '(max-width: 600px) 50vw, (max-width: 1100px) 33vw, 260px',
+					)
+				);
+			} elseif ( '' !== $img_url ) {
 				$img_tag = sprintf(
 					'<img class="pix-card-img" src="%s" alt="%s" loading="lazy" decoding="async" />',
 					esc_url( $img_url ),
 					esc_attr( $title )
 				);
+			}
+
+			if ( '' !== $img_tag ) {
 				if ( $should_blur && function_exists( 'pix_wrap_blur_html' ) ) {
 					echo pix_wrap_blur_html( $img_tag, $post_id, 'card' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 				} else {
@@ -59,6 +77,12 @@ $tags        = get_the_tags( $post_id );
 			}
 			?>
 		</a>
+
+		<?php
+		if ( function_exists( 'pix_render_bookmark_button' ) ) {
+			echo pix_render_bookmark_button( $post_id, 'card' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+		}
+		?>
 	</div>
 
 	<div class="pix-card-body">

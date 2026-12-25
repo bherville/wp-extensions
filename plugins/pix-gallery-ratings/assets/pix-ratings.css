@@ -402,3 +402,127 @@
 /* Admin list table spacing */
 .wp-list-table .column-pix_age_rating { width: 80px; }
 .wp-list-table .column-pix_ai_origin { width: 130px; }
+
+/* Bookmark Buttons */
+.pix-bookmark-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 6px;
+	border: 1px solid var(--pix-border, #d1d5db);
+	background: var(--pix-surface, #ffffff);
+	color: var(--pix-ink, #1f1f1f);
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1;
+	cursor: pointer;
+	text-decoration: none;
+	transition: background 0.15s ease, color 0.15s ease, border-color 0.15s ease, transform 0.12s ease;
+}
+
+.pix-bookmark-btn:disabled {
+	opacity: 0.65;
+	cursor: wait;
+}
+
+.pix-bookmark-context-card {
+	position: absolute;
+	bottom: 8px;
+	left: 8px;
+	z-index: 8;
+	width: 32px;
+	height: 32px;
+	padding: 0;
+	border-radius: 999px;
+	border: 0;
+	background: rgba(17, 18, 21, 0.72);
+	color: #fff;
+	backdrop-filter: blur(4px);
+	-webkit-backdrop-filter: blur(4px);
+}
+
+.pix-bookmark-context-card:hover,
+.pix-bookmark-context-card:focus-visible {
+	background: rgba(17, 18, 21, 0.9);
+	transform: scale(1.06);
+	outline: 2px solid var(--pix-accent, #0096fa);
+	outline-offset: 1px;
+}
+
+.pix-bookmark-context-card.is-bookmarked {
+	background: #e11d48;
+	color: #fff;
+}
+
+.pix-bookmark-context-stage {
+	width: 100%;
+	padding: 10px 16px;
+	border-radius: 999px;
+}
+
+.pix-bookmark-context-stage:hover,
+.pix-bookmark-context-stage:focus-visible {
+	border-color: #e11d48;
+	color: #e11d48;
+}
+
+.pix-bookmark-context-stage.is-bookmarked {
+	background: rgba(225, 29, 72, 0.12);
+	border-color: rgba(225, 29, 72, 0.55);
+	color: #e11d48;
+}
+
+/* Bookmarks Shortcode Fallback & Empty State */
+.pix-bookmarks-empty {
+	max-width: 560px;
+	margin: 24px auto;
+	padding: 36px 24px;
+	text-align: center;
+	border-radius: 16px;
+	background: var(--pix-surface, #ffffff);
+	border: 1px solid var(--pix-border, #e5e7eb);
+}
+
+.pix-bookmarks-empty h2 {
+	margin: 0 0 8px;
+	font-size: 20px;
+}
+
+.pix-bookmarks-empty p {
+	margin: 0 0 20px;
+	color: var(--pix-muted, #5c6370);
+}
+
+.pix-bookmarks-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fill, minmax(180px, 1fr));
+	gap: 16px;
+}
+
+.pix-bookmark-fallback-card {
+	position: relative;
+	border-radius: 12px;
+	overflow: hidden;
+	background: var(--pix-surface, #ffffff);
+	border: 1px solid var(--pix-border, #e5e7eb);
+}
+
+.pix-bookmark-fallback-card a {
+	display: flex;
+	flex-direction: column;
+	color: inherit;
+	text-decoration: none;
+}
+
+.pix-bookmark-fallback-card img {
+	width: 100%;
+	aspect-ratio: 1 / 1;
+	object-fit: cover;
+}
+
+.pix-bookmark-fallback-card span {
+	padding: 10px 12px;
+	font-size: 13px;
+	font-weight: 700;
+}

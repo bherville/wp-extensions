@@ -99,6 +99,16 @@ $pix_search_val = get_search_query();
 			</div>
 
 			<?php if ( is_user_logged_in() ) : ?>
+				<?php
+				$pix_bookmarks_url = pix_theme_get_bookmarks_url();
+				if ( '' !== $pix_bookmarks_url ) :
+					?>
+					<a class="pix-icon-link" href="<?php echo esc_url( $pix_bookmarks_url ); ?>" title="<?php esc_attr_e( 'Bookmarks', 'pix-gallery' ); ?>" aria-label="<?php esc_attr_e( 'Bookmarks', 'pix-gallery' ); ?>">
+						<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<path d="M19 21l-7-5-7 5V5a2 2 0 0 1 2-2h10a2 2 0 0 1 2 2z"></path>
+						</svg>
+					</a>
+				<?php endif; ?>
 				<?php $pix_user = wp_get_current_user(); ?>
 				<a class="pix-account-link is-logged-in" href="<?php echo esc_url( $pix_prefs_url ); ?>">
 					<?php echo esc_html( $pix_user->display_name ); ?>

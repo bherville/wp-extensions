@@ -1,5 +1,14 @@
 # pix-gallery-ratings
 
+## 1.1.0
+
+### Minor Changes
+
+- - **Security & Privacy Hardening (`pix-gallery-ratings`):** Block single-post REST API (`403`) and oEmbed leaks for disallowed ratings, exclude guest-disallowed posts (including `MA`) from XML sitemaps, strip OpenGraph / Twitter Card preview images on `MA` and guest-hidden posts, filter `Previous` / `Next` post links to skip hidden ratings, and register WordPress Privacy Tools data exporter & eraser hooks.
+  - **Structured AI Generation Details (`pix-gallery-ratings` + `pix-gallery`):** Register REST-exposed `pix_gen_*` post meta with a WP Admin editor meta box and render a collapsible Generation Details card with Copy Prompt buttons and parameter chips on single artwork views.
+  - **Per-User Bookmarks (`pix-gallery-ratings` + `pix-gallery`):** Add user-meta bookmarks, `POST /wp-json/pix/v1/bookmarks/toggle` REST endpoint, `[pix_bookmarks]` shortcode, card corner & sidebar bookmark buttons, and header/footer links.
+  - **Theme UX & Performance (`pix-gallery`):** Switch gallery cards and single stage artwork to responsive `wp_get_attachment_image()` (`srcset`/`sizes`), upgrade related artworks to match shared tags/categories first, add Light/Dark prose typography for standard pages, and add Lightbox click-to-zoom (`Z`) plus a Full Res toolbar link.
+
 ## 1.0.3
 
 ### Patch Changes

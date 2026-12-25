@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.0.7' );
+define( 'PIX_THEME_VERSION', '1.1.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 
@@ -91,6 +91,111 @@ function pix_theme_get_preferences_url(): string {
 	}
 
 	return wp_login_url( home_url( '/' ) );
+}
+
+/**
+ * Helper to fetch the front-end Bookmarks page URL safely even if the plugin is inactive.
+ */
+function pix_theme_get_bookmarks_url(): string {
+	if ( function_exists( 'pix_get_bookmarks_page_url' ) ) {
+		return pix_get_bookmarks_page_url();
+	}
+
+	$page = get_page_by_path( 'bookmarks' );
+	if ( $page instanceof WP_Post && 'publish' === $page->post_status ) {
+		return (string) get_permalink( $page );
+	}
+
+	return '';
+}
+
+/**
+ * Query related artworks sharing tags or categories with fallback to recent allowed posts.
+ */
+function pix_theme_get_related_artworks_query( int $post_id, int $limit = 5 ): WP_Query {
+	$matched_ids = array();
+	$tag_ids     = wp_get_post_tags( $post_id, array( 'fields' => 'ids' ) );
+	if ( is_wp_error( $tag_ids ) ) {
+		$tag_ids = array();
+	}
+
+	$cat_ids = array();
+	foreach ( get_the_category( $post_id ) as $cat ) {
+		if ( 'uncategorized' !== $cat->slug ) {
+			$cat_ids[] = (int) $cat->term_id;
+		}
+	}
+
+	$or_tax = array();
+	if ( ! empty( $tag_ids ) ) {
+		$or_tax[] = array(
+			'taxonomy' => 'post_tag',
+			'field'    => 'term_id',
+			'terms'    => array_map( 'intval', $tag_ids ),
+			'operator' => 'IN',
+		);
+	}
+	if ( ! empty( $cat_ids ) ) {
+		$or_tax[] = array(
+			'taxonomy' => 'category',
+			'field'    => 'term_id',
+			'terms'    => $cat_ids,
+			'operator' => 'IN',
+		);
+	}
+
+	if ( ! empty( $or_tax ) ) {
+		$or_tax['relation'] = 'OR';
+		$related_q          = new WP_Query(
+			array(
+				'post_type'               => 'post',
+				'post_status'             => 'publish',
+				'fields'                  => 'ids',
+				'posts_per_page'          => $limit,
+				'post__not_in'            => array( $post_id ),
+				'ignore_sticky_posts'     => true,
+				'no_found_rows'           => true,
+				'pix_apply_rating_filter' => true,
+				'tax_query'               => $or_tax,
+			)
+		);
+		$matched_ids = array_map( 'intval', $related_q->posts );
+	}
+
+	$remaining = $limit - count( $matched_ids );
+	if ( $remaining > 0 ) {
+		$fallback_q = new WP_Query(
+			array(
+				'post_type'               => 'post',
+				'post_status'             => 'publish',
+				'fields'                  => 'ids',
+				'posts_per_page'          => $remaining,
+				'post__not_in'            => array_merge( array( $post_id ), $matched_ids ),
+				'ignore_sticky_posts'     => true,
+				'no_found_rows'           => true,
+				'pix_apply_rating_filter' => true,
+			)
+		);
+		$matched_ids = array_merge( $matched_ids, array_map( 'intval', $fallback_q->posts ) );
+	}
+
+	$matched_ids = array_slice( array_values( array_unique( $matched_ids ) ), 0, $limit );
+	if ( empty( $matched_ids ) ) {
+		return new WP_Query( array( 'post__in' => array( 0 ) ) );
+	}
+
+	return new WP_Query(
+		array(
+			'post_type'               => 'post',
+			'post_status'             => 'publish',
+			'post__in'                => $matched_ids,
+			'orderby'                 => 'post__in',
+			'posts_per_page'          => count( $matched_ids ),
+			'ignore_sticky_posts'     => true,
+			'no_found_rows'           => true,
+			'pix_apply_rating_filter' => true,
+		)
+	);
 }
 
 /**

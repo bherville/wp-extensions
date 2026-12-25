@@ -30,14 +30,31 @@ while ( have_posts() ) :
 				<?php if ( $has_thumb ) : ?>
 					<div class="pix-stage-canvas">
 						<?php
+						$thumb_id  = get_post_thumbnail_id( $post_id );
 						$full_url  = (string) get_the_post_thumbnail_url( $post_id, 'full' );
 						$stage_url = (string) get_the_post_thumbnail_url( $post_id, 'pix-stage' );
-						$img_html  = sprintf(
-							'<img class="pix-stage-img" src="%s" data-lightbox-src="%s" alt="%s" decoding="async" />',
-							esc_url( $stage_url ?: $full_url ),
-							esc_url( $full_url ?: $stage_url ),
-							esc_attr( get_the_title( $post_id ) )
-						);
+						if ( $thumb_id > 0 ) {
+							$img_html = wp_get_attachment_image(
+								$thumb_id,
+								'pix-stage',
+								false,
+								array(
+									'class'             => 'pix-stage-img',
+									'data-lightbox-src' => $full_url ?: $stage_url,
+									'alt'               => get_the_title( $post_id ),
+									'decoding'          => 'async',
+									'fetchpriority'     => 'high',
+									'sizes'             => '(max-width: 960px) 100vw, 72vw',
+								)
+							);
+						} else {
+							$img_html = sprintf(
+								'<img class="pix-stage-img" src="%s" data-lightbox-src="%s" alt="%s" decoding="async" />',
+								esc_url( $stage_url ?: $full_url ),
+								esc_url( $full_url ?: $stage_url ),
+								esc_attr( get_the_title( $post_id ) )
+							);
+						}
 
 						if ( $should_blur && function_exists( 'pix_wrap_blur_html' ) ) {
 							echo pix_wrap_blur_html( $img_html, $post_id, 'stage' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -53,6 +70,65 @@ while ( have_posts() ) :
 					<div class="pix-entry-content">
 						<?php the_content(); ?>
 					</div>
+
+					<?php
+					$gen_meta = function_exists( 'pix_get_generation_meta' ) ? pix_get_generation_meta( $post_id ) : null;
+					if ( null !== $gen_meta ) :
+						?>
+						<details class="pix-gen-details">
+							<summary class="pix-gen-summary">
+								<span class="pix-gen-summary-title"><?php esc_html_e( 'Generation Details', 'pix-gallery' ); ?></span>
+								<span class="pix-gen-summary-badges">
+									<?php if ( '' !== $gen_meta['generator'] ) : ?>
+										<span class="pix-gen-badge"><?php echo esc_html( $gen_meta['generator'] ); ?></span>
+									<?php endif; ?>
+									<?php if ( '' !== $gen_meta['model'] ) : ?>
+										<span class="pix-gen-badge is-model"><?php echo esc_html( $gen_meta['model'] ); ?></span>
+									<?php endif; ?>
+								</span>
+							</summary>
+							<div class="pix-gen-body">
+								<?php if ( '' !== $gen_meta['prompt'] ) : ?>
+									<div class="pix-gen-block">
+										<div class="pix-gen-block-head">
+											<span class="pix-gen-label"><?php esc_html_e( 'Positive Prompt', 'pix-gallery' ); ?></span>
+											<button type="button" class="pix-copy-prompt-btn" data-copy-target="pix-gen-prompt-<?php echo esc_attr( (string) $post_id ); ?>">
+												<?php esc_html_e( 'Copy Prompt', 'pix-gallery' ); ?>
+											</button>
+										</div>
+										<pre class="pix-gen-code" id="pix-gen-prompt-<?php echo esc_attr( (string) $post_id ); ?>"><?php echo esc_html( $gen_meta['prompt'] ); ?></pre>
+									</div>
+								<?php endif; ?>
+
+								<?php if ( '' !== $gen_meta['negative_prompt'] ) : ?>
+									<div class="pix-gen-block">
+										<div class="pix-gen-block-head">
+											<span class="pix-gen-label"><?php esc_html_e( 'Negative Prompt', 'pix-gallery' ); ?></span>
+											<button type="button" class="pix-copy-prompt-btn" data-copy-target="pix-gen-neg-<?php echo esc_attr( (string) $post_id ); ?>">
+												<?php esc_html_e( 'Copy', 'pix-gallery' ); ?>
+											</button>
+										</div>
+										<pre class="pix-gen-code" id="pix-gen-neg-<?php echo esc_attr( (string) $post_id ); ?>"><?php echo esc_html( $gen_meta['negative_prompt'] ); ?></pre>
+									</div>
+								<?php endif; ?>
+
+								<?php if ( ! empty( $gen_meta['param_chips'] ) ) : ?>
+									<div class="pix-gen-params">
+										<?php foreach ( $gen_meta['param_chips'] as $chip ) : ?>
+											<span class="pix-gen-param-chip">
+												<strong><?php echo esc_html( $chip['label'] ); ?>:</strong>
+												<?php echo esc_html( $chip['value'] ); ?>
+											</span>
+										<?php endforeach; ?>
+									</div>
+								<?php elseif ( '' !== $gen_meta['params'] ) : ?>
+									<div class="pix-gen-params">
+										<span class="pix-gen-param-chip"><?php echo esc_html( $gen_meta['params'] ); ?></span>
+									</div>
+								<?php endif; ?>
+							</div>
+						</details>
+					<?php endif; ?>
 				</div>
 			</article>
 
@@ -92,6 +168,12 @@ while ( have_posts() ) :
 					</time>
 				</div>
 			</div>
+
+			<?php
+			if ( function_exists( 'pix_render_bookmark_button' ) ) {
+				echo pix_render_bookmark_button( $post_id, 'stage' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			}
+			?>
 
 			<?php
 			$post_categories = array_values(
@@ -146,15 +228,7 @@ while ( have_posts() ) :
 	</div>
 
 	<?php
-	$related_args = array(
-		'post_type'               => 'post',
-		'post_status'             => 'publish',
-		'posts_per_page'          => 5,
-		'post__not_in'            => array( $post_id ),
-		'ignore_sticky_posts'     => true,
-		'pix_apply_rating_filter' => true,
-	);
-	$related_query = new WP_Query( $related_args );
+	$related_query = pix_theme_get_related_artworks_query( $post_id, 5 );
 	if ( $related_query->have_posts() ) :
 		?>
 		<section aria-label="<?php esc_attr_e( 'More artworks', 'pix-gallery' ); ?>">

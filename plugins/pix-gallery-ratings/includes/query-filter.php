@@ -259,3 +259,202 @@ function pix_output_rating_meta_tags(): void {
 	}
 }
 add_action( 'wp_head', 'pix_output_rating_meta_tags', 5 );
+
+/**
+ * Block single-post REST API reads for posts disallowed by the visitor's rating ceiling.
+ *
+ * @param WP_REST_Response|WP_HTTP_Response|WP_Error|mixed $response Result to send to the client.
+ * @param array<string, mixed>                             $handler  Route handler used for the request.
+ * @param WP_REST_Request                                  $request  Request used to generate the response.
+ * @return WP_REST_Response|WP_HTTP_Response|WP_Error|mixed
+ */
+function pix_guard_single_rest_post_request( $response, array $handler, WP_REST_Request $request ) {
+	if ( 'GET' !== $request->get_method() ) {
+		return $response;
+	}
+
+	if ( ! preg_match( '#^/wp/v2/posts/(?P<id>\d+)$#', $request->get_route(), $matches ) ) {
+		return $response;
+	}
+
+	$context = $request->get_param( 'context' );
+	if ( 'edit' === $context && current_user_can( 'edit_others_posts' ) ) {
+		return $response;
+	}
+
+	$post_id = (int) $matches['id'];
+	if ( $post_id > 0 && 'post' === get_post_type( $post_id ) && ! pix_can_view_post( $post_id ) ) {
+		return new WP_Error(
+			'pix_rating_restricted',
+			__( 'This artwork is hidden by your content rating preferences.', 'pix-gallery-ratings' ),
+			array( 'status' => 403 )
+		);
+	}
+
+	return $response;
+}
+add_filter( 'rest_request_before_callbacks', 'pix_guard_single_rest_post_request', 10, 3 );
+
+/**
+ * Defense-in-depth redaction if a disallowed post ever reaches REST serialization.
+ *
+ * @param WP_REST_Response $response Response object.
+ * @param WP_Post          $post     Post object.
+ * @param WP_REST_Request  $request  Request object.
+ */
+function pix_redact_rest_post_response( WP_REST_Response $response, WP_Post $post, WP_REST_Request $request ): WP_REST_Response {
+	$context = $request->get_param( 'context' );
+	if ( 'edit' === $context && current_user_can( 'edit_others_posts' ) ) {
+		return $response;
+	}
+
+	if ( 'post' === $post->post_type && ! pix_can_view_post( (int) $post->ID ) ) {
+		$data = $response->get_data();
+		if ( is_array( $data ) ) {
+			if ( isset( $data['title'] ) && is_array( $data['title'] ) ) {
+				$data['title']['rendered'] = __( 'Restricted Artwork', 'pix-gallery-ratings' );
+			}
+			if ( isset( $data['content'] ) && is_array( $data['content'] ) ) {
+				$data['content']['rendered'] = '';
+			}
+			if ( isset( $data['excerpt'] ) && is_array( $data['excerpt'] ) ) {
+				$data['excerpt']['rendered'] = '';
+			}
+			$data['featured_media'] = 0;
+			$response->set_data( $data );
+		}
+	}
+
+	return $response;
+}
+add_filter( 'rest_prepare_post', 'pix_redact_rest_post_response', 20, 3 );
+
+/**
+ * Prevent disallowed posts from exposing thumbnails or excerpts via oEmbed.
+ */
+function pix_guard_oembed_post_id( int $post_id ): int {
+	if ( $post_id > 0 && 'post' === get_post_type( $post_id ) && ! pix_can_view_post( $post_id ) ) {
+		return 0;
+	}
+
+	return $post_id;
+}
+add_filter( 'oembed_request_post_id', 'pix_guard_oembed_post_id', 20 );
+
+/**
+ * Exclude posts rated above the guest ceiling (including MA) from XML sitemaps.
+ *
+ * @param array<string, mixed> $args      WP_Query arguments for sitemap provider.
+ * @param string               $post_type Post type slug.
+ * @return array<string, mixed>
+ */
+function pix_filter_sitemap_posts_query_args( array $args, string $post_type ): array {
+	if ( 'post' !== $post_type ) {
+		return $args;
+	}
+
+	$levels     = pix_get_rating_levels();
+	$guest_max  = pix_get_guest_max_rating();
+	$max_level  = $levels[ $guest_max ]['level'] ?? 3;
+	$disallowed = array();
+
+	foreach ( $levels as $slug => $meta ) {
+		if ( $meta['level'] > $max_level || 'ma' === $slug ) {
+			$disallowed[] = $slug;
+		}
+	}
+
+	if ( empty( $disallowed ) ) {
+		return $args;
+	}
+
+	$existing = isset( $args['tax_query'] ) && is_array( $args['tax_query'] ) ? $args['tax_query'] : array();
+	$merged   = array( 'relation' => 'AND' );
+	foreach ( $existing as $key => $clause ) {
+		if ( 'relation' === $key ) {
+			continue;
+		}
+		$merged[] = $clause;
+	}
+	$merged[] = array(
+		'taxonomy' => 'age_rating',
+		'field'    => 'slug',
+		'terms'    => array_values( array_unique( $disallowed ) ),
+		'operator' => 'NOT IN',
+	);
+
+	$args['tax_query'] = $merged;
+	return $args;
+}
+add_filter( 'wp_sitemaps_posts_query_args', 'pix_filter_sitemap_posts_query_args', 20, 2 );
+
+/**
+ * Strip OpenGraph / Twitter Card images on MA or guest-hidden posts so link unfurls do not leak previews.
+ *
+ * @param array<string, mixed> $tags Jetpack OpenGraph tags.
+ * @return array<string, mixed>
+ */
+function pix_guard_open_graph_tags( array $tags ): array {
+	if ( ! is_singular( 'post' ) ) {
+		return $tags;
+	}
+
+	$post_id = get_queried_object_id();
+	if ( $post_id <= 0 ) {
+		return $tags;
+	}
+
+	$rating = pix_get_post_rating( $post_id );
+	if ( 'ma' === $rating['slug'] || ! pix_can_view_post( $post_id, 0 ) ) {
+		unset(
+			$tags['og:image'],
+			$tags['og:image:secure_url'],
+			$tags['og:image:width'],
+			$tags['og:image:height'],
+			$tags['og:image:alt'],
+			$tags['twitter:image'],
+			$tags['twitter:image:alt']
+		);
+		$notice                      = __( 'Restricted artwork on Bherville Pix. Sign in to view.', 'pix-gallery-ratings' );
+		$tags['og:description']      = $notice;
+		$tags['twitter:description'] = $notice;
+	}
+
+	return $tags;
+}
+add_filter( 'jetpack_open_graph_tags', 'pix_guard_open_graph_tags', 20 );
+
+/**
+ * Skip disallowed age ratings in Previous / Next post navigation links.
+ */
+function pix_filter_adjacent_post_where( string $where ): string {
+	if ( is_admin() || 'post' !== get_post_type() ) {
+		return $where;
+	}
+
+	$prefs = pix_get_effective_prefs();
+	if ( empty( $prefs['disallowed_ratings'] ) ) {
+		return $where;
+	}
+
+	global $wpdb;
+	$disallowed   = array_values( array_unique( array_map( 'sanitize_key', $prefs['disallowed_ratings'] ) ) );
+	$placeholders = implode( ', ', array_fill( 0, count( $disallowed ), '%s' ) );
+
+	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+	$clause = $wpdb->prepare(
+		" AND NOT EXISTS (
+			SELECT 1 FROM {$wpdb->term_relationships} AS pix_tr
+			INNER JOIN {$wpdb->term_taxonomy} AS pix_tt ON pix_tr.term_taxonomy_id = pix_tt.term_taxonomy_id
+			INNER JOIN {$wpdb->terms} AS pix_t ON pix_tt.term_id = pix_t.term_id
+			WHERE pix_tr.object_id = p.ID
+				AND pix_tt.taxonomy = 'age_rating'
+				AND pix_t.slug IN ({$placeholders})
+		)",
+		$disallowed
+	);
+
+	return $where . $clause;
+}
+add_filter( 'get_previous_post_where', 'pix_filter_adjacent_post_where', 20 );
+add_filter( 'get_next_post_where', 'pix_filter_adjacent_post_where', 20 );

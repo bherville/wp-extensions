@@ -32,8 +32,167 @@
 					btn.setAttribute('aria-pressed', 'false');
 				}
 			}
+			return;
+		}
+
+		// Copy prompt button handler.
+		var copyBtn = event.target.closest('.pix-copy-prompt-btn');
+		if (copyBtn) {
+			event.preventDefault();
+			event.stopPropagation();
+			var textToCopy = copyBtn.getAttribute('data-copy-text') || '';
+			var targetId = copyBtn.getAttribute('data-copy-target');
+			if (!textToCopy && targetId) {
+				var targetEl = document.getElementById(targetId);
+				textToCopy = targetEl ? (targetEl.textContent || '') : '';
+			}
+			if (!textToCopy) {
+				return;
+			}
+			var origLabel = copyBtn.getAttribute('data-orig-label') || copyBtn.textContent;
+			copyBtn.setAttribute('data-orig-label', origLabel);
+
+			var showCopied = function () {
+				copyBtn.textContent = 'Copied!';
+				copyBtn.classList.add('is-copied');
+				window.setTimeout(function () {
+					copyBtn.textContent = origLabel;
+					copyBtn.classList.remove('is-copied');
+				}, 1800);
+			};
+
+			if (navigator.clipboard && typeof navigator.clipboard.writeText === 'function') {
+				navigator.clipboard.writeText(textToCopy).then(showCopied).catch(function () {
+					fallbackCopy(textToCopy, showCopied);
+				});
+			} else {
+				fallbackCopy(textToCopy, showCopied);
+			}
+			return;
+		}
+
+		// Bookmark toggle button handler.
+		var bookmarkBtn = event.target.closest('.pix-bookmark-btn[data-pix-bookmark-post]');
+		if (bookmarkBtn) {
+			event.preventDefault();
+			event.stopPropagation();
+			handleBookmarkToggle(bookmarkBtn);
 		}
 	});
+
+	function fallbackCopy(text, onDone) {
+		var ta = document.createElement('textarea');
+		ta.value = text;
+		ta.setAttribute('readonly', '');
+		ta.style.position = 'fixed';
+		ta.style.opacity = '0';
+		document.body.appendChild(ta);
+		ta.select();
+		try {
+			document.execCommand('copy');
+			if (onDone) {
+				onDone();
+			}
+		} catch (e) {
+			// Ignore copy failures.
+		}
+		document.body.removeChild(ta);
+	}
+
+	function setBookmarkButtonState(btn, isSaved) {
+		btn.classList.toggle('is-bookmarked', isSaved);
+		btn.setAttribute('aria-pressed', isSaved ? 'true' : 'false');
+		var ariaLabel = isSaved ? 'Remove bookmark' : 'Bookmark artwork';
+		btn.setAttribute('aria-label', ariaLabel);
+		if (btn.classList.contains('pix-bookmark-context-card')) {
+			btn.setAttribute('title', ariaLabel);
+		}
+		var svg = btn.querySelector('svg');
+		if (svg) {
+			svg.setAttribute('fill', isSaved ? 'currentColor' : 'none');
+		}
+		var labelEl = btn.querySelector('.pix-bookmark-label');
+		if (labelEl) {
+			labelEl.textContent = isSaved ? 'Saved' : 'Bookmark';
+		}
+	}
+
+	function handleBookmarkToggle(btn) {
+		var cfg = window.pixRatingsData || {};
+		if (!cfg.isLoggedIn || !cfg.toggleUrl) {
+			if (cfg.loginUrl) {
+				window.location.href = cfg.loginUrl;
+			}
+			return;
+		}
+		if (btn.disabled) {
+			return;
+		}
+
+		var postId = parseInt(btn.getAttribute('data-pix-bookmark-post'), 10);
+		if (!postId) {
+			return;
+		}
+
+		var wasSaved = btn.classList.contains('is-bookmarked');
+		var nextSaved = !wasSaved;
+		var matching = document.querySelectorAll('.pix-bookmark-btn[data-pix-bookmark-post="' + postId + '"]');
+
+		matching.forEach(function (el) {
+			el.disabled = true;
+			setBookmarkButtonState(el, nextSaved);
+		});
+
+		fetch(cfg.toggleUrl, {
+			method: 'POST',
+			credentials: 'same-origin',
+			headers: {
+				'Content-Type': 'application/json',
+				'X-WP-Nonce': cfg.nonce || ''
+			},
+			body: JSON.stringify({ post_id: postId })
+		})
+			.then(function (resp) {
+				if (!resp.ok) {
+					throw new Error('Request failed: ' + resp.status);
+				}
+				return resp.json();
+			})
+			.then(function (data) {
+				var confirmed = Boolean(data && data.bookmarked);
+				matching.forEach(function (el) {
+					el.disabled = false;
+					setBookmarkButtonState(el, confirmed);
+				});
+
+				if (!confirmed) {
+					var bmPage = btn.closest('[data-pix-bookmarks-page="1"]');
+					if (bmPage) {
+						var card = btn.closest('article');
+						if (card && card.parentNode) {
+							card.parentNode.removeChild(card);
+						}
+						var remaining = bmPage.querySelectorAll('article').length;
+						if (remaining === 0) {
+							var grid = bmPage.querySelector('.pix-grid');
+							if (grid) {
+								grid.hidden = true;
+							}
+							var empty = bmPage.querySelector('[data-pix-bookmarks-empty]');
+							if (empty) {
+								empty.hidden = false;
+							}
+						}
+					}
+				}
+			})
+			.catch(function () {
+				matching.forEach(function (el) {
+					el.disabled = false;
+					setBookmarkButtonState(el, wasSaved);
+				});
+			});
+	}
 
 	// Front-end preferences form synchronization & live preview update.
 	function initPrefsForm(container) {

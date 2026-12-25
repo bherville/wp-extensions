@@ -3,7 +3,7 @@ Theme Name: Pix Gallery
 Theme URI: https://github.com/bherville/wp-extensions
 Author: Bherville
 Description: A fast, dense, Pixiv-inspired WordPress gallery theme built for AI and digital artwork with age-rating badges, AI origin filters, dark mode, blur-overlay support, and a built-in lightbox.
-Version: 1.0.7
+Version: 1.1.0
 Requires at least: 6.2
 Requires PHP: 8.0
 Update URI: https://github.com/bherville/wp-extensions
@@ -924,6 +924,250 @@ a {
 	font-weight: 800;
 }
 
+/* Page Prose Typography */
+.pix-page-content {
+	font-size: 15px;
+	line-height: 1.72;
+	color: var(--pix-ink);
+}
+
+.pix-page-content > *:first-child {
+	margin-top: 0;
+}
+
+.pix-page-content > *:last-child {
+	margin-bottom: 0;
+}
+
+.pix-page-content h2 {
+	margin: 28px 0 10px;
+	font-size: 20px;
+	font-weight: 800;
+	line-height: 1.3;
+	letter-spacing: -0.01em;
+}
+
+.pix-page-content h3 {
+	margin: 22px 0 8px;
+	font-size: 16px;
+	font-weight: 700;
+	line-height: 1.35;
+}
+
+.pix-page-content p {
+	margin: 0 0 14px;
+}
+
+.pix-page-content ul,
+.pix-page-content ol {
+	margin: 0 0 16px;
+	padding-left: 22px;
+}
+
+.pix-page-content li {
+	margin-bottom: 6px;
+}
+
+.pix-page-content a {
+	color: var(--pix-accent);
+	text-decoration: underline;
+	text-underline-offset: 2px;
+}
+
+.pix-page-content a:hover {
+	color: var(--pix-accent-hover);
+}
+
+.pix-page-content code {
+	padding: 2px 6px;
+	border-radius: 6px;
+	background: var(--pix-surface-alt);
+	border: 1px solid var(--pix-border);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	font-size: 0.88em;
+}
+
+.pix-page-content blockquote {
+	margin: 18px 0;
+	padding: 12px 18px;
+	border-left: 3px solid var(--pix-accent);
+	background: var(--pix-surface-alt);
+	border-radius: 0 10px 10px 0;
+	color: var(--pix-muted);
+}
+
+.pix-page-content hr {
+	margin: 26px 0;
+	border: 0;
+	border-top: 1px solid var(--pix-border);
+}
+
+/* Header Bookmark Icon Link */
+.pix-icon-link {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 36px;
+	height: 36px;
+	border-radius: 999px;
+	border: 1px solid var(--pix-border);
+	background: var(--pix-surface-alt);
+	color: var(--pix-ink);
+	text-decoration: none;
+	flex-shrink: 0;
+	transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.pix-icon-link:hover,
+.pix-icon-link:focus-visible {
+	border-color: var(--pix-accent);
+	color: var(--pix-accent);
+}
+
+/* Collapsible AI Generation Details Card */
+.pix-gen-details {
+	margin-top: 20px;
+	border: 1px solid var(--pix-border);
+	border-radius: 12px;
+	background: var(--pix-surface-alt);
+	overflow: hidden;
+}
+
+.pix-gen-summary {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	padding: 12px 16px;
+	cursor: pointer;
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--pix-ink);
+	list-style: none;
+	user-select: none;
+}
+
+.pix-gen-summary::-webkit-details-marker {
+	display: none;
+}
+
+.pix-gen-summary-title::before {
+	content: '▸';
+	display: inline-block;
+	margin-right: 8px;
+	color: var(--pix-muted);
+	transition: transform 0.15s ease;
+}
+
+.pix-gen-details[open] .pix-gen-summary-title::before {
+	transform: rotate(90deg);
+}
+
+.pix-gen-summary-badges {
+	display: inline-flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.pix-gen-badge {
+	padding: 3px 8px;
+	border-radius: 999px;
+	background: var(--pix-surface);
+	border: 1px solid var(--pix-border);
+	color: var(--pix-muted);
+	font-size: 11px;
+	font-weight: 600;
+}
+
+.pix-gen-badge.is-model {
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+}
+
+.pix-gen-body {
+	padding: 14px 16px 16px;
+	border-top: 1px solid var(--pix-border);
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.pix-gen-block-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px;
+	margin-bottom: 6px;
+}
+
+.pix-gen-label {
+	font-size: 11px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--pix-muted);
+}
+
+.pix-copy-prompt-btn {
+	border: 1px solid var(--pix-border);
+	background: var(--pix-surface);
+	color: var(--pix-ink);
+	border-radius: 999px;
+	padding: 3px 10px;
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: border-color 0.15s ease, color 0.15s ease, background 0.15s ease;
+}
+
+.pix-copy-prompt-btn:hover {
+	border-color: var(--pix-accent);
+	color: var(--pix-accent);
+}
+
+.pix-copy-prompt-btn.is-copied {
+	border-color: #16a34a;
+	background: rgba(22, 163, 74, 0.12);
+	color: #16a34a;
+}
+
+.pix-gen-code {
+	margin: 0;
+	padding: 10px 12px;
+	border-radius: 8px;
+	background: var(--pix-surface);
+	border: 1px solid var(--pix-border);
+	color: var(--pix-ink);
+	font-family: ui-monospace, SFMono-Regular, Menlo, Monaco, Consolas, monospace;
+	font-size: 12px;
+	line-height: 1.5;
+	white-space: pre-wrap;
+	word-break: break-word;
+	max-height: 220px;
+	overflow: auto;
+}
+
+.pix-gen-params {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.pix-gen-param-chip {
+	padding: 4px 10px;
+	border-radius: 999px;
+	background: var(--pix-surface);
+	border: 1px solid var(--pix-border);
+	color: var(--pix-muted);
+	font-size: 12px;
+}
+
+.pix-gen-param-chip strong {
+	color: var(--pix-ink);
+	font-weight: 700;
+}
+
 /* Comments */
 .pix-comments-card {
 	margin-top: 24px;
@@ -1016,28 +1260,85 @@ a {
 	align-items: center;
 	justify-content: center;
 	background: rgba(8, 9, 12, 0.94);
-	padding: 24px;
 }
 
 .pix-lightbox[hidden] {
 	display: none;
 }
 
+.pix-lightbox-stage {
+	width: 100%;
+	height: 100%;
+	display: flex;
+	align-items: center;
+	justify-content: center;
+	padding: 64px 72px 56px;
+	overflow: hidden;
+}
+
 .pix-lightbox-img {
-	max-width: 94vw;
-	max-height: 90vh;
+	max-width: 100%;
+	max-height: 100%;
 	object-fit: contain;
 	border-radius: 6px;
 	box-shadow: 0 20px 60px rgba(0, 0, 0, 0.6);
+	cursor: zoom-in;
+}
+
+.pix-lightbox.is-zoomed .pix-lightbox-stage {
+	overflow: auto;
+	align-items: flex-start;
+	justify-content: flex-start;
+	padding: 68px 24px 56px;
+}
+
+.pix-lightbox.is-zoomed .pix-lightbox-img {
+	max-width: none;
+	max-height: none;
+	margin: auto;
+	cursor: zoom-out;
+}
+
+.pix-lightbox-toolbar {
+	position: fixed;
+	top: 16px;
+	right: 20px;
+	z-index: 10001;
+	display: inline-flex;
+	align-items: center;
+	gap: 8px;
+}
+
+.pix-lightbox-action {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	height: 38px;
+	padding: 0 14px;
+	border: 0;
+	border-radius: 999px;
+	background: rgba(255, 255, 255, 0.14);
+	color: #fff;
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 700;
+	text-decoration: none;
+	cursor: pointer;
+	transition: background 0.15s ease;
+}
+
+.pix-lightbox-action:hover,
+.pix-lightbox-action:focus-visible {
+	background: rgba(255, 255, 255, 0.28);
+	color: #fff;
 }
 
 .pix-lightbox-close,
 .pix-lightbox-nav {
-	position: fixed;
 	border: 0;
 	border-radius: 50%;
-	width: 44px;
-	height: 44px;
+	width: 40px;
+	height: 40px;
 	background: rgba(255, 255, 255, 0.14);
 	color: #fff;
 	font-size: 24px;
@@ -1049,14 +1350,16 @@ a {
 	transition: background 0.15s ease;
 }
 
+.pix-lightbox-nav {
+	position: fixed;
+	z-index: 10000;
+	width: 44px;
+	height: 44px;
+}
+
 .pix-lightbox-close:hover,
 .pix-lightbox-nav:hover {
 	background: rgba(255, 255, 255, 0.28);
-}
-
-.pix-lightbox-close {
-	top: 18px;
-	right: 20px;
 }
 
 .pix-lightbox-prev {
@@ -1138,6 +1441,13 @@ a {
 	.pix-theme-opt {
 		width: 24px;
 		height: 24px;
+	}
+	.pix-icon-link {
+		width: 32px;
+		height: 32px;
+	}
+	.pix-lightbox-stage {
+		padding: 60px 16px 52px;
 	}
 	.pix-account-link {
 		padding: 0 12px;

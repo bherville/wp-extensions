@@ -257,6 +257,7 @@ def extract_png_metadata(path: Path) -> dict[str, Any]:
         "model": "",
         "positive_prompt": "",
         "negative_prompt": "",
+        "params": "",
         "prompt_text": "",
         "raw_keys": [],
     }
@@ -332,6 +333,7 @@ def extract_png_metadata(path: Path) -> dict[str, Any]:
         result["generator"] = "Automatic1111 / Forge / SwarmUI"
         result["positive_prompt"] = pos.strip()
         result["negative_prompt"] = neg.strip()
+        result["params"] = rest_params.strip()
         m_model = re.search(r"Model:\s*([^,\n]+)", rest_params, re.I)
         if m_model:
             result["model"] = m_model.group(1).strip()
@@ -344,6 +346,7 @@ def extract_png_metadata(path: Path) -> dict[str, Any]:
             result["model"] = xmp_info["model"]
             result["positive_prompt"] = xmp_info["positive_prompt"]
             result["negative_prompt"] = xmp_info["negative_prompt"]
+            result["params"] = xmp_info["params"]
             parts = []
             if xmp_info["positive_prompt"]:
                 parts.append(xmp_info["positive_prompt"])
@@ -982,7 +985,8 @@ def main() -> int:
     parser.add_argument("--dry-run", action="store_true", help="Analyze locally and print JSON without uploading")
     parser.add_argument("--publish", action="store_true", help="Publish posts immediately (default is draft)")
     parser.add_argument("--group-as-set", action="store_true", help="Combine multiple images into a single post")
-    parser.add_argument("--include-prompt", action="store_true", help="Append extracted PNG AI metadata in a collapsible block")
+    parser.add_argument("--include-prompt", action="store_true", help="Append extracted PNG AI metadata in a collapsible Gutenberg block")
+    parser.add_argument("--hide-prompt", action="store_true", help="Store generation metadata in post meta but hide the public Generation Details card on this post")
     parser.add_argument("--rating", choices=VALID_RATINGS, help="Override age rating")
     parser.add_argument("--origin", choices=VALID_ORIGINS, help="Override AI origin")
     parser.add_argument("--category", help="Override comma-separated category slugs/names")
@@ -1093,12 +1097,28 @@ def main() -> int:
             if args.tags:
                 meta["tags"] = sanitize_tags([t.strip() for t in args.tags.split(",")])
 
+            primary_ai_meta = next((pm for pm in png_metas if pm.get("is_ai_detected")), png_metas[0])
+            gen_meta_payload: dict[str, Any] = {}
+            if any_ai_meta:
+                candidate_meta = {
+                    "pix_gen_generator": str(primary_ai_meta.get("generator") or "")[:200],
+                    "pix_gen_model": str(primary_ai_meta.get("model") or "")[:200],
+                    "pix_gen_prompt": str(primary_ai_meta.get("positive_prompt") or "")[:4000],
+                    "pix_gen_negative_prompt": str(primary_ai_meta.get("negative_prompt") or "")[:4000],
+                    "pix_gen_params": str(primary_ai_meta.get("params") or "")[:1000],
+                    "pix_gen_show_prompt": not args.hide_prompt,
+                }
+                if any(v for k, v in candidate_meta.items() if k != "pix_gen_show_prompt"):
+                    gen_meta_payload = candidate_meta
+
             plan_entry = {
                 "files": [str(p) for p in group],
                 "status": "publish" if args.publish else "draft",
                 "png_ai_detected": any_ai_meta,
                 "generator": next((pm["generator"] for pm in png_metas if pm["generator"]), ""),
                 "ai_model": next((pm["model"] for pm in png_metas if pm.get("model")), ""),
+                "gen_meta_saved": bool(gen_meta_payload),
+                "gen_meta_visible": (not args.hide_prompt) if gen_meta_payload else False,
                 **meta,
             }
 
@@ -1133,6 +1153,8 @@ def main() -> int:
                 post_payload["age_ratings"] = [rating_id]
             if origin_id:
                 post_payload["ai_origins"] = [origin_id]
+            if gen_meta_payload:
+                post_payload["meta"] = gen_meta_payload
 
             p_status, created_post = http_json(
                 f"{cfg['wp_url']}/wp-json/wp/v2/posts",
