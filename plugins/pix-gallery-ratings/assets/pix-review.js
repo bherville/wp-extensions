@@ -573,26 +573,74 @@
 			var total = state.items.length;
 			var pct = Math.round(((state.activeIndex + 1) / total) * 100);
 
+			// Build primary action buttons before progress & sidebar so markDirty() can update saveBtn in place.
+			var saveBtn = el('button', {
+				type: 'button',
+				className: 'pix-review-btn pix-review-btn-save pix-review-btn-sm' + (state.dirty ? ' is-dirty' : ''),
+				disabled: !state.dirty || state.busy,
+				text: state.dirty ? 'Save Changes' : 'Saved',
+				onClick: function () { handleSaveDraft(); }
+			});
+
+			var approveBtn = el('button', {
+				type: 'button',
+				className: 'pix-review-btn pix-review-btn-approve pix-review-btn-sm',
+				disabled: state.busy,
+				text: state.busy ? 'Working…' : '✓ Approve & Publish',
+				onClick: function () {
+					handleApprove([item.id], state.dirty ? draftToEditsPayload() : null);
+				}
+			});
+
+			function markDirty() {
+				if (!state.dirty) {
+					state.dirty = true;
+					saveBtn.disabled = false;
+					saveBtn.classList.add('is-dirty');
+					saveBtn.textContent = 'Save Changes';
+				}
+			}
+
 			var progress = el('div', { className: 'pix-review-progress' }, [
-				el('span', { className: 'pix-review-progress-label', text: 'Item ' + (state.activeIndex + 1) + ' of ' + total }),
-				el('div', { className: 'pix-review-progress-track' }, [
-					el('div', { className: 'pix-review-progress-fill', style: 'width:' + pct + '%' })
+				el('div', { className: 'pix-review-progress-left' }, [
+					el('span', { className: 'pix-review-progress-label', text: 'Item ' + (state.activeIndex + 1) + ' of ' + total }),
+					el('div', { className: 'pix-review-progress-track' }, [
+						el('div', { className: 'pix-review-progress-fill', style: 'width:' + pct + '%' })
+					]),
+					el('div', { className: 'pix-review-progress-nav' }, [
+						el('button', {
+							type: 'button',
+							className: 'pix-review-btn pix-review-btn-sm',
+							disabled: total <= 1 || state.busy,
+							text: '← Prev',
+							onClick: function () { navigateWizard(-1); }
+						}),
+						el('button', {
+							type: 'button',
+							className: 'pix-review-btn pix-review-btn-sm',
+							disabled: total <= 1 || state.busy,
+							text: 'Next →',
+							onClick: function () { navigateWizard(1); }
+						})
+					])
 				]),
-				el('div', { className: 'pix-review-progress-nav' }, [
+				el('div', { className: 'pix-review-progress-actions' }, [
+					item.edit_url ? el('a', {
+						className: 'pix-review-btn pix-review-btn-sm',
+						href: item.edit_url,
+						target: '_blank',
+						rel: 'noopener noreferrer',
+						text: 'WP Editor ↗'
+					}) : null,
 					el('button', {
 						type: 'button',
-						className: 'pix-review-btn pix-review-btn-sm',
-						disabled: total <= 1 || state.busy,
-						text: '← Prev',
-						onClick: function () { navigateWizard(-1); }
+						className: 'pix-review-btn pix-review-btn-sm pix-review-btn-danger',
+						disabled: state.busy,
+						text: 'Trash',
+						onClick: function () { handleTrash([item.id]); }
 					}),
-					el('button', {
-						type: 'button',
-						className: 'pix-review-btn pix-review-btn-sm',
-						disabled: total <= 1 || state.busy,
-						text: 'Next →',
-						onClick: function () { navigateWizard(1); }
-					})
+					saveBtn,
+					approveBtn
 				])
 			]);
 
@@ -679,23 +727,6 @@
 			]);
 
 			// Sidebar Quick Edit Form
-			var saveBtn = el('button', {
-				type: 'button',
-				className: 'pix-review-btn pix-review-btn-save' + (state.dirty ? ' is-dirty' : ''),
-				disabled: !state.dirty || state.busy,
-				text: state.dirty ? 'Save Changes' : 'No Unsaved Changes',
-				onClick: function () { handleSaveDraft(); }
-			});
-
-			function markDirty() {
-				if (!state.dirty) {
-					state.dirty = true;
-					saveBtn.disabled = false;
-					saveBtn.classList.add('is-dirty');
-					saveBtn.textContent = 'Save Changes';
-				}
-			}
-
 			var titleInput = el('input', {
 				type: 'text',
 				className: 'pix-review-input',
@@ -799,18 +830,27 @@
 				}
 			});
 
+			var dimsPill = item.dimensions
+				? el('span', { className: 'pix-review-dims-pill' }, [
+					el('span', { text: item.dimensions.width + ' × ' + item.dimensions.height }),
+					item.full_url ? document.createTextNode(' · ') : null,
+					item.full_url ? el('a', { href: item.full_url, target: '_blank', rel: 'noopener noreferrer', text: 'Full Res ↗' }) : null
+				])
+				: (item.full_url ? el('span', { className: 'pix-review-dims-pill' }, [
+					el('a', { href: item.full_url, target: '_blank', rel: 'noopener noreferrer', text: 'Full Res ↗' })
+				]) : null);
+
 			var sidebar = el('aside', { className: 'pix-review-sidebar' }, [
 				el('div', { className: 'pix-review-meta-row' }, [
-					item.author_avatar ? el('img', { className: 'pix-review-avatar', src: item.author_avatar, alt: '' }) : null,
-					el('div', null, [
-						el('div', { className: 'pix-review-meta-author', text: item.author_name || 'Unknown' }),
-						el('div', { className: 'pix-review-meta-date', text: item.date_formatted || '' })
-					])
+					el('div', { className: 'pix-review-meta-user' }, [
+						item.author_avatar ? el('img', { className: 'pix-review-avatar', src: item.author_avatar, alt: '' }) : null,
+						el('div', null, [
+							el('div', { className: 'pix-review-meta-author', text: item.author_name || 'Unknown' }),
+							el('div', { className: 'pix-review-meta-date', text: item.date_formatted || '' })
+						])
+					]),
+					dimsPill
 				]),
-				item.dimensions ? el('div', { className: 'pix-review-dims-row' }, [
-					el('span', { text: item.dimensions.width + ' × ' + item.dimensions.height + ' · ' + item.dimensions.ratio }),
-					item.full_url ? el('a', { href: item.full_url, target: '_blank', rel: 'noopener noreferrer', text: 'Full Res ↗' }) : null
-				]) : null,
 				el('div', { className: 'pix-review-field' }, [
 					el('label', { className: 'pix-review-label', text: 'Title' }),
 					titleInput
@@ -848,47 +888,11 @@
 					}),
 					el('span', { text: 'Show AI Generation Details publicly' })
 				]) : null,
-				el('div', { className: 'pix-review-primary-actions' }, [
-					el('button', {
-						type: 'button',
-						className: 'pix-review-btn pix-review-btn-approve',
-						disabled: state.busy,
-						text: state.busy ? 'Working…' : '✓ Approve & Publish',
-						onClick: function () {
-							handleApprove([item.id], state.dirty ? draftToEditsPayload() : null);
-						}
-					}),
-					saveBtn
-				]),
-				el('div', { className: 'pix-review-secondary-actions' }, [
-					el('button', {
-						type: 'button',
-						className: 'pix-review-btn pix-review-btn-sm',
-						disabled: total <= 1 || state.busy,
-						text: 'Skip →',
-						onClick: function () { navigateWizard(1); }
-					}),
-					item.edit_url ? el('a', {
-						className: 'pix-review-btn pix-review-btn-sm',
-						href: item.edit_url,
-						target: '_blank',
-						rel: 'noopener noreferrer',
-						text: 'WP Editor ↗'
-					}) : null,
-					el('button', {
-						type: 'button',
-						className: 'pix-review-btn pix-review-btn-sm pix-review-btn-danger',
-						disabled: state.busy,
-						text: 'Trash',
-						onClick: function () { handleTrash([item.id]); }
-					})
-				]),
 				el('div', { className: 'pix-review-kbd', text: 'A approve · ←/→ prev/next · Click image to zoom' })
 			]);
 
-			return el('div', null, [
+			return el('div', { className: 'pix-review-wizard-shell' }, [
 				progress,
-				el('div', { style: 'height:14px;' }),
 				el('div', { className: 'pix-review-wizard' }, [
 					el('div', { className: 'pix-review-stage-col' }, [stageCard]),
 					sidebar

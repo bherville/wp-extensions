@@ -234,22 +234,47 @@
 	font-size: 12px;
 }
 
-/* Wizard Progress Bar */
+/* Wizard Sticky Action Bar */
+.pix-review-wizard-shell {
+	display: flex;
+	flex-direction: column;
+	gap: 14px;
+}
+
 .pix-review-progress {
+	position: sticky;
+	top: calc(var(--pix-header-h, 64px) + 8px);
+	z-index: 40;
 	display: flex;
 	flex-wrap: wrap;
 	align-items: center;
 	justify-content: space-between;
-	gap: 12px;
-	padding: 10px 16px;
+	gap: 10px 14px;
+	padding: 10px 14px;
 	border-radius: 12px;
 	background: var(--pix-surface, #ffffff);
 	border: 1px solid var(--pix-border, #e5e7eb);
+	box-shadow: var(--pix-shadow, 0 4px 16px rgba(0, 0, 0, 0.12));
+}
+
+@media (min-width: 783px) {
+	body.admin-bar .pix-review-progress {
+		top: calc(var(--pix-header-h, 64px) + 40px);
+	}
+}
+
+.pix-review-progress-left,
+.pix-review-progress-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
 }
 
 .pix-review-progress-track {
-	flex: 1;
-	min-width: 140px;
+	flex: 0 0 120px;
+	width: 120px;
+	min-width: 80px;
 	height: 6px;
 	border-radius: 999px;
 	background: var(--pix-surface-alt, #f0f2f5);
@@ -326,7 +351,7 @@
 	display: block;
 	margin: 0 auto;
 	max-width: 100%;
-	max-height: 72vh;
+	max-height: 68vh;
 	width: auto;
 	height: auto;
 	object-fit: contain;
@@ -505,26 +530,59 @@
 	background: var(--pix-surface, #ffffff);
 	border: 1px solid var(--pix-border, #e5e7eb);
 	border-radius: 16px;
-	padding: 18px;
+	padding: 16px;
 	box-shadow: var(--pix-shadow, 0 2px 10px rgba(0, 0, 0, 0.05));
 	display: flex;
 	flex-direction: column;
-	gap: 14px;
+	gap: 11px;
 }
 
 @media (min-width: 1080px) {
 	.pix-review-sidebar {
 		position: sticky;
-		top: calc(var(--pix-header-h, 64px) + 18px);
+		top: calc(var(--pix-header-h, 64px) + 74px);
+	}
+	body.admin-bar .pix-review-sidebar {
+		top: calc(var(--pix-header-h, 64px) + 106px);
 	}
 }
 
 .pix-review-meta-row {
 	display: flex;
+	flex-wrap: wrap;
 	align-items: center;
-	gap: 10px;
-	padding-bottom: 12px;
+	justify-content: space-between;
+	gap: 8px 10px;
+	padding-bottom: 10px;
 	border-bottom: 1px solid var(--pix-border, #e5e7eb);
+}
+
+.pix-review-meta-user {
+	display: flex;
+	align-items: center;
+	gap: 9px;
+	min-width: 0;
+}
+
+.pix-review-dims-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 4px;
+	padding: 4px 9px;
+	border-radius: 999px;
+	background: var(--pix-surface-alt, #f0f2f5);
+	border: 1px solid var(--pix-border, #e5e7eb);
+	font-size: 11px;
+	font-weight: 600;
+	color: var(--pix-muted, #5c6370);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.pix-review-dims-pill a {
+	font-weight: 700;
+	text-decoration: none;
+	color: var(--pix-accent, #0096fa);
 }
 
 .pix-review-avatar {

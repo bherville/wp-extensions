@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.4.1
+
+### Patch Changes
+
+- Move `Approve & Publish`, `Save Changes`, `Trash`, and `WP Editor` into a sticky top Wizard action bar so actions are always visible above the fold without scrolling.
+
 ## 1.4.0
 
 ### Minor Changes
