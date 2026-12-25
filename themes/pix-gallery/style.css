@@ -3,7 +3,7 @@ Theme Name: Pix Gallery
 Theme URI: https://github.com/bherville/wp-extensions
 Author: Bherville
 Description: A fast, dense, Pixiv-inspired WordPress gallery theme built for AI and digital artwork with age-rating badges, AI origin filters, dark mode, blur-overlay support, and a built-in lightbox.
-Version: 1.1.0
+Version: 1.1.1
 Requires at least: 6.2
 Requires PHP: 8.0
 Update URI: https://github.com/bherville/wp-extensions
@@ -909,7 +909,8 @@ a {
 	box-shadow: var(--pix-shadow);
 }
 
-.pix-page-card .pix-prefs-card {
+.pix-page-card .pix-prefs-card,
+.pix-page-card .pix-bookmarks-empty {
 	margin: 0;
 	padding: 0;
 	border: 0;
@@ -918,13 +919,17 @@ a {
 	max-width: none;
 }
 
+.pix-page-card .pix-bookmarks-empty {
+	padding: 20px 0 8px;
+}
+
 .pix-page-title {
 	margin: 0 0 16px;
 	font-size: 28px;
 	font-weight: 800;
 }
 
-/* Page Prose Typography */
+/* Page Prose Typography (zero-specificity :where() so components keep their own styles) */
 .pix-page-content {
 	font-size: 15px;
 	line-height: 1.72;
@@ -939,7 +944,7 @@ a {
 	margin-bottom: 0;
 }
 
-.pix-page-content h2 {
+:where(.pix-page-content h2) {
 	margin: 28px 0 10px;
 	font-size: 20px;
 	font-weight: 800;
@@ -947,38 +952,37 @@ a {
 	letter-spacing: -0.01em;
 }
 
-.pix-page-content h3 {
+:where(.pix-page-content h3) {
 	margin: 22px 0 8px;
 	font-size: 16px;
 	font-weight: 700;
 	line-height: 1.35;
 }
 
-.pix-page-content p {
+:where(.pix-page-content p) {
 	margin: 0 0 14px;
 }
 
-.pix-page-content ul,
-.pix-page-content ol {
+:where(.pix-page-content ul, .pix-page-content ol) {
 	margin: 0 0 16px;
 	padding-left: 22px;
 }
 
-.pix-page-content li {
+:where(.pix-page-content li) {
 	margin-bottom: 6px;
 }
 
-.pix-page-content a {
+:where(.pix-page-content a) {
 	color: var(--pix-accent);
 	text-decoration: underline;
 	text-underline-offset: 2px;
 }
 
-.pix-page-content a:hover {
+:where(.pix-page-content a:hover) {
 	color: var(--pix-accent-hover);
 }
 
-.pix-page-content code {
+:where(.pix-page-content code) {
 	padding: 2px 6px;
 	border-radius: 6px;
 	background: var(--pix-surface-alt);
@@ -987,7 +991,7 @@ a {
 	font-size: 0.88em;
 }
 
-.pix-page-content blockquote {
+:where(.pix-page-content blockquote) {
 	margin: 18px 0;
 	padding: 12px 18px;
 	border-left: 3px solid var(--pix-accent);
@@ -996,10 +1000,22 @@ a {
 	color: var(--pix-muted);
 }
 
-.pix-page-content hr {
+:where(.pix-page-content hr) {
 	margin: 26px 0;
 	border: 0;
 	border-top: 1px solid var(--pix-border);
+}
+
+.pix-page-content a.pix-btn {
+	text-decoration: none;
+}
+
+.pix-page-content a.pix-btn-primary {
+	color: #fff;
+}
+
+.pix-page-content a.pix-btn-secondary {
+	color: var(--pix-ink);
 }
 
 /* Header Bookmark Icon Link */

@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.1.1
+
+### Patch Changes
+
+- Scope `.pix-page-content` prose styles with `:where()` and protect `.pix-btn` contrast so button links inside pages (such as `/bookmarks/` and `/preferences/`) render with crisp white text instead of inheriting link blue. Flatten nested card borders on `/bookmarks/`.
+
 ## 1.1.0
 
 ### Minor Changes
