@@ -1,0 +1,44 @@
+<?php
+/**
+ * Theme footer with clean links and full-screen lightbox modal.
+ *
+ * @package pix-gallery
+ */
+
+defined( 'ABSPATH' ) || exit;
+?>
+	</div><!-- .pix-container -->
+</main>
+
+<footer class="pix-footer">
+	<div class="pix-container pix-footer-inner">
+		<div>
+			<strong><?php bloginfo( 'name' ); ?></strong>
+			<?php if ( get_bloginfo( 'description' ) ) : ?>
+				&middot; <?php bloginfo( 'description' ); ?>
+			<?php endif; ?>
+		</div>
+		<nav class="pix-footer-links" aria-label="<?php esc_attr_e( 'Footer links', 'pix-gallery' ); ?>">
+			<a href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'Gallery', 'pix-gallery' ); ?></a>
+			<a href="<?php echo esc_url( pix_theme_get_preferences_url() ); ?>"><?php esc_html_e( 'Content Preferences', 'pix-gallery' ); ?></a>
+			<?php if ( is_user_logged_in() ) : ?>
+				<a href="<?php echo esc_url( get_edit_profile_url( get_current_user_id() ) ); ?>"><?php esc_html_e( 'Profile', 'pix-gallery' ); ?></a>
+				<a href="<?php echo esc_url( wp_logout_url( home_url( '/' ) ) ); ?>"><?php esc_html_e( 'Sign Out', 'pix-gallery' ); ?></a>
+			<?php else : ?>
+				<a href="<?php echo esc_url( wp_login_url( home_url( '/' ) ) ); ?>"><?php esc_html_e( 'Sign In', 'pix-gallery' ); ?></a>
+			<?php endif; ?>
+		</nav>
+	</div>
+</footer>
+
+<div class="pix-lightbox" id="pix-lightbox" role="dialog" aria-modal="true" aria-label="<?php esc_attr_e( 'Artwork viewer', 'pix-gallery' ); ?>" hidden>
+	<button type="button" class="pix-lightbox-close" data-pix-lightbox-close aria-label="<?php esc_attr_e( 'Close viewer', 'pix-gallery' ); ?>">&times;</button>
+	<button type="button" class="pix-lightbox-nav pix-lightbox-prev" data-pix-lightbox-prev aria-label="<?php esc_attr_e( 'Previous image', 'pix-gallery' ); ?>">&lsaquo;</button>
+	<img class="pix-lightbox-img" id="pix-lightbox-img" src="" alt="" />
+	<button type="button" class="pix-lightbox-nav pix-lightbox-next" data-pix-lightbox-next aria-label="<?php esc_attr_e( 'Next image', 'pix-gallery' ); ?>">&rsaquo;</button>
+	<div class="pix-lightbox-counter" id="pix-lightbox-counter"></div>
+</div>
+
+<?php wp_footer(); ?>
+</body>
+</html>

@@ -1,0 +1,23 @@
+{
+  "name": "wp-extensions",
+  "private": true,
+  "version": "1.0.0",
+  "description": "WordPress plugins and themes monorepo managed with Nx and Changesets, with native GitHub Release auto-updates.",
+  "workspaces": [
+    "plugins/*",
+    "themes/*"
+  ],
+  "scripts": {
+    "lint": "nx run-many -t lint",
+    "package": "nx run-many -t package",
+    "sync-versions": "node scripts/sync-wp-versions.mjs",
+    "check-versions": "node scripts/sync-wp-versions.mjs --check",
+    "changeset": "changeset",
+    "release:version": "changeset version && node scripts/sync-wp-versions.mjs",
+    "release:publish": "node scripts/publish-releases.mjs"
+  },
+  "devDependencies": {
+    "@changesets/cli": "^3.2.0",
+    "nx": "^24.2.1"
+  }
+}

@@ -1,0 +1,17 @@
+# pix-gallery
+
+## 1.0.1
+
+### Patch Changes
+
+- Add native WordPress `Update URI` theme updater backed by GitHub Releases (`bher20/wp-extensions`, tag prefix `pix-gallery@`, asset `pix-gallery.zip`).
+- Add automatic update cache invalidation after theme upgrades.
+
+## 1.0.0
+
+### Initial Release
+
+- Pixiv-inspired dense responsive square-card artwork grid with sticky search, rating status pill, AI origin & allowed-rating filter chips, sort control, and popular `#tag` ribbon.
+- Single artwork stage with high-res lightbox viewer, metadata sidebar, related artworks grid, and comments.
+- Light/dark mode toggle persisted in `localStorage` with zero-flash early paint script.
+- Full integration with `pix-gallery-ratings` corner badges, multi-image counters, restricted-rating notices, and MA click-to-unblur overlays.

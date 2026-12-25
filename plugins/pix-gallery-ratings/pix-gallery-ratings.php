@@ -1,0 +1,138 @@
+<?php
+/**
+ * Plugin Name:       Pix Gallery & Content Ratings
+ * Plugin URI:        https://github.com/bher20/wp-extensions
+ * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
+ * Version:           1.0.1
+ * Requires at least: 6.2
+ * Requires PHP:      8.0
+ * Author:            Bherville
+ * Update URI:        https://github.com/bher20/wp-extensions
+ * Text Domain:       pix-gallery-ratings
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+define( 'PIX_RATINGS_VERSION', '1.0.1' );
+define( 'PIX_RATINGS_FILE', __FILE__ );
+define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
+define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
+
+require_once PIX_RATINGS_DIR . 'includes/taxonomies.php';
+require_once PIX_RATINGS_DIR . 'includes/user-preferences.php';
+require_once PIX_RATINGS_DIR . 'includes/query-filter.php';
+require_once PIX_RATINGS_DIR . 'includes/rendering.php';
+require_once PIX_RATINGS_DIR . 'includes/admin-settings.php';
+require_once PIX_RATINGS_DIR . 'includes/github-updater.php';
+
+/**
+ * Activation handler: register taxonomies, seed default terms, and flush rewrite rules.
+ */
+function pix_ratings_activate(): void {
+	pix_register_taxonomies();
+	pix_seed_default_terms();
+
+	if ( false === get_option( 'pix_guest_max_rating' ) ) {
+		add_option( 'pix_guest_max_rating', 'pg-13' );
+	}
+	if ( false === get_option( 'pix_default_user_max_rating' ) ) {
+		add_option( 'pix_default_user_max_rating', 'pg-13' );
+	}
+	if ( false === get_option( 'pix_default_user_ma_mode' ) ) {
+		add_option( 'pix_default_user_ma_mode', 'disabled' );
+	}
+	if ( false === get_option( 'pix_blur_radius' ) ) {
+		add_option( 'pix_blur_radius', 24 );
+	}
+
+	update_option( 'pix_ratings_flush_rewrite', '1' );
+	update_option( 'pix_ratings_version', PIX_RATINGS_VERSION );
+	flush_rewrite_rules();
+}
+register_activation_hook( __FILE__, 'pix_ratings_activate' );
+
+/**
+ * Deactivation handler: flush rewrite rules cleanly.
+ */
+function pix_ratings_deactivate(): void {
+	flush_rewrite_rules();
+}
+register_deactivation_hook( __FILE__, 'pix_ratings_deactivate' );
+
+/**
+ * Ensure default terms exist and rewrite rules are flushed after install or version update.
+ */
+function pix_ratings_maybe_upgrade(): void {
+	$installed_version = (string) get_option( 'pix_ratings_version', '' );
+	$needs_flush       = '1' === (string) get_option( 'pix_ratings_flush_rewrite', '0' );
+
+	if ( $installed_version !== PIX_RATINGS_VERSION ) {
+		pix_seed_default_terms();
+		update_option( 'pix_ratings_version', PIX_RATINGS_VERSION );
+		$needs_flush = true;
+	}
+
+	if ( $needs_flush ) {
+		delete_option( 'pix_ratings_flush_rewrite' );
+		flush_rewrite_rules();
+	}
+}
+add_action( 'init', 'pix_ratings_maybe_upgrade', 20 );
+
+/**
+ * Enqueue front-end styles and vanilla JS for blur/unblur interactions and preferences UI.
+ */
+function pix_ratings_enqueue_assets(): void {
+	wp_enqueue_style(
+		'pix-ratings',
+		PIX_RATINGS_URL . 'assets/pix-ratings.css',
+		array(),
+		PIX_RATINGS_VERSION
+	);
+
+	$blur_radius = max( 8, min( 60, (int) get_option( 'pix_blur_radius', 24 ) ) );
+	wp_add_inline_style( 'pix-ratings', ':root { --pix-blur-radius: ' . $blur_radius . 'px; }' );
+
+	wp_enqueue_script(
+		'pix-ratings',
+		PIX_RATINGS_URL . 'assets/pix-ratings.js',
+		array(),
+		PIX_RATINGS_VERSION,
+		true
+	);
+}
+add_action( 'wp_enqueue_scripts', 'pix_ratings_enqueue_assets' );
+
+/**
+ * Enqueue compact badge styling on the wp-admin Posts list screen and profile screen.
+ */
+function pix_ratings_admin_enqueue_assets( string $hook ): void {
+	$allowed_hooks = array( 'edit.php', 'profile.php', 'user-edit.php', 'settings_page_pix-gallery-ratings' );
+	if ( ! in_array( $hook, $allowed_hooks, true ) ) {
+		return;
+	}
+
+	wp_enqueue_style(
+		'pix-ratings-admin',
+		PIX_RATINGS_URL . 'assets/pix-ratings.css',
+		array(),
+		PIX_RATINGS_VERSION
+	);
+}
+add_action( 'admin_enqueue_scripts', 'pix_ratings_admin_enqueue_assets' );
+
+/**
+ * Add a quick Settings link on the Plugins list screen.
+ *
+ * @param array<int, string> $links Existing plugin action links.
+ * @return array<int, string>
+ */
+function pix_ratings_plugin_action_links( array $links ): array {
+	$settings_url = admin_url( 'options-general.php?page=pix-gallery-ratings' );
+	array_unshift(
+		$links,
+		'<a href="' . esc_url( $settings_url ) . '">' . esc_html__( 'Settings', 'pix-gallery-ratings' ) . '</a>'
+	);
+	return $links;
+}
+add_filter( 'plugin_action_links_' . plugin_basename( __FILE__ ), 'pix_ratings_plugin_action_links' );

@@ -1,0 +1,94 @@
+<?php
+/**
+ * Theme header with sticky Pixiv-inspired navigation bar.
+ *
+ * @package pix-gallery
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+$pix_prefs_url  = pix_theme_get_preferences_url();
+$pix_status     = pix_theme_get_status_pill();
+$pix_login_url  = wp_login_url( is_singular() ? get_permalink() : home_url( add_query_arg( array() ) ) );
+$pix_search_val = get_search_query();
+?>
+<!doctype html>
+<html <?php language_attributes(); ?> data-theme="light">
+<head>
+	<meta charset="<?php bloginfo( 'charset' ); ?>" />
+	<meta name="viewport" content="width=device-width, initial-scale=1" />
+	<?php wp_head(); ?>
+</head>
+<body <?php body_class(); ?>>
+<?php wp_body_open(); ?>
+
+<header class="pix-header">
+	<div class="pix-container pix-header-inner">
+		<a class="pix-brand" href="<?php echo esc_url( home_url( '/' ) ); ?>" rel="home">
+			<?php if ( has_custom_logo() ) : ?>
+				<?php the_custom_logo(); ?>
+			<?php else : ?>
+				<span class="pix-brand-mark" aria-hidden="true">P</span>
+				<span class="pix-brand-text"><?php bloginfo( 'name' ); ?></span>
+			<?php endif; ?>
+		</a>
+
+		<form class="pix-search-form" role="search" method="get" action="<?php echo esc_url( home_url( '/' ) ); ?>">
+			<label class="screen-reader-text" for="pix-header-search"><?php esc_html_e( 'Search artworks and tags', 'pix-gallery' ); ?></label>
+			<input
+				id="pix-header-search"
+				class="pix-search-input"
+				type="search"
+				name="s"
+				value="<?php echo esc_attr( $pix_search_val ); ?>"
+				placeholder="<?php esc_attr_e( 'Search artworks, prompts, or tags...', 'pix-gallery' ); ?>"
+			/>
+			<button type="submit" class="pix-search-submit" aria-label="<?php esc_attr_e( 'Search', 'pix-gallery' ); ?>">
+				<svg width="18" height="18" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<circle cx="11" cy="11" r="8"></circle>
+					<line x1="21" y1="21" x2="16.65" y2="16.65"></line>
+				</svg>
+			</button>
+		</form>
+
+		<div class="pix-header-actions">
+			<?php
+			wp_nav_menu(
+				array(
+					'theme_location' => 'primary',
+					'container'      => false,
+					'menu_class'     => 'pix-nav-list',
+					'depth'          => 1,
+					'fallback_cb'    => false,
+				)
+			);
+			?>
+
+			<a class="pix-status-pill" href="<?php echo esc_url( $pix_prefs_url ); ?>" title="<?php esc_attr_e( 'Manage content rating preferences', 'pix-gallery' ); ?>">
+				<span class="pix-status-dot <?php echo esc_attr( $pix_status['dot_class'] ); ?>" aria-hidden="true"></span>
+				<span class="pix-status-label"><?php echo esc_html( $pix_status['label'] ); ?></span>
+				<span class="screen-reader-text"><?php echo esc_html( $pix_status['short'] ); ?></span>
+			</a>
+
+			<button type="button" class="pix-icon-btn" data-pix-theme-toggle aria-label="<?php esc_attr_e( 'Toggle dark mode', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'Toggle dark mode', 'pix-gallery' ); ?>">
+				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+				</svg>
+			</button>
+
+			<?php if ( is_user_logged_in() ) : ?>
+				<?php $pix_user = wp_get_current_user(); ?>
+				<a class="pix-account-link is-logged-in" href="<?php echo esc_url( $pix_prefs_url ); ?>">
+					<?php echo esc_html( $pix_user->display_name ); ?>
+				</a>
+			<?php else : ?>
+				<a class="pix-account-link" href="<?php echo esc_url( $pix_login_url ); ?>">
+					<?php esc_html_e( 'Sign In', 'pix-gallery' ); ?>
+				</a>
+			<?php endif; ?>
+		</div>
+	</div>
+</header>
+
+<main class="pix-main" id="main-content">
+	<div class="pix-container">

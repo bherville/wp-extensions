@@ -1,0 +1,138 @@
+<?php
+/**
+ * Filter bar: AI Origin pills, Allowed Rating pills, Sort selector, and popular #tags ribbon.
+ *
+ * @package pix-gallery
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+$pix_prefs   = pix_theme_get_prefs();
+$pix_levels  = function_exists( 'pix_get_rating_levels' ) ? pix_get_rating_levels() : array();
+$pix_origins = function_exists( 'pix_get_ai_origins' ) ? pix_get_ai_origins() : array();
+
+$pix_active_origin = isset( $_GET['origin'] ) ? sanitize_key( wp_unslash( $_GET['origin'] ) ) : '';
+if ( '' === $pix_active_origin && is_tax( 'ai_origin' ) ) {
+	$obj = get_queried_object();
+	if ( $obj instanceof WP_Term ) {
+		$pix_active_origin = sanitize_key( $obj->slug );
+	}
+} elseif ( '' === $pix_active_origin ) {
+	$pix_active_origin = 'all';
+}
+
+$pix_active_rating = isset( $_GET['rating'] ) ? sanitize_key( wp_unslash( $_GET['rating'] ) ) : '';
+if ( '' === $pix_active_rating && is_tax( 'age_rating' ) ) {
+	$obj = get_queried_object();
+	if ( $obj instanceof WP_Term ) {
+		$pix_active_rating = sanitize_key( $obj->slug );
+	}
+}
+
+$pix_active_sort = isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( $_GET['sort'] ) ) : 'newest';
+if ( ! in_array( $pix_active_sort, array( 'newest', 'oldest', 'title' ), true ) ) {
+	$pix_active_sort = 'newest';
+}
+
+if ( is_search() ) {
+	$pix_base_url = add_query_arg( 's', get_search_query(), home_url( '/' ) );
+} elseif ( is_tag() || is_category() ) {
+	$term_link    = get_term_link( get_queried_object() );
+	$pix_base_url = is_wp_error( $term_link ) ? home_url( '/' ) : (string) $term_link;
+} else {
+	$pix_base_url = home_url( '/' );
+}
+
+$pix_build_url = static function ( array $overrides ) use ( $pix_base_url, $pix_active_origin, $pix_active_rating, $pix_active_sort ): string {
+	$params = array(
+		'origin' => $pix_active_origin,
+		'rating' => $pix_active_rating,
+		'sort'   => $pix_active_sort,
+	);
+	foreach ( $overrides as $k => $v ) {
+		$params[ $k ] = $v;
+	}
+	if ( empty( $params['origin'] ) || 'all' === $params['origin'] ) {
+		unset( $params['origin'] );
+	}
+	if ( empty( $params['rating'] ) ) {
+		unset( $params['rating'] );
+	}
+	if ( empty( $params['sort'] ) || 'newest' === $params['sort'] ) {
+		unset( $params['sort'] );
+	}
+
+	return empty( $params ) ? $pix_base_url : add_query_arg( $params, $pix_base_url );
+};
+
+$pix_popular_tags = get_tags(
+	array(
+		'orderby'    => 'count',
+		'order'      => 'DESC',
+		'number'     => 24,
+		'hide_empty' => true,
+	)
+);
+?>
+
+<section class="pix-filter-bar" aria-label="<?php esc_attr_e( 'Artwork filters', 'pix-gallery' ); ?>">
+	<div class="pix-filter-row">
+		<?php if ( ! empty( $pix_origins ) ) : ?>
+			<div class="pix-chip-group">
+				<span class="pix-chip-group-label"><?php esc_html_e( 'Origin', 'pix-gallery' ); ?></span>
+				<a class="pix-chip <?php echo ( 'all' === $pix_active_origin ) ? 'is-active' : ''; ?>" href="<?php echo esc_url( $pix_build_url( array( 'origin' => 'all' ) ) ); ?>">
+					<?php esc_html_e( 'All', 'pix-gallery' ); ?>
+				</a>
+				<?php foreach ( $pix_origins as $slug => $meta ) : ?>
+					<a class="pix-chip <?php echo ( $pix_active_origin === $slug ) ? 'is-active' : ''; ?>" href="<?php echo esc_url( $pix_build_url( array( 'origin' => $slug ) ) ); ?>">
+						<?php echo esc_html( $meta['name'] ); ?>
+					</a>
+				<?php endforeach; ?>
+			</div>
+		<?php endif; ?>
+
+		<?php if ( ! empty( $pix_levels ) && ! empty( $pix_prefs['allowed_ratings'] ) ) : ?>
+			<div class="pix-chip-group">
+				<span class="pix-chip-group-label"><?php esc_html_e( 'Rating', 'pix-gallery' ); ?></span>
+				<a class="pix-chip <?php echo ( '' === $pix_active_rating ) ? 'is-active' : ''; ?>" href="<?php echo esc_url( $pix_build_url( array( 'rating' => '' ) ) ); ?>">
+					<?php esc_html_e( 'All Allowed', 'pix-gallery' ); ?>
+				</a>
+				<?php foreach ( $pix_prefs['allowed_ratings'] as $allowed_slug ) : ?>
+					<?php if ( ! isset( $pix_levels[ $allowed_slug ] ) ) { continue; } ?>
+					<a class="pix-chip <?php echo ( $pix_active_rating === $allowed_slug ) ? 'is-active' : ''; ?>" href="<?php echo esc_url( $pix_build_url( array( 'rating' => $allowed_slug ) ) ); ?>">
+						<?php echo esc_html( $pix_levels[ $allowed_slug ]['label'] ); ?>
+					</a>
+				<?php endforeach; ?>
+			</div>
+		<?php endif; ?>
+
+		<form class="pix-sort-wrap" method="get" action="<?php echo esc_url( $pix_base_url ); ?>">
+			<?php if ( is_search() ) : ?>
+				<input type="hidden" name="s" value="<?php echo esc_attr( get_search_query() ); ?>" />
+			<?php endif; ?>
+			<?php if ( 'all' !== $pix_active_origin && '' !== $pix_active_origin ) : ?>
+				<input type="hidden" name="origin" value="<?php echo esc_attr( $pix_active_origin ); ?>" />
+			<?php endif; ?>
+			<?php if ( '' !== $pix_active_rating ) : ?>
+				<input type="hidden" name="rating" value="<?php echo esc_attr( $pix_active_rating ); ?>" />
+			<?php endif; ?>
+			<label for="pix-sort-select"><?php esc_html_e( 'Sort', 'pix-gallery' ); ?></label>
+			<select id="pix-sort-select" class="pix-sort-select" name="sort" onchange="this.form.submit()">
+				<option value="newest" <?php selected( $pix_active_sort, 'newest' ); ?>><?php esc_html_e( 'Newest', 'pix-gallery' ); ?></option>
+				<option value="oldest" <?php selected( $pix_active_sort, 'oldest' ); ?>><?php esc_html_e( 'Oldest', 'pix-gallery' ); ?></option>
+				<option value="title" <?php selected( $pix_active_sort, 'title' ); ?>><?php esc_html_e( 'Title A–Z', 'pix-gallery' ); ?></option>
+			</select>
+		</form>
+	</div>
+
+	<?php if ( ! empty( $pix_popular_tags ) && ! is_wp_error( $pix_popular_tags ) ) : ?>
+		<nav class="pix-tag-ribbon" aria-label="<?php esc_attr_e( 'Popular tags', 'pix-gallery' ); ?>">
+			<?php foreach ( $pix_popular_tags as $tag ) : ?>
+				<?php $is_cur_tag = is_tag( $tag->term_id ); ?>
+				<a class="pix-tag-pill <?php echo $is_cur_tag ? 'is-active' : ''; ?>" href="<?php echo esc_url( get_tag_link( $tag ) ); ?>">
+					#<?php echo esc_html( $tag->name ); ?>
+				</a>
+			<?php endforeach; ?>
+		</nav>
+	<?php endif; ?>
+</section>

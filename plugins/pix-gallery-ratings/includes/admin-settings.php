@@ -1,0 +1,203 @@
+<?php
+/**
+ * Admin settings page: Settings -> Pix Ratings.
+ *
+ * @package pix-gallery-ratings
+ */
+
+defined( 'ABSPATH' ) || exit;
+
+/**
+ * Register Settings -> Pix Ratings menu page.
+ */
+function pix_register_settings_page(): void {
+	add_options_page(
+		__( 'Pix Gallery & Content Ratings', 'pix-gallery-ratings' ),
+		__( 'Pix Ratings', 'pix-gallery-ratings' ),
+		'manage_options',
+		'pix-gallery-ratings',
+		'pix_render_settings_page'
+	);
+}
+add_action( 'admin_menu', 'pix_register_settings_page' );
+
+/**
+ * Register plugin settings with sanitization callbacks.
+ */
+function pix_register_settings(): void {
+	register_setting(
+		'pix_ratings_settings_group',
+		'pix_guest_max_rating',
+		array(
+			'type'              => 'string',
+			'default'           => 'pg-13',
+			'sanitize_callback' => static function ( $value ): string {
+				$levels = pix_get_rating_levels();
+				$slug   = sanitize_key( (string) $value );
+				if ( ! isset( $levels[ $slug ] ) ) {
+					return 'pg-13';
+				}
+				// MA is always restricted to logged-in accounts.
+				return ( $levels[ $slug ]['level'] >= 5 ) ? 'r' : $slug;
+			},
+		)
+	);
+
+	register_setting(
+		'pix_ratings_settings_group',
+		'pix_default_user_max_rating',
+		array(
+			'type'              => 'string',
+			'default'           => 'pg-13',
+			'sanitize_callback' => static function ( $value ): string {
+				$levels = pix_get_rating_levels();
+				$slug   = sanitize_key( (string) $value );
+				return isset( $levels[ $slug ] ) ? $slug : 'pg-13';
+			},
+		)
+	);
+
+	register_setting(
+		'pix_ratings_settings_group',
+		'pix_default_user_ma_mode',
+		array(
+			'type'              => 'string',
+			'default'           => 'disabled',
+			'sanitize_callback' => static function ( $value ): string {
+				$modes = pix_get_ma_modes();
+				$mode  = sanitize_key( (string) $value );
+				return isset( $modes[ $mode ] ) ? $mode : 'disabled';
+			},
+		)
+	);
+
+	register_setting(
+		'pix_ratings_settings_group',
+		'pix_blur_radius',
+		array(
+			'type'              => 'integer',
+			'default'           => 24,
+			'sanitize_callback' => static function ( $value ): int {
+				return max( 8, min( 60, absint( $value ) ) );
+			},
+		)
+	);
+}
+add_action( 'admin_init', 'pix_register_settings' );
+
+/**
+ * Render the Settings -> Pix Ratings page.
+ */
+function pix_render_settings_page(): void {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+
+	$levels            = pix_get_rating_levels();
+	$modes             = pix_get_ma_modes();
+	$guest_max         = pix_get_guest_max_rating();
+	$default_user_max  = sanitize_key( (string) get_option( 'pix_default_user_max_rating', 'pg-13' ) );
+	$default_user_mode = sanitize_key( (string) get_option( 'pix_default_user_ma_mode', 'disabled' ) );
+	$blur_radius       = (int) get_option( 'pix_blur_radius', 24 );
+	$prefs_url         = pix_get_preferences_page_url();
+	?>
+	<div class="wrap">
+		<h1><?php esc_html_e( 'Pix Gallery & Content Ratings', 'pix-gallery-ratings' ); ?></h1>
+		<p>
+			<?php
+			printf(
+				/* translators: %s: Link to front-end preferences page */
+				wp_kses_post( __( 'Logged-in users manage their own rating ceiling and MA blur mode on their <a href="%s">Preferences page</a> or in <strong>Users &rarr; Profile</strong>.', 'pix-gallery-ratings' ) ),
+				esc_url( $prefs_url )
+			);
+			?>
+		</p>
+
+		<form method="post" action="options.php">
+			<?php settings_fields( 'pix_ratings_settings_group' ); ?>
+			<table class="form-table" role="presentation">
+				<tr>
+					<th scope="row">
+						<label for="pix_guest_max_rating"><?php esc_html_e( 'Guest Maximum Rating', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<select name="pix_guest_max_rating" id="pix_guest_max_rating">
+							<?php foreach ( $levels as $slug => $meta ) : ?>
+								<?php if ( 'ma' === $slug ) { continue; } ?>
+								<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $guest_max, $slug ); ?>>
+									<?php echo esc_html( $meta['name'] ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description">
+							<?php esc_html_e( 'Logged-out visitors can see up to this level. MA (Explicit) always requires sign-in.', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_default_user_max_rating"><?php esc_html_e( 'Default New-User Rating', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<select name="pix_default_user_max_rating" id="pix_default_user_max_rating">
+							<?php foreach ( $levels as $slug => $meta ) : ?>
+								<option value="<?php echo esc_attr( $slug ); ?>" <?php selected( $default_user_max, $slug ); ?>>
+									<?php echo esc_html( $meta['name'] ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description">
+							<?php esc_html_e( 'Initial rating ceiling for logged-in accounts that have not saved preferences yet.', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_default_user_ma_mode"><?php esc_html_e( 'Default New-User MA Display', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<select name="pix_default_user_ma_mode" id="pix_default_user_ma_mode">
+							<?php foreach ( $modes as $mode_key => $mode_meta ) : ?>
+								<option value="<?php echo esc_attr( $mode_key ); ?>" <?php selected( $default_user_mode, $mode_key ); ?>>
+									<?php echo esc_html( $mode_meta['label'] ); ?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description">
+							<?php esc_html_e( 'Initial MA display behavior before a user chooses their own preference.', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_blur_radius"><?php esc_html_e( 'Blur Radius (px)', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<input
+							type="number"
+							name="pix_blur_radius"
+							id="pix_blur_radius"
+							value="<?php echo esc_attr( (string) $blur_radius ); ?>"
+							min="8"
+							max="60"
+							step="1"
+							class="small-text"
+						/>
+						<p class="description">
+							<?php esc_html_e( 'Strength of CSS blur on MA images when blurred by default (8–60px, default 24px).', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+			</table>
+			<?php submit_button(); ?>
+		</form>
+
+		<hr />
+		<h2><?php esc_html_e( 'Shortcode', 'pix-gallery-ratings' ); ?></h2>
+		<p>
+			<?php esc_html_e( 'Embed the front-end user preferences panel on any page with:', 'pix-gallery-ratings' ); ?>
+			<code>[pix_content_preferences]</code>
+		</p>
+	</div>
+	<?php
+}

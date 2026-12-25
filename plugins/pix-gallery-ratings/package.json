@@ -1,0 +1,11 @@
+{
+  "name": "pix-gallery-ratings",
+  "version": "1.0.1",
+  "private": true,
+  "description": "Age rating (G through MA) and AI origin taxonomies, per-user profile preferences, server-side query filtering, and click-to-unblur controls.",
+  "wp": {
+    "type": "plugin",
+    "mainFile": "pix-gallery-ratings.php",
+    "versionConst": "PIX_RATINGS_VERSION"
+  }
+}

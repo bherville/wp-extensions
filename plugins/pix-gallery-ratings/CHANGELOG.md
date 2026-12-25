@@ -1,0 +1,17 @@
+# pix-gallery-ratings
+
+## 1.0.1
+
+### Patch Changes
+
+- Add native WordPress `Update URI` updater backed by GitHub Releases (`bher20/wp-extensions`, tag prefix `pix-gallery-ratings@`, asset `pix-gallery-ratings.zip`).
+- Add WP Admin "View version details" changelog modal integration and automatic update cache invalidation.
+
+## 1.0.0
+
+### Initial Release
+
+- Register `age_rating` (`G`, `PG`, `PG-13`, `R`, `MA`) and `ai_origin` (`AI-Generated`, `AI-Assisted`, `Human / Original`) taxonomies on Posts.
+- Add per-user rating ceiling and 3-way MA display mode (`disabled`, `blur`, `show`) to both WordPress User Profiles and the `[pix_content_preferences]` front-end shortcode.
+- Enforce guest limits and user rating preferences server-side across main queries, archives, feeds, search, direct URLs, and public REST API reads.
+- Add click-to-unblur overlays, re-blur buttons, live preview, and **Settings → Pix Ratings** admin options.
