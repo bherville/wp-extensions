@@ -4,3 +4,6 @@ dist/
 .DS_Store
 __MACOSX/
 *.log
+
+__pycache__/
+*.pyc
