@@ -126,21 +126,18 @@ function pix_theme_check_github_update( $update, array $theme_data, string $them
 		return $update;
 	}
 
-	$release = pix_theme_fetch_latest_github_release();
-	if ( null === $release ) {
-		return false;
-	}
+	$release        = pix_theme_fetch_latest_github_release();
+	$remote_version = ( null !== $release ) ? $release['version'] : PIX_THEME_VERSION;
+	$has_update     = ( null !== $release ) && version_compare( $remote_version, PIX_THEME_VERSION, '>' );
 
-	if ( version_compare( $release['version'], PIX_THEME_VERSION, '>' ) ) {
-		return array(
-			'theme'   => PIX_THEME_GH_SLUG,
-			'version' => $release['version'],
-			'url'     => $release['url'],
-			'package' => $release['package'],
-		);
-	}
-
-	return false;
+	// Always return metadata so WordPress populates `no_update` and exposes the
+	// native "Enable auto-updates" UI toggle in Appearance -> Themes.
+	return array(
+		'theme'   => PIX_THEME_GH_SLUG,
+		'version' => $remote_version,
+		'url'     => ( null !== $release ) ? $release['url'] : 'https://github.com/' . PIX_THEME_GH_REPO,
+		'package' => $has_update ? $release['package'] : '',
+	);
 }
 add_filter( 'update_themes_github.com', 'pix_theme_check_github_update', 10, 4 );
 

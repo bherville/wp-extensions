@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.0.2
+
+### Patch Changes
+
+- Always return metadata from `update_themes_github.com` so WordPress populates `no_update` and exposes the native **Enable auto-updates** toggle in WP Admin → Appearance → Themes.
+
 ## 1.0.1
 
 ### Patch Changes

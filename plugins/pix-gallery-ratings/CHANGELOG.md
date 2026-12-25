@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.0.2
+
+### Patch Changes
+
+- Always return metadata from `update_plugins_github.com` so WordPress populates `no_update` and exposes the native **Enable auto-updates** toggle in WP Admin → Plugins.
+
 ## 1.0.1
 
 ### Patch Changes

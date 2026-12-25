@@ -126,24 +126,21 @@ function pix_ratings_check_github_update( $update, array $plugin_data, string $p
 		return $update;
 	}
 
-	$release = pix_ratings_fetch_latest_github_release();
-	if ( null === $release ) {
-		return false;
-	}
+	$release        = pix_ratings_fetch_latest_github_release();
+	$remote_version = ( null !== $release ) ? $release['version'] : PIX_RATINGS_VERSION;
+	$has_update     = ( null !== $release ) && version_compare( $remote_version, PIX_RATINGS_VERSION, '>' );
 
-	if ( version_compare( $release['version'], PIX_RATINGS_VERSION, '>' ) ) {
-		return array(
-			'id'           => 'https://github.com/' . PIX_RATINGS_GH_REPO . '#' . PIX_RATINGS_GH_SLUG,
-			'slug'         => PIX_RATINGS_GH_SLUG,
-			'version'      => $release['version'],
-			'url'          => $release['url'],
-			'package'      => $release['package'],
-			'tested'       => '7.2',
-			'requires_php' => '8.0',
-		);
-	}
-
-	return false;
+	// Always return metadata so WordPress populates `no_update` and exposes the
+	// native "Enable auto-updates" UI toggle in WP Admin -> Plugins.
+	return array(
+		'id'           => 'https://github.com/' . PIX_RATINGS_GH_REPO . '#' . PIX_RATINGS_GH_SLUG,
+		'slug'         => PIX_RATINGS_GH_SLUG,
+		'version'      => $remote_version,
+		'url'          => ( null !== $release ) ? $release['url'] : 'https://github.com/' . PIX_RATINGS_GH_REPO,
+		'package'      => $has_update ? $release['package'] : '',
+		'tested'       => '7.2',
+		'requires_php' => '8.0',
+	);
 }
 add_filter( 'update_plugins_github.com', 'pix_ratings_check_github_update', 10, 4 );
 

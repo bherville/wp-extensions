@@ -1,0 +1,97 @@
+---
+name: pix-upload
+description: Automatically analyze, age-rate (G through MA), tag, and upload AI or digital artwork to pix.bherville.com using the local MLX vision model and WordPress REST API. Use when uploading images, batch-posting artwork folders, or tagging/rating images for Pix.
+compatibility: opencode
+---
+
+# pix-upload — Local Vision Tagger & WordPress Uploader
+
+All image analysis runs **100% locally** against your MLX OpenAI-compatible server (`http://127.0.0.1:8080/v1`) and pure-Python PNG chunk parsing. **Images are never sent to Gemini or any cloud LLM**, so `R` and `MA` (explicit) artwork is rated and tagged privately with zero API refusals.
+
+## One-Time Setup
+
+1. In WordPress (**Users → Profile → Application Passwords** on `https://pix.bherville.com`), create an application password (for example, `pix-upload`).
+2. Save credentials to `~/.config/pix-upload/config.json` (or export `PIX_WP_USER` and `PIX_WP_APP_PASSWORD`):
+
+```json
+{
+  "wp_url": "https://pix.bherville.com",
+  "wp_user": "your_wp_username",
+  "wp_app_password": "xxxx xxxx xxxx xxxx xxxx xxxx",
+  "mlx_base_url": "http://127.0.0.1:8080/v1",
+  "mlx_model": "mlx-community/gemma-4-26b-a4b-it-4bit"
+}
+```
+
+Protect the file: `chmod 600 ~/.config/pix-upload/config.json`.
+
+## Verify Connectivity
+
+```bash
+python3 scripts/pix_upload.py --check
+```
+
+Checks local MLX `/v1/models`, `pix.bherville.com` REST taxonomies (`age_ratings` and `ai_origins`), and WordPress authentication if credentials are configured.
+
+## Common Workflows
+
+Always prefer `--dry-run` first when batch-uploading a new folder so you can review the assigned ratings and tags before publishing.
+
+### Dry Run (No Upload)
+```bash
+python3 scripts/pix_upload.py --dry-run /path/to/image.png
+python3 scripts/pix_upload.py --dry-run /path/to/folder/
+```
+
+### Upload as Draft (Default)
+```bash
+python3 scripts/pix_upload.py /path/to/image.png
+```
+
+### Upload and Publish Immediately
+```bash
+python3 scripts/pix_upload.py --publish /path/to/folder/
+```
+
+### Group Multiple Images as One Pixiv-Style Set Post
+```bash
+python3 scripts/pix_upload.py --group-as-set --title "Character Study Set" /path/to/folder/
+```
+
+### Include Extracted AI Prompt Metadata (A1111 / Forge / ComfyUI / NovelAI)
+```bash
+python3 scripts/pix_upload.py --include-prompt /path/to/image.png
+```
+
+### Manual Overrides & Metadata-Only Mode
+```bash
+python3 scripts/pix_upload.py \
+  --rating ma \
+  --origin ai-generated \
+  --tags "cyberpunk,neon,portrait" \
+  --title "Neon Study" \
+  --no-vision \
+  /path/to/image.png
+```
+
+## Supported Flags
+
+| Flag | Description |
+| --- | --- |
+| `--check` | Check local MLX server, WP REST taxonomies, and WP auth |
+| `--dry-run` | Analyze locally and print JSON plan without uploading |
+| `--publish` | Publish posts immediately (default status is `draft`) |
+| `--group-as-set` | Upload all input images into one multi-image post |
+| `--include-prompt` | Append extracted PNG prompt/workflow notes inside a collapsible `<details>` block |
+| `--rating <slug>` | Override age rating (`g`, `pg`, `pg-13`, `r`, `ma`) |
+| `--origin <slug>` | Override AI origin (`ai-generated`, `ai-assisted`, `human`) |
+| `--tags "a,b,c"` | Override comma-separated tags (no `#` needed) |
+| `--title "..."` | Override post title |
+| `--model <id>` | Override local MLX model ID |
+| `--no-vision` | Skip local vision LLM; rely on PNG metadata + defaults/overrides |
+
+## Safety Notes
+
+- When PNG AI metadata is detected (A1111 `parameters`, ComfyUI `prompt`/`workflow`, NovelAI, InvokeAI, etc.), `ai_origin` is automatically locked to `ai-generated` unless `--origin` is explicitly passed.
+- Never print or commit `~/.config/pix-upload/config.json` or application passwords.
+- When acting autonomously for a user, upload as `draft` unless the user explicitly asks to publish.

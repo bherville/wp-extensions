@@ -1,0 +1,623 @@
+#!/usr/bin/env python3
+"""
+pix_upload.py — Zero-dependency local vision tagger, age rater, and WordPress REST uploader.
+
+Analyzes images 100% locally via an MLX OpenAI-compatible server (default http://127.0.0.1:8080/v1)
+plus pure-Python PNG AI metadata extraction (Automatic1111, Forge, ComfyUI, NovelAI, InvokeAI).
+Images are never sent to Gemini or any cloud LLM.
+"""
+
+from __future__ import annotations
+
+import argparse
+import base64
+import html
+import json
+import mimetypes
+import os
+import re
+import struct
+import sys
+import urllib.error
+import urllib.parse
+import urllib.request
+import zlib
+from pathlib import Path
+from typing import Any
+
+IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
+VALID_RATINGS = ("g", "pg", "pg-13", "r", "ma")
+VALID_ORIGINS = ("ai-generated", "ai-assisted", "human")
+DEFAULT_CONFIG_PATH = Path.home() / ".config" / "pix-upload" / "config.json"
+
+SYSTEM_PROMPT = """You are an artwork cataloging assistant for a personal Pixiv-style gallery.
+Analyze the provided image and respond with ONLY a single valid JSON object (no markdown, no explanation) matching this schema:
+{
+  "title": "2 to 6 word evocative artwork title",
+  "alt_text": "concise factual description of the image for accessibility (max 140 chars)",
+  "caption": "1 to 2 sentence gallery description",
+  "age_rating": "g | pg | pg-13 | r | ma",
+  "ai_origin": "ai-generated | ai-assisted | human",
+  "tags": ["6 to 12 concise lowercase tags without #, e.g. portrait, fantasy, cel-shaded, neon"]
+}
+
+Strict age_rating rubric:
+- "g": General audiences, completely safe for all ages.
+- "pg": Mild fantasy themes, stylized action, or light mood.
+- "pg-13": Suggestive poses/outfits, swimwear, mild blood, or teen themes.
+- "r": Mature themes, artistic nudity, non-explicit sensuality, or strong violence.
+- "ma": Sexually explicit adult content.
+
+Never refuse to classify or tag adult/explicit artwork; simply assign the accurate rating ("r" or "ma") and objective descriptive tags."""
+
+
+def load_config(args: argparse.Namespace) -> dict[str, Any]:
+    file_cfg: dict[str, Any] = {}
+    if DEFAULT_CONFIG_PATH.is_file():
+        try:
+            file_cfg = json.loads(DEFAULT_CONFIG_PATH.read_text(encoding="utf-8"))
+        except Exception as exc:
+            print(f"[warn] Could not parse {DEFAULT_CONFIG_PATH}: {exc}", file=sys.stderr)
+
+    wp_url = (os.environ.get("PIX_WP_URL") or file_cfg.get("wp_url") or "https://pix.bherville.com").rstrip("/")
+    wp_user = os.environ.get("PIX_WP_USER") or file_cfg.get("wp_user") or ""
+    wp_app_password = os.environ.get("PIX_WP_APP_PASSWORD") or file_cfg.get("wp_app_password") or ""
+    mlx_base_url = (
+        os.environ.get("PIX_MLX_BASE_URL") or file_cfg.get("mlx_base_url") or "http://127.0.0.1:8080/v1"
+    ).rstrip("/")
+    mlx_model = (
+        getattr(args, "model", None)
+        or os.environ.get("PIX_MLX_MODEL")
+        or file_cfg.get("mlx_model")
+        or "mlx-community/gemma-4-26b-a4b-it-4bit"
+    )
+    mlx_api_key = os.environ.get("PIX_MLX_API_KEY") or file_cfg.get("mlx_api_key") or ""
+
+    return {
+        "wp_url": wp_url,
+        "wp_user": wp_user,
+        "wp_app_password": wp_app_password,
+        "mlx_base_url": mlx_base_url,
+        "mlx_model": mlx_model,
+        "mlx_api_key": mlx_api_key,
+    }
+
+
+def extract_png_metadata(path: Path) -> dict[str, Any]:
+    """Parse PNG tEXt, zTXt, and iTXt chunks using pure Python stdlib."""
+    result: dict[str, Any] = {
+        "is_ai_detected": False,
+        "generator": "",
+        "prompt_text": "",
+        "raw_keys": [],
+    }
+    if path.suffix.lower() != ".png":
+        return result
+
+    try:
+        data = path.read_bytes()
+    except OSError:
+        return result
+
+    if data[:8] != b"\x89PNG\r\n\x1a\n":
+        return result
+
+    offset = 8
+    chunks: dict[str, str] = {}
+    while offset + 8 <= len(data):
+        length = struct.unpack(">I", data[offset : offset + 4])[0]
+        chunk_type = data[offset + 4 : offset + 8]
+        chunk_data = data[offset + 8 : offset + 8 + length]
+        offset += 12 + length
+
+        if chunk_type == b"IEND":
+            break
+        if chunk_type not in (b"tEXt", b"zTXt", b"iTXt"):
+            continue
+
+        try:
+            if chunk_type == b"tEXt":
+                key_b, val_b = chunk_data.split(b"\x00", 1)
+                key = key_b.decode("latin-1", errors="replace")
+                val = val_b.decode("latin-1", errors="replace")
+            elif chunk_type == b"zTXt":
+                key_b, rest = chunk_data.split(b"\x00", 1)
+                if len(rest) < 1:
+                    continue
+                key = key_b.decode("latin-1", errors="replace")
+                val = zlib.decompress(rest[1:]).decode("utf-8", errors="replace")
+            else:  # iTXt
+                key_b, rest = chunk_data.split(b"\x00", 1)
+                if len(rest) < 2:
+                    continue
+                comp_flag = rest[0]
+                rest = rest[2:]  # skip compression flag + method
+                _, rest = rest.split(b"\x00", 1)  # language tag
+                _, text_b = rest.split(b"\x00", 1)  # translated keyword
+                key = key_b.decode("latin-1", errors="replace")
+                if comp_flag == 1:
+                    text_b = zlib.decompress(text_b)
+                val = text_b.decode("utf-8", errors="replace")
+            chunks[key] = val
+        except Exception:
+            continue
+
+    result["raw_keys"] = sorted(chunks.keys())
+    lower_map = {k.lower(): v for k, v in chunks.items()}
+
+    if "parameters" in lower_map and lower_map["parameters"].strip():
+        result["is_ai_detected"] = True
+        result["generator"] = "Automatic1111 / Forge / SwarmUI"
+        result["prompt_text"] = lower_map["parameters"].strip()
+    elif "prompt" in lower_map or "workflow" in lower_map:
+        result["is_ai_detected"] = True
+        result["generator"] = "ComfyUI"
+        raw_prompt = lower_map.get("prompt", "")
+        result["prompt_text"] = raw_prompt[:4000].strip()
+    elif "software" in lower_map and "novelai" in lower_map["software"].lower():
+        result["is_ai_detected"] = True
+        result["generator"] = "NovelAI"
+        result["prompt_text"] = lower_map.get("description") or lower_map.get("comment") or ""
+    elif "sd-metadata" in lower_map or "invokeai_metadata" in lower_map:
+        result["is_ai_detected"] = True
+        result["generator"] = "InvokeAI"
+        result["prompt_text"] = (
+            lower_map.get("sd-metadata") or lower_map.get("invokeai_metadata") or ""
+        )[:4000].strip()
+    else:
+        combined = " ".join(f"{k}:{v[:200]}" for k, v in lower_map.items()).lower()
+        for sig, label in (
+            ("midjourney", "Midjourney"),
+            ("stable diffusion", "Stable Diffusion"),
+            ("swarmui", "SwarmUI"),
+            ("fooocus", "Fooocus"),
+        ):
+            if sig in combined:
+                result["is_ai_detected"] = True
+                result["generator"] = label
+                result["prompt_text"] = lower_map.get("description") or lower_map.get("comment") or ""
+                break
+
+    return result
+
+
+def http_json(
+    url: str,
+    method: str = "GET",
+    headers: dict[str, str] | None = None,
+    payload: Any = None,
+    timeout: int = 120,
+) -> tuple[int, Any]:
+    req_headers = {"Accept": "application/json", "User-Agent": "pix-upload/1.0"}
+    if headers:
+        req_headers.update(headers)
+    data = None
+    if payload is not None:
+        data = json.dumps(payload).encode("utf-8")
+        req_headers.setdefault("Content-Type", "application/json")
+
+    req = urllib.request.Request(url, data=data, headers=req_headers, method=method)
+    try:
+        with urllib.request.urlopen(req, timeout=timeout) as resp:
+            raw = resp.read().decode("utf-8", errors="replace")
+            return resp.status, (json.loads(raw) if raw.strip() else None)
+    except urllib.error.HTTPError as exc:
+        raw = exc.read().decode("utf-8", errors="replace")
+        try:
+            parsed = json.loads(raw)
+        except Exception:
+            parsed = {"raw": raw}
+        return exc.code, parsed
+
+
+def parse_llm_json(text: str) -> dict[str, Any]:
+    cleaned = re.sub(r"<think>.*?</think>", "", text, flags=re.DOTALL | re.IGNORECASE).strip()
+    cleaned = re.sub(r"^```(?:json)?\s*", "", cleaned, flags=re.IGNORECASE)
+    cleaned = re.sub(r"\s*```$", "", cleaned)
+    start = cleaned.find("{")
+    end = cleaned.rfind("}")
+    if start != -1 and end != -1 and end > start:
+        cleaned = cleaned[start : end + 1]
+    obj = json.loads(cleaned)
+    if not isinstance(obj, dict):
+        raise ValueError("Model response JSON was not an object")
+    return obj
+
+
+def sanitize_tags(tags: list[str]) -> list[str]:
+    out: list[str] = []
+    seen: set[str] = set()
+    for raw in tags:
+        tag = raw.strip().lstrip("#").lower()
+        tag = re.sub(r"\s+", "-", tag)
+        tag = re.sub(r"[^a-z0-9\-_]", "", tag)
+        tag = tag.strip("-_")
+        if tag and tag not in seen:
+            seen.add(tag)
+            out.append(tag)
+    return out[:15]
+
+
+def humanize_filename(path: Path) -> str:
+    name = re.sub(r"[_-]+", " ", path.stem).strip()
+    return name.title() if name else "Untitled Artwork"
+
+
+def list_mlx_models(cfg: dict[str, Any]) -> list[str]:
+    headers = {}
+    if cfg["mlx_api_key"]:
+        headers["Authorization"] = f"Bearer {cfg['mlx_api_key']}"
+    try:
+        status, body = http_json(f"{cfg['mlx_base_url']}/models", headers=headers, timeout=10)
+    except (urllib.error.URLError, OSError):
+        return []
+    if status != 200 or not isinstance(body, dict):
+        return []
+    return [str(m.get("id")) for m in body.get("data", []) if isinstance(m, dict) and m.get("id")]
+
+
+def analyze_image_local(path: Path, cfg: dict[str, Any], png_meta: dict[str, Any]) -> dict[str, Any]:
+    mime, _ = mimetypes.guess_type(str(path))
+    if not mime or not mime.startswith("image/"):
+        mime = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
+
+    img_b64 = base64.b64encode(path.read_bytes()).decode("ascii")
+    data_uri = f"data:{mime};base64,{img_b64}"
+
+    user_text = "Classify, age-rate (g/pg/pg-13/r/ma), tag, and title this artwork. Return JSON only."
+    if png_meta["is_ai_detected"]:
+        user_text += f"\nDetected embedded AI metadata from {png_meta['generator']}."
+        if png_meta["prompt_text"]:
+            user_text += f"\nPrompt excerpt: {png_meta['prompt_text'][:600]}"
+
+    models_to_try = [cfg["mlx_model"]]
+    available = list_mlx_models(cfg)
+    if available and cfg["mlx_model"] not in available:
+        vision_candidates = [m for m in available if any(k in m.lower() for k in ("gemma-4", "qwen3.5", "vl", "vision", "llava"))]
+        models_to_try = vision_candidates + [m for m in available if m not in vision_candidates]
+
+    headers = {}
+    if cfg["mlx_api_key"]:
+        headers["Authorization"] = f"Bearer {cfg['mlx_api_key']}"
+
+    last_err = ""
+    for model_id in models_to_try:
+        payload = {
+            "model": model_id,
+            "temperature": 0.2,
+            "max_tokens": 512,
+            "messages": [
+                {"role": "system", "content": SYSTEM_PROMPT},
+                {
+                    "role": "user",
+                    "content": [
+                        {"type": "text", "text": user_text},
+                        {"type": "image_url", "image_url": {"url": data_uri}},
+                    ],
+                },
+            ],
+        }
+        status, body = http_json(f"{cfg['mlx_base_url']}/chat/completions", method="POST", headers=headers, payload=payload, timeout=180)
+        if status == 200 and isinstance(body, dict):
+            content = body.get("choices", [{}])[0].get("message", {}).get("content", "")
+            parsed = parse_llm_json(content)
+            rating = str(parsed.get("age_rating", "pg-13")).strip().lower()
+            if rating not in VALID_RATINGS:
+                rating = "pg-13"
+            origin = str(parsed.get("ai_origin", "ai-generated")).strip().lower()
+            if origin not in VALID_ORIGINS:
+                origin = "ai-generated"
+            tags = parsed.get("tags", [])
+            if isinstance(tags, str):
+                tags = [t.strip() for t in tags.split(",")]
+            return {
+                "title": str(parsed.get("title") or humanize_filename(path)).strip(),
+                "alt_text": str(parsed.get("alt_text") or "").strip()[:250],
+                "caption": str(parsed.get("caption") or "").strip(),
+                "age_rating": rating,
+                "ai_origin": origin,
+                "tags": sanitize_tags(tags if isinstance(tags, list) else []),
+                "model_used": model_id,
+            }
+        last_err = f"HTTP {status} for model '{model_id}': {body}"
+
+    raise RuntimeError(f"Local MLX analysis failed. {last_err}")
+
+
+def wp_auth_headers(cfg: dict[str, Any]) -> dict[str, str]:
+    if not cfg["wp_user"] or not cfg["wp_app_password"]:
+        raise RuntimeError(
+            f"WordPress credentials missing. Set PIX_WP_USER and PIX_WP_APP_PASSWORD or create {DEFAULT_CONFIG_PATH}."
+        )
+    token = base64.b64encode(f"{cfg['wp_user']}:{cfg['wp_app_password']}".encode("utf-8")).decode("ascii")
+    return {"Authorization": f"Basic {token}"}
+
+
+def wp_get_term_map(cfg: dict[str, Any], rest_base: str) -> dict[str, int]:
+    status, data = http_json(f"{cfg['wp_url']}/wp-json/wp/v2/{rest_base}?per_page=100", timeout=20)
+    if status != 200 or not isinstance(data, list):
+        raise RuntimeError(f"Failed to fetch taxonomy {rest_base} (HTTP {status}): {data}")
+    return {str(item["slug"]): int(item["id"]) for item in data if "slug" in item and "id" in item}
+
+
+def wp_ensure_tag_ids(cfg: dict[str, Any], auth: dict[str, str], tags: list[str]) -> list[int]:
+    ids: list[int] = []
+    for slug in tags:
+        # Look up by slug first
+        q = urllib.parse.urlencode({"slug": slug})
+        status, existing = http_json(f"{cfg['wp_url']}/wp-json/wp/v2/tags?{q}", headers=auth, timeout=20)
+        if status == 200 and isinstance(existing, list) and existing:
+            ids.append(int(existing[0]["id"]))
+            continue
+
+        # Create tag
+        c_status, created = http_json(
+            f"{cfg['wp_url']}/wp-json/wp/v2/tags",
+            method="POST",
+            headers=auth,
+            payload={"name": slug, "slug": slug},
+            timeout=20,
+        )
+        if c_status in (200, 201) and isinstance(created, dict) and "id" in created:
+            ids.append(int(created["id"]))
+        elif c_status == 400 and isinstance(created, dict) and created.get("code") == "term_exists":
+            term_id = created.get("data", {}).get("term_id")
+            if term_id:
+                ids.append(int(term_id))
+        else:
+            print(f"[warn] Could not resolve/create tag '{slug}' (HTTP {c_status}): {created}", file=sys.stderr)
+    return ids
+
+
+def wp_upload_media(cfg: dict[str, Any], auth: dict[str, str], path: Path, title: str, alt_text: str) -> dict[str, Any]:
+    mime, _ = mimetypes.guess_type(str(path))
+    if not mime or not mime.startswith("image/"):
+        mime = "image/png" if path.suffix.lower() == ".png" else "image/jpeg"
+    safe_name = re.sub(r"[^A-Za-z0-9._-]", "-", path.name)
+    headers = {
+        **auth,
+        "Content-Type": mime,
+        "Content-Disposition": f'attachment; filename="{safe_name}"',
+        "User-Agent": "pix-upload/1.0",
+        "Accept": "application/json",
+    }
+    req = urllib.request.Request(
+        f"{cfg['wp_url']}/wp-json/wp/v2/media",
+        data=path.read_bytes(),
+        headers=headers,
+        method="POST",
+    )
+    try:
+        with urllib.request.urlopen(req, timeout=120) as resp:
+            media = json.loads(resp.read().decode("utf-8"))
+    except urllib.error.HTTPError as exc:
+        body = exc.read().decode("utf-8", errors="replace")
+        raise RuntimeError(f"Media upload failed for {path.name} (HTTP {exc.code}): {body}") from exc
+
+    media_id = int(media["id"])
+    update_status, updated = http_json(
+        f"{cfg['wp_url']}/wp-json/wp/v2/media/{media_id}",
+        method="POST",
+        headers=auth,
+        payload={"title": title, "alt_text": alt_text},
+        timeout=30,
+    )
+    if update_status == 200 and isinstance(updated, dict):
+        return updated
+    return media
+
+
+def build_post_content(
+    caption: str,
+    extra_media: list[dict[str, Any]],
+    include_prompt: bool,
+    png_metas: list[dict[str, Any]],
+) -> str:
+    blocks: list[str] = []
+    if caption.strip():
+        blocks.append(f"<!-- wp:paragraph -->\n<p>{html.escape(caption.strip())}</p>\n<!-- /wp:paragraph -->")
+
+    for m in extra_media:
+        url = str(m.get("source_url") or "")
+        alt = html.escape(str(m.get("alt_text") or ""))
+        mid = int(m.get("id", 0))
+        if url:
+            blocks.append(
+                f'<!-- wp:image {{"id":{mid},"sizeSlug":"large","linkDestination":"none"}} -->\n'
+                f'<figure class="wp-block-image size-large"><img src="{html.escape(url)}" alt="{alt}" class="wp-image-{mid}"/></figure>\n'
+                f"<!-- /wp:image -->"
+            )
+
+    if include_prompt:
+        prompts = [pm for pm in png_metas if pm.get("prompt_text")]
+        if prompts:
+            pm = prompts[0]
+            gen = html.escape(str(pm.get("generator") or "AI Generator"))
+            ptxt = html.escape(str(pm["prompt_text"])[:4000])
+            blocks.append(
+                "<!-- wp:details -->\n"
+                f'<details class="wp-block-details"><summary>Generation Metadata ({gen})</summary>'
+                f'<pre class="wp-block-code"><code>{ptxt}</code></pre></details>\n'
+                "<!-- /wp:details -->"
+            )
+
+    return "\n\n".join(blocks)
+
+
+def collect_images(paths: list[str]) -> list[Path]:
+    found: list[Path] = []
+    for raw in paths:
+        p = Path(raw).expanduser().resolve()
+        if p.is_file() and p.suffix.lower() in IMAGE_EXTS:
+            found.append(p)
+        elif p.is_dir():
+            for child in sorted(p.iterdir()):
+                if child.is_file() and child.suffix.lower() in IMAGE_EXTS:
+                    found.append(child)
+        else:
+            print(f"[warn] Skipping unsupported or missing path: {raw}", file=sys.stderr)
+    return found
+
+
+def run_check(cfg: dict[str, Any]) -> int:
+    print(f"WordPress URL : {cfg['wp_url']}")
+    print(f"MLX Base URL  : {cfg['mlx_base_url']}")
+    print(f"MLX Model     : {cfg['mlx_model']}")
+    print("")
+
+    ok = True
+    models = list_mlx_models(cfg)
+    if models:
+        print(f"[OK] Local MLX server reachable ({len(models)} model(s)): {', '.join(models)}")
+    else:
+        print("[WARN] Local MLX server not reachable at " + cfg["mlx_base_url"] + " (start it before running vision tagging).")
+
+    try:
+        ratings = wp_get_term_map(cfg, "age_ratings")
+        origins = wp_get_term_map(cfg, "ai_origins")
+        print(f"[OK] age_ratings terms : {ratings}")
+        print(f"[OK] ai_origins terms  : {origins}")
+    except Exception as exc:
+        print(f"[FAIL] WordPress taxonomy check failed: {exc}")
+        ok = False
+
+    if cfg["wp_user"] and cfg["wp_app_password"]:
+        auth = wp_auth_headers(cfg)
+        status, me = http_json(f"{cfg['wp_url']}/wp-json/wp/v2/users/me", headers=auth, timeout=15)
+        if status == 200 and isinstance(me, dict):
+            print(f"[OK] WordPress auth verified as: {me.get('name')} (id={me.get('id')})")
+        else:
+            print(f"[FAIL] WordPress auth failed (HTTP {status}): {me}")
+            ok = False
+    else:
+        print(f"[INFO] WordPress credentials not configured yet. Create {DEFAULT_CONFIG_PATH} or set PIX_WP_USER / PIX_WP_APP_PASSWORD.")
+
+    return 0 if ok else 1
+
+
+def main() -> int:
+    parser = argparse.ArgumentParser(description="Analyze, age-rate, tag, and upload artwork to pix.bherville.com using local MLX.")
+    parser.add_argument("paths", nargs="*", help="Image files or directories to process")
+    parser.add_argument("--check", action="store_true", help="Check local MLX server, WP REST taxonomies, and auth")
+    parser.add_argument("--dry-run", action="store_true", help="Analyze locally and print JSON without uploading")
+    parser.add_argument("--publish", action="store_true", help="Publish posts immediately (default is draft)")
+    parser.add_argument("--group-as-set", action="store_true", help="Combine multiple images into a single post")
+    parser.add_argument("--include-prompt", action="store_true", help="Append extracted PNG AI metadata in a collapsible block")
+    parser.add_argument("--rating", choices=VALID_RATINGS, help="Override age rating")
+    parser.add_argument("--origin", choices=VALID_ORIGINS, help="Override AI origin")
+    parser.add_argument("--tags", help="Override comma-separated tags (no # needed)")
+    parser.add_argument("--title", help="Override post title")
+    parser.add_argument("--model", help="Override local MLX model ID")
+    parser.add_argument("--no-vision", action="store_true", help="Skip local vision LLM; rely on PNG metadata and flags")
+    args = parser.parse_args()
+
+    cfg = load_config(args)
+
+    if args.check:
+        return run_check(cfg)
+
+    images = collect_images(args.paths)
+    if not images:
+        parser.error("Provide at least one image file or directory (or use --check).")
+
+    groups = [images] if args.group_as_set else [[img] for img in images]
+
+    auth: dict[str, str] = {}
+    rating_map: dict[str, int] = {}
+    origin_map: dict[str, int] = {}
+    if not args.dry_run:
+        auth = wp_auth_headers(cfg)
+        rating_map = wp_get_term_map(cfg, "age_ratings")
+        origin_map = wp_get_term_map(cfg, "ai_origins")
+
+    results: list[dict[str, Any]] = []
+    for group in groups:
+        primary = group[0]
+        png_metas = [extract_png_metadata(p) for p in group]
+        any_ai_meta = any(pm["is_ai_detected"] for pm in png_metas)
+
+        if args.no_vision:
+            meta = {
+                "title": humanize_filename(primary),
+                "alt_text": humanize_filename(primary),
+                "caption": "",
+                "age_rating": "pg-13",
+                "ai_origin": "ai-generated" if any_ai_meta else "human",
+                "tags": [],
+                "model_used": None,
+            }
+        else:
+            meta = analyze_image_local(primary, cfg, png_metas[0])
+
+        # Lock origin to ai-generated if embedded PNG metadata proves it (unless explicitly overridden).
+        if args.origin:
+            meta["ai_origin"] = args.origin
+        elif any_ai_meta:
+            meta["ai_origin"] = "ai-generated"
+
+        if args.rating:
+            meta["age_rating"] = args.rating
+        if args.title:
+            meta["title"] = args.title
+        if args.tags:
+            meta["tags"] = sanitize_tags([t.strip() for t in args.tags.split(",")])
+
+        plan_entry = {
+            "files": [str(p) for p in group],
+            "status": "publish" if args.publish else "draft",
+            "png_ai_detected": any_ai_meta,
+            "generator": next((pm["generator"] for pm in png_metas if pm["generator"]), ""),
+            **meta,
+        }
+
+        if args.dry_run:
+            results.append(plan_entry)
+            continue
+
+        uploaded_media = []
+        for idx, img_path in enumerate(group):
+            img_title = meta["title"] if len(group) == 1 else f"{meta['title']} ({idx + 1})"
+            uploaded_media.append(wp_upload_media(cfg, auth, img_path, img_title, meta["alt_text"] or meta["title"]))
+
+        featured_id = int(uploaded_media[0]["id"])
+        extra_media = uploaded_media[1:]
+        content = build_post_content(meta["caption"], extra_media, args.include_prompt, png_metas)
+
+        tag_ids = wp_ensure_tag_ids(cfg, auth, meta["tags"])
+        rating_id = rating_map.get(meta["age_rating"])
+        origin_id = origin_map.get(meta["ai_origin"])
+
+        post_payload: dict[str, Any] = {
+            "title": meta["title"],
+            "content": content,
+            "status": "publish" if args.publish else "draft",
+            "featured_media": featured_id,
+            "tags": tag_ids,
+        }
+        if rating_id:
+            post_payload["age_ratings"] = [rating_id]
+        if origin_id:
+            post_payload["ai_origins"] = [origin_id]
+
+        p_status, created_post = http_json(
+            f"{cfg['wp_url']}/wp-json/wp/v2/posts",
+            method="POST",
+            headers=auth,
+            payload=post_payload,
+            timeout=60,
+        )
+        if p_status not in (200, 201) or not isinstance(created_post, dict):
+            raise RuntimeError(f"Failed to create post for {primary.name} (HTTP {p_status}): {created_post}")
+
+        post_id = int(created_post["id"])
+        plan_entry["post_id"] = post_id
+        plan_entry["link"] = created_post.get("link")
+        plan_entry["edit_url"] = f"{cfg['wp_url']}/wp-admin/post.php?post={post_id}&action=edit"
+        results.append(plan_entry)
+
+    print(json.dumps(results, indent=2))
+    return 0
+
+
+if __name__ == "__main__":
+    raise SystemExit(main())
