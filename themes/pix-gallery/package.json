@@ -1,6 +1,6 @@
 {
   "name": "pix-gallery",
-  "version": "1.2.0",
+  "version": "1.2.1",
   "private": true,
   "description": "Fast, dense, Pixiv-inspired WordPress gallery theme with age-rating badges, AI origin filters, dark mode, blur overlays, and lightbox.",
   "wp": {

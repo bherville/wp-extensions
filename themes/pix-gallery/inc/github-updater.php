@@ -16,6 +16,7 @@ define( 'PIX_THEME_GH_SLUG', 'pix-gallery' );
 define( 'PIX_THEME_GH_TAG_PREFIX', 'pix-gallery@' );
 define( 'PIX_THEME_GH_ASSET', 'pix-gallery.zip' );
 define( 'PIX_THEME_GH_TRANSIENT', 'pix_gallery_gh_release' );
+define( 'PIX_THEME_GH_SHARED_TRANSIENT', 'pix_wp_extensions_gh_releases' );
 
 /**
  * Fetch the latest stable GitHub Release for pix-gallery.
@@ -37,26 +38,31 @@ function pix_theme_fetch_latest_github_release( bool $force = false ): ?array {
 		}
 	}
 
-	$response = wp_remote_get(
-		'https://api.github.com/repos/' . PIX_THEME_GH_REPO . '/releases?per_page=30',
-		array(
-			'timeout' => 10,
-			'headers' => array(
-				'Accept'     => 'application/vnd.github+json',
-				'User-Agent' => 'WordPress/' . PIX_THEME_GH_SLUG . '/' . PIX_THEME_VERSION,
-			),
-		)
-	);
-
-	if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
-		set_site_transient( PIX_THEME_GH_TRANSIENT, 'none', 5 * MINUTE_IN_SECONDS );
-		return null;
-	}
-
-	$releases = json_decode( wp_remote_retrieve_body( $response ), true );
+	$releases = ! $force_check ? get_site_transient( PIX_THEME_GH_SHARED_TRANSIENT ) : false;
 	if ( ! is_array( $releases ) ) {
-		set_site_transient( PIX_THEME_GH_TRANSIENT, 'none', 5 * MINUTE_IN_SECONDS );
-		return null;
+		$response = wp_remote_get(
+			'https://api.github.com/repos/' . PIX_THEME_GH_REPO . '/releases?per_page=30',
+			array(
+				'timeout' => 10,
+				'headers' => array(
+					'Accept'     => 'application/vnd.github+json',
+					'User-Agent' => 'WordPress/' . PIX_THEME_GH_SLUG . '/' . PIX_THEME_VERSION,
+				),
+			)
+		);
+
+		if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
+			set_site_transient( PIX_THEME_GH_TRANSIENT, 'none', 5 * MINUTE_IN_SECONDS );
+			return null;
+		}
+
+		$releases = json_decode( wp_remote_retrieve_body( $response ), true );
+		if ( ! is_array( $releases ) ) {
+			set_site_transient( PIX_THEME_GH_TRANSIENT, 'none', 5 * MINUTE_IN_SECONDS );
+			return null;
+		}
+
+		set_site_transient( PIX_THEME_GH_SHARED_TRANSIENT, $releases, 6 * HOUR_IN_SECONDS );
 	}
 
 	$best = null;
@@ -108,7 +114,7 @@ function pix_theme_fetch_latest_github_release( bool $force = false ): ?array {
 		return null;
 	}
 
-	set_site_transient( PIX_THEME_GH_TRANSIENT, $best, 5 * MINUTE_IN_SECONDS );
+	set_site_transient( PIX_THEME_GH_TRANSIENT, $best, 6 * HOUR_IN_SECONDS );
 	return $best;
 }
 
@@ -155,6 +161,7 @@ function pix_theme_clear_update_cache( $upgrader, array $options ): void {
 	$themes = isset( $options['themes'] ) && is_array( $options['themes'] ) ? $options['themes'] : array();
 	if ( in_array( PIX_THEME_GH_SLUG, $themes, true ) ) {
 		delete_site_transient( PIX_THEME_GH_TRANSIENT );
+		delete_site_transient( PIX_THEME_GH_SHARED_TRANSIENT );
 	}
 }
 add_action( 'upgrader_process_complete', 'pix_theme_clear_update_cache', 10, 2 );
@@ -171,6 +178,7 @@ function pix_theme_handle_force_check(): void {
 	}
 
 	delete_site_transient( PIX_THEME_GH_TRANSIENT );
+	delete_site_transient( PIX_THEME_GH_SHARED_TRANSIENT );
 
 	$current = get_site_transient( 'update_themes' );
 	if ( is_object( $current ) ) {
@@ -185,5 +193,6 @@ add_action( 'load-update-core.php', 'pix_theme_handle_force_check', 1 );
  */
 function pix_theme_on_delete_update_themes(): void {
 	delete_site_transient( PIX_THEME_GH_TRANSIENT );
+	delete_site_transient( PIX_THEME_GH_SHARED_TRANSIENT );
 }
 add_action( 'delete_site_transient_update_themes', 'pix_theme_on_delete_update_themes' );

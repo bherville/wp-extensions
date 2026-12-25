@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.2.1
+
+### Patch Changes
+
+- Share a single 6-hour cached GitHub Releases API transient (`pix_wp_extensions_gh_releases`) across both the plugin and theme updaters to eliminate redundant outbound HTTP calls in WP Admin while keeping **Check again** instant.
+
 ## 1.2.0
 
 ### Minor Changes
