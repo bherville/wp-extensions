@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.0.7
+
+### Patch Changes
+
+- Add a dynamic Privacy Policy link to the site footer whenever a published Privacy Policy page is configured in WordPress Settings → Privacy.
+
 ## 1.0.6
 
 ### Patch Changes

@@ -21,6 +21,12 @@ defined( 'ABSPATH' ) || exit;
 		<nav class="pix-footer-links" aria-label="<?php esc_attr_e( 'Footer links', 'pix-gallery' ); ?>">
 			<a href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'Gallery', 'pix-gallery' ); ?></a>
 			<a href="<?php echo esc_url( pix_theme_get_preferences_url() ); ?>"><?php esc_html_e( 'Content Preferences', 'pix-gallery' ); ?></a>
+			<?php
+			$pix_privacy_url = get_privacy_policy_url();
+			if ( $pix_privacy_url ) :
+				?>
+				<a href="<?php echo esc_url( $pix_privacy_url ); ?>"><?php esc_html_e( 'Privacy Policy', 'pix-gallery' ); ?></a>
+			<?php endif; ?>
 			<?php if ( is_user_logged_in() ) : ?>
 				<a href="<?php echo esc_url( get_edit_profile_url( get_current_user_id() ) ); ?>"><?php esc_html_e( 'Profile', 'pix-gallery' ); ?></a>
 				<a href="<?php echo esc_url( wp_logout_url( home_url( '/' ) ) ); ?>"><?php esc_html_e( 'Sign Out', 'pix-gallery' ); ?></a>
