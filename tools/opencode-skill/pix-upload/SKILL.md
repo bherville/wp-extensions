@@ -33,6 +33,19 @@ python3 scripts/pix_upload.py --check
 
 Checks local MLX `/v1/models`, `pix.bherville.com` REST taxonomies (`age_ratings` and `ai_origins`), and WordPress authentication if credentials are configured.
 
+## One-Command Batch Pipeline (`pix-publish`)
+
+Drop Draw Things PNG exports into `~/Documents/AI/inbox/` (loose files = single posts; subfolders = multi-image sets) and run:
+
+```bash
+pix-publish              # Auto-starts local-vision, uploads drafts, archives to uploaded/YYYY-MM/, stops local-vision
+pix-publish --dry-run    # Preview ratings, titles, and tags without uploading or archiving
+pix-publish --publish    # Publish immediately instead of saving as drafts
+pix-publish /path/to.png # Process specific file(s) with auto-server lifecycle (no auto-archive)
+```
+
+Before analyzing, `pix_upload.py` fetches your top 60 existing WordPress tags so the model reuses established `#tags` instead of inventing synonyms.
+
 ## Common Workflows
 
 Always prefer `--dry-run` first when batch-uploading a new folder so you can review the assigned ratings and tags before publishing.
@@ -90,6 +103,9 @@ python3 scripts/pix_upload.py \
 | `--model <id>` | Override local MLX model ID |
 | `--text-only` | Analyze embedded positive prompt text via local MLX (skips base64 image payload) |
 | `--no-vision` | Skip local LLM completely; rely on PNG metadata + defaults/overrides |
+| `--inbox-dir <dir>` | Scan staging inbox (loose files = single posts, subfolders = multi-image sets) |
+| `--archive-dir <dir>` | Move uploaded files into `<dir>/YYYY-MM/` (preserves subfolder names for sets) |
+| `--auto-server` | Auto-start `local-vision` if stopped, and auto-stop when finished |
 
 ## Safety Notes
 

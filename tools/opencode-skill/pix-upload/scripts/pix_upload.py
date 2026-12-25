@@ -23,7 +23,11 @@ import urllib.parse
 import urllib.request
 import xml.etree.ElementTree as ET
 import zlib
+from datetime import datetime
 from pathlib import Path
+import shutil
+import subprocess
+import time
 from typing import Any
 
 IMAGE_EXTS = {".png", ".jpg", ".jpeg", ".webp", ".gif"}
@@ -119,6 +123,8 @@ def load_config(args: argparse.Namespace) -> dict[str, Any]:
         or "mlx-community/gemma-4-26b-a4b-it-4bit"
     )
     mlx_api_key = os.environ.get("PIX_MLX_API_KEY") or file_cfg.get("mlx_api_key") or ""
+    inbox_dir = os.environ.get("PIX_INBOX_DIR") or file_cfg.get("inbox_dir") or ""
+    archive_dir = os.environ.get("PIX_ARCHIVE_DIR") or file_cfg.get("archive_dir") or ""
 
     return {
         "wp_url": wp_url,
@@ -127,6 +133,8 @@ def load_config(args: argparse.Namespace) -> dict[str, Any]:
         "mlx_base_url": mlx_base_url,
         "mlx_model": mlx_model,
         "mlx_api_key": mlx_api_key,
+        "inbox_dir": inbox_dir,
+        "archive_dir": archive_dir,
     }
 
 
@@ -482,16 +490,28 @@ def _parse_model_result(body: dict[str, Any], path: Path, model_id: str, analysi
     }
 
 
-def _build_text_prompt_input(path: Path, png_meta: dict[str, Any]) -> str:
+def _build_text_prompt_input(
+    path: Path,
+    png_meta: dict[str, Any],
+    existing_tags: list[str] | None = None,
+    title_hint: str = "",
+) -> str:
     pos = (png_meta.get("positive_prompt") or "").strip()
     if not pos:
-        pos = humanize_filename(path)
+        pos = title_hint or humanize_filename(path)
     lines = ["Classify, age-rate (g/pg/pg-13/r/ma), tag, and title this artwork. Return JSON only."]
+    if title_hint:
+        lines.append(f"Set/Folder Title Hint: {title_hint}")
     if png_meta.get("generator"):
         lines.append(f"Generator: {png_meta['generator']}")
     if png_meta.get("model"):
         lines.append(f"Model: {png_meta['model']}")
     lines.append(f"Positive Prompt: {pos[:2500]}")
+    if existing_tags:
+        lines.append(
+            "Preferred existing gallery tags (reuse these whenever accurate instead of inventing synonyms): "
+            + ", ".join(existing_tags)
+        )
     return "\n".join(lines)
 
 
@@ -500,6 +520,8 @@ def analyze_image_local(
     cfg: dict[str, Any],
     png_meta: dict[str, Any],
     text_only: bool = False,
+    existing_tags: list[str] | None = None,
+    title_hint: str = "",
 ) -> dict[str, Any]:
     mime, _ = mimetypes.guess_type(str(path))
     if not mime or not mime.startswith("image/"):
@@ -521,13 +543,20 @@ def analyze_image_local(
         data_uri = f"data:{mime};base64,{img_b64}"
 
     vision_user_text = "Classify, age-rate (g/pg/pg-13/r/ma), tag, and title this artwork. Return JSON only."
+    if title_hint:
+        vision_user_text += f"\nSet/Folder Title Hint: {title_hint}"
     if png_meta["is_ai_detected"]:
         vision_user_text += f"\nDetected embedded AI metadata from {png_meta['generator']}."
         pos_excerpt = (png_meta.get("positive_prompt") or png_meta.get("prompt_text") or "")[:600]
         if pos_excerpt:
             vision_user_text += f"\nPositive prompt excerpt: {pos_excerpt}"
+    if existing_tags:
+        vision_user_text += (
+            "\nPreferred existing gallery tags (reuse these whenever accurate instead of inventing synonyms): "
+            + ", ".join(existing_tags)
+        )
 
-    text_user_input = _build_text_prompt_input(path, png_meta)
+    text_user_input = _build_text_prompt_input(path, png_meta, existing_tags=existing_tags, title_hint=title_hint)
 
     last_err = ""
     for model_id in models_to_try:
@@ -594,6 +623,145 @@ def wp_get_term_map(cfg: dict[str, Any], rest_base: str) -> dict[str, int]:
     if status != 200 or not isinstance(data, list):
         raise RuntimeError(f"Failed to fetch taxonomy {rest_base} (HTTP {status}): {data}")
     return {str(item["slug"]): int(item["id"]) for item in data if "slug" in item and "id" in item}
+
+
+def wp_get_existing_tags(cfg: dict[str, Any], limit: int = 60) -> list[str]:
+    """Fetch top existing WordPress tags so the LLM reuses established gallery tags."""
+    try:
+        status, data = http_json(
+            f"{cfg['wp_url']}/wp-json/wp/v2/tags?per_page={limit}&orderby=count&order=desc",
+            timeout=15,
+        )
+    except (urllib.error.URLError, OSError):
+        return []
+    if status != 200 or not isinstance(data, list):
+        return []
+    return [str(item["slug"]) for item in data if isinstance(item, dict) and item.get("slug")]
+
+
+def _mlx_root_url(cfg: dict[str, Any]) -> str:
+    base = cfg["mlx_base_url"].rstrip("/")
+    return base[:-3] if base.endswith("/v1") else base
+
+
+def _is_mlx_ready(cfg: dict[str, Any]) -> bool:
+    root = _mlx_root_url(cfg)
+    try:
+        status, health = http_json(f"{root}/health", timeout=3)
+        if status == 200 and isinstance(health, dict):
+            return bool(health.get("model_ready", True))
+    except (urllib.error.URLError, OSError):
+        pass
+    try:
+        status, _ = http_json(f"{cfg['mlx_base_url']}/models", timeout=3)
+        return status == 200
+    except (urllib.error.URLError, OSError):
+        return False
+
+
+def ensure_local_vision_server(cfg: dict[str, Any], timeout_s: int = 60) -> bool:
+    """Start ~/.local/bin/local-vision if not already running. Returns True iff started by us."""
+    if _is_mlx_ready(cfg):
+        return False
+    helper = Path.home() / ".local" / "bin" / "local-vision"
+    if not helper.is_file():
+        raise RuntimeError(f"Auto-server requested, but {helper} not found.")
+    print("[info] Starting local-vision server...", file=sys.stderr)
+    res = subprocess.run([str(helper), "start"], capture_output=True, text=True)
+    if res.returncode != 0:
+        raise RuntimeError(f"Failed to start local-vision: {res.stdout}{res.stderr}")
+    deadline = time.monotonic() + timeout_s
+    while time.monotonic() < deadline:
+        if _is_mlx_ready(cfg):
+            print("[info] local-vision server ready.", file=sys.stderr)
+            return True
+        time.sleep(1.0)
+    stop_local_vision_server()
+    raise RuntimeError(f"local-vision did not become ready within {timeout_s}s.")
+
+
+def stop_local_vision_server(cfg: dict[str, Any] | None = None) -> None:
+    helper = Path.home() / ".local" / "bin" / "local-vision"
+    if not helper.is_file():
+        return
+    print("[info] Stopping local-vision server (freeing unified memory)...", file=sys.stderr)
+    res = subprocess.run([str(helper), "stop"], capture_output=True, text=True)
+    if res.returncode != 0:
+        print(f"[warn] local-vision stop returned {res.returncode}: {res.stdout}{res.stderr}", file=sys.stderr)
+    # Wait briefly for launchctl bootout to finish releasing the port and memory.
+    if cfg is not None:
+        deadline = time.monotonic() + 8.0
+        while time.monotonic() < deadline and _is_mlx_ready(cfg):
+            time.sleep(0.5)
+
+
+def collect_inbox_groups(inbox_dir: Path) -> list[dict[str, Any]]:
+    """Scan inbox_dir: loose images become single posts; immediate subfolders become multi-image sets."""
+    if not inbox_dir.is_dir():
+        return []
+    groups: list[dict[str, Any]] = []
+    for entry in sorted(inbox_dir.iterdir()):
+        if entry.name.startswith("."):
+            continue
+        if entry.is_file() and entry.suffix.lower() in IMAGE_EXTS:
+            groups.append({"files": [entry.resolve()], "title_hint": "", "set_dir": None})
+        elif entry.is_dir():
+            sub_imgs = [
+                child.resolve()
+                for child in sorted(entry.iterdir())
+                if child.is_file() and not child.name.startswith(".") and child.suffix.lower() in IMAGE_EXTS
+            ]
+            if sub_imgs:
+                groups.append(
+                    {
+                        "files": sub_imgs,
+                        "title_hint": humanize_filename(entry),
+                        "set_dir": entry.resolve(),
+                    }
+                )
+    return groups
+
+
+def _unique_dest_path(dest: Path) -> Path:
+    if not dest.exists():
+        return dest
+    stem = dest.stem
+    suffix = dest.suffix
+    idx = 2
+    while True:
+        candidate = dest.with_name(f"{stem}-{idx}{suffix}")
+        if not candidate.exists():
+            return candidate
+        idx += 1
+
+
+def archive_uploaded_group(group_info: dict[str, Any], archive_root: Path) -> list[str]:
+    """Move uploaded files to archive_root/YYYY-MM/ (preserving subfolder for sets)."""
+    month_dir = archive_root / datetime.now().strftime("%Y-%m")
+    set_dir: Path | None = group_info.get("set_dir")
+    if set_dir is not None:
+        target_dir = month_dir / set_dir.name
+    else:
+        target_dir = month_dir
+    target_dir.mkdir(parents=True, exist_ok=True)
+
+    moved: list[str] = []
+    for src in group_info["files"]:
+        dest = _unique_dest_path(target_dir / src.name)
+        shutil.move(str(src), str(dest))
+        moved.append(str(dest))
+
+    if set_dir is not None and set_dir.is_dir():
+        remaining = [c for c in set_dir.iterdir() if c.name != ".DS_Store"]
+        if not remaining:
+            ds = set_dir / ".DS_Store"
+            if ds.exists():
+                ds.unlink()
+            try:
+                set_dir.rmdir()
+            except OSError:
+                pass
+    return moved
 
 
 def wp_ensure_tag_ids(cfg: dict[str, Any], auth: dict[str, str], tags: list[str]) -> list[int]:
@@ -766,6 +934,9 @@ def main() -> int:
     parser.add_argument("--model", help="Override local MLX model ID")
     parser.add_argument("--no-vision", action="store_true", help="Skip local LLM; rely on PNG metadata and flags")
     parser.add_argument("--text-only", action="store_true", help="Skip base64 image upload and analyze embedded positive prompt text via local MLX")
+    parser.add_argument("--inbox-dir", help="Scan staging inbox (loose files = single posts, subfolders = multi-image sets)")
+    parser.add_argument("--archive-dir", help="Move successfully uploaded files into <archive-dir>/YYYY-MM/")
+    parser.add_argument("--auto-server", action="store_true", help="Auto-start local-vision if down and auto-stop when finished")
     args = parser.parse_args()
 
     cfg = load_config(args)
@@ -773,11 +944,22 @@ def main() -> int:
     if args.check:
         return run_check(cfg)
 
-    images = collect_images(args.paths)
-    if not images:
-        parser.error("Provide at least one image file or directory (or use --check).")
-
-    groups = [images] if args.group_as_set else [[img] for img in images]
+    groups_info: list[dict[str, Any]] = []
+    if args.inbox_dir:
+        inbox_path = Path(args.inbox_dir).expanduser().resolve()
+        groups_info = collect_inbox_groups(inbox_path)
+        if not groups_info:
+            print(f"[info] Inbox is empty: {inbox_path}", file=sys.stderr)
+            print("[]")
+            return 0
+    else:
+        images = collect_images(args.paths)
+        if not images:
+            parser.error("Provide at least one image file or directory, --inbox-dir, or --check.")
+        if args.group_as_set:
+            groups_info = [{"files": images, "title_hint": "", "set_dir": None}]
+        else:
+            groups_info = [{"files": [img], "title_hint": "", "set_dir": None} for img in images]
 
     auth: dict[str, str] = {}
     rating_map: dict[str, int] = {}
@@ -787,92 +969,127 @@ def main() -> int:
         rating_map = wp_get_term_map(cfg, "age_ratings")
         origin_map = wp_get_term_map(cfg, "ai_origins")
 
+    existing_tags: list[str] = []
+    if not args.no_vision:
+        existing_tags = wp_get_existing_tags(cfg, limit=60)
+
+    archive_root: Path | None = None
+    if args.archive_dir and not args.dry_run:
+        archive_root = Path(args.archive_dir).expanduser().resolve()
+
+    started_server = False
     results: list[dict[str, Any]] = []
-    for group in groups:
-        primary = group[0]
-        png_metas = [extract_png_metadata(p) for p in group]
-        any_ai_meta = any(pm["is_ai_detected"] for pm in png_metas)
+    try:
+        if args.auto_server and not args.no_vision:
+            started_server = ensure_local_vision_server(cfg)
 
-        if args.no_vision:
-            meta = {
-                "title": humanize_filename(primary),
-                "alt_text": humanize_filename(primary),
-                "caption": "",
-                "age_rating": "pg-13",
-                "ai_origin": "ai-generated" if any_ai_meta else "human",
-                "tags": [],
-                "model_used": None,
-                "analysis_mode": "metadata-only",
+        for group_info in groups_info:
+            group = group_info["files"]
+            title_hint = group_info.get("title_hint", "")
+            primary = group[0]
+            png_metas = [extract_png_metadata(p) for p in group]
+            any_ai_meta = any(pm["is_ai_detected"] for pm in png_metas)
+
+            if args.no_vision:
+                meta = {
+                    "title": title_hint or humanize_filename(primary),
+                    "alt_text": title_hint or humanize_filename(primary),
+                    "caption": "",
+                    "age_rating": "pg-13",
+                    "ai_origin": "ai-generated" if any_ai_meta else "human",
+                    "tags": [],
+                    "model_used": None,
+                    "analysis_mode": "metadata-only",
+                }
+            else:
+                meta = analyze_image_local(
+                    primary,
+                    cfg,
+                    png_metas[0],
+                    text_only=args.text_only,
+                    existing_tags=existing_tags,
+                    title_hint=title_hint,
+                )
+
+            # Lock origin to ai-generated if embedded PNG metadata proves it (unless explicitly overridden).
+            if args.origin:
+                meta["ai_origin"] = args.origin
+            elif any_ai_meta:
+                meta["ai_origin"] = "ai-generated"
+
+            if args.rating:
+                meta["age_rating"] = args.rating
+            if args.title:
+                meta["title"] = args.title
+            if args.tags:
+                meta["tags"] = sanitize_tags([t.strip() for t in args.tags.split(",")])
+
+            plan_entry = {
+                "files": [str(p) for p in group],
+                "status": "publish" if args.publish else "draft",
+                "png_ai_detected": any_ai_meta,
+                "generator": next((pm["generator"] for pm in png_metas if pm["generator"]), ""),
+                "ai_model": next((pm["model"] for pm in png_metas if pm.get("model")), ""),
+                **meta,
             }
-        else:
-            meta = analyze_image_local(primary, cfg, png_metas[0], text_only=args.text_only)
 
-        # Lock origin to ai-generated if embedded PNG metadata proves it (unless explicitly overridden).
-        if args.origin:
-            meta["ai_origin"] = args.origin
-        elif any_ai_meta:
-            meta["ai_origin"] = "ai-generated"
+            if args.dry_run:
+                results.append(plan_entry)
+                continue
 
-        if args.rating:
-            meta["age_rating"] = args.rating
-        if args.title:
-            meta["title"] = args.title
-        if args.tags:
-            meta["tags"] = sanitize_tags([t.strip() for t in args.tags.split(",")])
+            uploaded_media = []
+            for idx, img_path in enumerate(group):
+                img_title = meta["title"] if len(group) == 1 else f"{meta['title']} ({idx + 1})"
+                uploaded_media.append(wp_upload_media(cfg, auth, img_path, img_title, meta["alt_text"] or meta["title"]))
 
-        plan_entry = {
-            "files": [str(p) for p in group],
-            "status": "publish" if args.publish else "draft",
-            "png_ai_detected": any_ai_meta,
-            "generator": next((pm["generator"] for pm in png_metas if pm["generator"]), ""),
-            "ai_model": next((pm["model"] for pm in png_metas if pm.get("model")), ""),
-            **meta,
-        }
+            featured_id = int(uploaded_media[0]["id"])
+            extra_media = uploaded_media[1:]
+            content = build_post_content(meta["caption"], extra_media, args.include_prompt, png_metas)
 
-        if args.dry_run:
+            tag_ids = wp_ensure_tag_ids(cfg, auth, meta["tags"])
+            rating_id = rating_map.get(meta["age_rating"])
+            origin_id = origin_map.get(meta["ai_origin"])
+
+            post_payload: dict[str, Any] = {
+                "title": meta["title"],
+                "content": content,
+                "status": "publish" if args.publish else "draft",
+                "featured_media": featured_id,
+                "tags": tag_ids,
+            }
+            if rating_id:
+                post_payload["age_ratings"] = [rating_id]
+            if origin_id:
+                post_payload["ai_origins"] = [origin_id]
+
+            p_status, created_post = http_json(
+                f"{cfg['wp_url']}/wp-json/wp/v2/posts",
+                method="POST",
+                headers=auth,
+                payload=post_payload,
+                timeout=60,
+            )
+            if p_status not in (200, 201) or not isinstance(created_post, dict):
+                raise RuntimeError(f"Failed to create post for {primary.name} (HTTP {p_status}): {created_post}")
+
+            post_id = int(created_post["id"])
+            plan_entry["post_id"] = post_id
+            plan_entry["link"] = created_post.get("link")
+            plan_entry["edit_url"] = f"{cfg['wp_url']}/wp-admin/post.php?post={post_id}&action=edit"
+
+            if archive_root is not None:
+                plan_entry["archived_to"] = archive_uploaded_group(group_info, archive_root)
+
             results.append(plan_entry)
-            continue
+    finally:
+        if started_server:
+            stop_local_vision_server(cfg)
 
-        uploaded_media = []
-        for idx, img_path in enumerate(group):
-            img_title = meta["title"] if len(group) == 1 else f"{meta['title']} ({idx + 1})"
-            uploaded_media.append(wp_upload_media(cfg, auth, img_path, img_title, meta["alt_text"] or meta["title"]))
-
-        featured_id = int(uploaded_media[0]["id"])
-        extra_media = uploaded_media[1:]
-        content = build_post_content(meta["caption"], extra_media, args.include_prompt, png_metas)
-
-        tag_ids = wp_ensure_tag_ids(cfg, auth, meta["tags"])
-        rating_id = rating_map.get(meta["age_rating"])
-        origin_id = origin_map.get(meta["ai_origin"])
-
-        post_payload: dict[str, Any] = {
-            "title": meta["title"],
-            "content": content,
-            "status": "publish" if args.publish else "draft",
-            "featured_media": featured_id,
-            "tags": tag_ids,
-        }
-        if rating_id:
-            post_payload["age_ratings"] = [rating_id]
-        if origin_id:
-            post_payload["ai_origins"] = [origin_id]
-
-        p_status, created_post = http_json(
-            f"{cfg['wp_url']}/wp-json/wp/v2/posts",
-            method="POST",
-            headers=auth,
-            payload=post_payload,
-            timeout=60,
+    if not args.dry_run and not args.publish and results:
+        print(
+            f"[info] Uploaded {len(results)} draft(s). Review & bulk-publish: {cfg['wp_url']}/wp-admin/edit.php?post_status=draft",
+            file=sys.stderr,
         )
-        if p_status not in (200, 201) or not isinstance(created_post, dict):
-            raise RuntimeError(f"Failed to create post for {primary.name} (HTTP {p_status}): {created_post}")
-
-        post_id = int(created_post["id"])
-        plan_entry["post_id"] = post_id
-        plan_entry["link"] = created_post.get("link")
-        plan_entry["edit_url"] = f"{cfg['wp_url']}/wp-admin/post.php?post={post_id}&action=edit"
-        results.append(plan_entry)
 
     print(json.dumps(results, indent=2))
     return 0
