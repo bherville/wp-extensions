@@ -44,6 +44,7 @@ jobs:
           publish: npm run release:publish
           commit: 'chore(release): version packages'
           title: 'chore(release): version packages'
+          createGithubReleases: false
         env:
           GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
           GH_TOKEN: ${{ secrets.GITHUB_TOKEN }}
