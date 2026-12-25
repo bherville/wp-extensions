@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.5.2
+
+### Patch Changes
+
+- Replace the slideshow dock's **Show MA+** checkbox and **MA: Blurred** button with a single 3-way **MA+ (`Hide` / `Blur` / `Show`)** segmented toggle that defaults to the user's profile setting (`Blur` or `Show`), applies blur immediately even when the user's profile is set to `Show`, keeps autoplay progress intact when toggling between `Blur` and `Show`, and cycles via the **`M`** key (`Blur → Show → Hide → Blur`).
+
 ## 1.5.1
 
 ### Patch Changes

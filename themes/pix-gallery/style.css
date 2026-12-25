@@ -3,7 +3,7 @@ Theme Name: Pix Gallery
 Theme URI: https://github.com/bherville/wp-extensions
 Author: Bherville
 Description: A fast, dense, Pixiv-inspired WordPress gallery theme built for AI and digital artwork with age-rating badges, AI origin filters, dark mode, blur-overlay support, and a built-in lightbox.
-Version: 1.5.1
+Version: 1.5.2
 Requires at least: 6.2
 Requires PHP: 8.0
 Update URI: https://github.com/bherville/wp-extensions
@@ -2146,49 +2146,66 @@ a {
 	white-space: nowrap;
 }
 
-.pix-ss-checkbox {
+.pix-ss-segmented {
 	display: inline-flex;
 	align-items: center;
-	gap: 6px;
+	gap: 2px;
 	height: 36px;
-	padding: 0 12px;
+	padding: 3px 4px 3px 10px;
 	border: 1px solid rgba(255, 255, 255, 0.16);
 	border-radius: 999px;
 	background: rgba(20, 22, 29, 0.68);
-	color: #f3f4f6;
+	backdrop-filter: blur(10px);
+	-webkit-backdrop-filter: blur(10px);
+}
+
+.pix-ss-segmented[hidden] {
+	display: none;
+}
+
+.pix-ss-seg-label {
+	font-size: 11px;
+	font-weight: 800;
+	letter-spacing: 0.04em;
+	color: rgba(209, 213, 219, 0.78);
+	margin-right: 4px;
+	white-space: nowrap;
+}
+
+.pix-ss-seg-opt {
+	height: 28px;
+	padding: 0 10px;
+	border: 0;
+	border-radius: 999px;
+	background: transparent;
+	color: rgba(229, 231, 235, 0.86);
 	font-family: inherit;
 	font-size: 12px;
 	font-weight: 700;
 	line-height: 1;
 	white-space: nowrap;
 	cursor: pointer;
-	backdrop-filter: blur(10px);
-	-webkit-backdrop-filter: blur(10px);
-	transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+	transition: background 0.15s ease, color 0.15s ease;
 }
 
-.pix-ss-checkbox:hover {
-	background: rgba(255, 255, 255, 0.22);
-	border-color: rgba(255, 255, 255, 0.36);
+.pix-ss-seg-opt:hover,
+.pix-ss-seg-opt:focus-visible {
+	background: rgba(255, 255, 255, 0.16);
 	color: #fff;
+	outline: none;
 }
 
-.pix-ss-checkbox.is-checked {
-	background: rgba(56, 168, 255, 0.28);
-	border-color: #38a8ff;
+.pix-ss-seg-opt.is-active {
+	background: rgba(56, 168, 255, 0.34);
 	color: #e0f2fe;
+	box-shadow: inset 0 0 0 1px #38a8ff;
 }
 
-.pix-ss-checkbox input[type="checkbox"] {
-	margin: 0;
-	width: 14px;
-	height: 14px;
-	accent-color: #38a8ff;
-	cursor: pointer;
-}
-
-.pix-ss-checkbox[hidden] {
-	display: none;
+.pix-ss-empty-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: center;
+	gap: 10px;
 }
 
 .pix-ss-empty {
@@ -2306,9 +2323,16 @@ a {
 		height: 32px;
 		font-size: 11px;
 	}
-	.pix-ss-checkbox {
+	.pix-ss-segmented {
 		height: 32px;
-		padding: 0 9px;
+		padding: 2px 3px 2px 8px;
+	}
+	.pix-ss-seg-label {
+		font-size: 10px;
+	}
+	.pix-ss-seg-opt {
+		height: 26px;
+		padding: 0 8px;
 		font-size: 11px;
 	}
 	.pix-ss-play-btn {

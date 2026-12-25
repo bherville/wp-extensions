@@ -697,9 +697,14 @@ function pix_theme_render_slideshow_modal(): void {
 			</div>
 			<div class="pix-ss-empty" data-pix-ss-empty hidden>
 				<p><?php esc_html_e( 'All artworks in this view are MA+ and currently hidden.', 'pix-gallery' ); ?></p>
-				<button type="button" class="pix-ss-unblur-btn" data-pix-ss-empty-show-ma>
-					<?php esc_html_e( 'Show MA+ Images', 'pix-gallery' ); ?>
-				</button>
+				<div class="pix-ss-empty-actions">
+					<button type="button" class="pix-ss-unblur-btn" data-pix-ss-empty-ma-mode="blur">
+						<?php esc_html_e( 'Blur MA+', 'pix-gallery' ); ?>
+					</button>
+					<button type="button" class="pix-ss-unblur-btn" data-pix-ss-empty-ma-mode="show">
+						<?php esc_html_e( 'Show MA+', 'pix-gallery' ); ?>
+					</button>
+				</div>
 			</div>
 			<div class="pix-ss-loader" data-pix-ss-loader hidden aria-label="<?php esc_attr_e( 'Loading image', 'pix-gallery' ); ?>"></div>
 			<button type="button" class="pix-ss-nav pix-ss-prev" data-pix-ss-prev aria-label="<?php esc_attr_e( 'Previous artwork', 'pix-gallery' ); ?>">&lsaquo;</button>
@@ -763,13 +768,18 @@ function pix_theme_render_slideshow_modal(): void {
 						</svg>
 						<span><?php esc_html_e( 'Loop', 'pix-gallery' ); ?></span>
 					</button>
-					<label class="pix-ss-checkbox" data-pix-ss-ma-filter-wrap hidden title="<?php esc_attr_e( 'Show or hide MA / MA-Scat images in this slideshow (M)', 'pix-gallery' ); ?>">
-						<input type="checkbox" data-pix-ss-show-ma checked />
-						<span><?php esc_html_e( 'Show MA+', 'pix-gallery' ); ?></span>
-					</label>
-					<button type="button" class="pix-ss-btn pix-ss-btn-text" data-pix-ss-ma-toggle aria-pressed="false" hidden title="<?php esc_attr_e( 'Toggle MA blur for this slideshow session', 'pix-gallery' ); ?>">
-						<?php esc_html_e( 'MA: Blurred', 'pix-gallery' ); ?>
-					</button>
+					<div class="pix-ss-segmented" data-pix-ss-ma-segmented role="group" aria-label="<?php esc_attr_e( 'MA+ image display mode', 'pix-gallery' ); ?>" hidden>
+						<span class="pix-ss-seg-label" aria-hidden="true"><?php esc_html_e( 'MA+', 'pix-gallery' ); ?></span>
+						<button type="button" class="pix-ss-seg-opt" data-pix-ss-ma-mode="hide" aria-pressed="false" title="<?php esc_attr_e( 'Hide MA+ images in this slideshow (M)', 'pix-gallery' ); ?>">
+							<?php esc_html_e( 'Hide', 'pix-gallery' ); ?>
+						</button>
+						<button type="button" class="pix-ss-seg-opt" data-pix-ss-ma-mode="blur" aria-pressed="false" title="<?php esc_attr_e( 'Blur MA+ images until revealed (M)', 'pix-gallery' ); ?>">
+							<?php esc_html_e( 'Blur', 'pix-gallery' ); ?>
+						</button>
+						<button type="button" class="pix-ss-seg-opt" data-pix-ss-ma-mode="show" aria-pressed="false" title="<?php esc_attr_e( 'Show MA+ images unblurred (M)', 'pix-gallery' ); ?>">
+							<?php esc_html_e( 'Show', 'pix-gallery' ); ?>
+						</button>
+					</div>
 					<button type="button" class="pix-ss-btn pix-ss-btn-text" data-pix-ss-reblur-btn hidden title="<?php esc_attr_e( 'Re-blur current slide (U)', 'pix-gallery' ); ?>">
 						<?php esc_html_e( 'Re-blur', 'pix-gallery' ); ?>
 					</button>

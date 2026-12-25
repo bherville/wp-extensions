@@ -115,12 +115,11 @@
 		var elInterval = root.querySelector('[data-pix-ss-interval]');
 		var elShuffle = root.querySelector('[data-pix-ss-shuffle]');
 		var elLoop = root.querySelector('[data-pix-ss-loop]');
-		var elMaFilterWrap = root.querySelector('[data-pix-ss-ma-filter-wrap]');
-		var elShowMaCheckbox = root.querySelector('[data-pix-ss-show-ma]');
-		var elMaToggle = root.querySelector('[data-pix-ss-ma-toggle]');
+		var elMaSegmented = root.querySelector('[data-pix-ss-ma-segmented]');
+		var elMaModeBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pix-ss-ma-mode]'));
 		var elReblurBtn = root.querySelector('[data-pix-ss-reblur-btn]');
 		var elEmpty = root.querySelector('[data-pix-ss-empty]');
-		var elEmptyShowMa = root.querySelector('[data-pix-ss-empty-show-ma]');
+		var elEmptyMaBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pix-ss-empty-ma-mode]'));
 		var elToast = root.querySelector('[data-pix-ss-toast]');
 		var elHudRegions = Array.prototype.slice.call(root.querySelectorAll('[data-pix-ss-hud]'));
 		var elPrevBtns = Array.prototype.slice.call(root.querySelectorAll('[data-pix-ss-prev]'));
@@ -150,8 +149,8 @@
 		var isInfoOpen = false;
 		var isPointerOverHud = false;
 		var canViewExplicit = Boolean(cfg.canViewExplicit);
-		var showMa = true;
-		var autoRevealMa = false;
+		var defaultMaMode = canViewExplicit ? (cfg.maMode === 'show' ? 'show' : 'blur') : 'hide';
+		var sessionMaMode = defaultMaMode;
 		var revealedKeys = Object.create(null);
 		var isBookmarkPending = false;
 
@@ -199,27 +198,29 @@
 			elInterval.value = String(intervalSec);
 		}
 
-		function isSlideIncluded(slide) {
-			return Boolean(slide && (showMa || !slide.isExplicit));
+		function isSlideExplicit(slide) {
+			return Boolean(slide && (slide.isExplicit || slide.shouldBlur));
 		}
 
-		function updateMaFilterUI() {
-			if (elMaFilterWrap) {
-				elMaFilterWrap.hidden = !canViewExplicit;
-				elMaFilterWrap.classList.toggle('is-checked', showMa);
+		function isSlideIncluded(slide) {
+			return Boolean(slide && (sessionMaMode !== 'hide' || !isSlideExplicit(slide)));
+		}
+
+		function updateMaModeUI() {
+			if (elMaSegmented) {
+				elMaSegmented.hidden = !canViewExplicit;
 			}
-			if (elShowMaCheckbox) {
-				elShowMaCheckbox.checked = showMa;
-			}
-			if (elMaToggle) {
-				elMaToggle.hidden = !(cfg.maMode === 'blur' && showMa);
-			}
-			if (!showMa && elReblurBtn) {
+			elMaModeBtns.forEach(function (btn) {
+				var isActive = btn.getAttribute('data-pix-ss-ma-mode') === sessionMaMode;
+				btn.classList.toggle('is-active', isActive);
+				btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
+			});
+			if (sessionMaMode !== 'blur' && elReblurBtn) {
 				elReblurBtn.hidden = true;
 			}
 		}
 
-		updateMaFilterUI();
+		updateMaModeUI();
 
 		function showToast(msg, durationMs) {
 			if (!elToast || !msg) {
@@ -292,15 +293,6 @@
 			var active = Boolean(getFullscreenElement());
 			elFullscreen.classList.toggle('is-active', active);
 			elFullscreen.setAttribute('aria-pressed', active ? 'true' : 'false');
-		}
-
-		function updateMaToggleUI() {
-			if (!elMaToggle) {
-				return;
-			}
-			elMaToggle.classList.toggle('is-active', autoRevealMa);
-			elMaToggle.setAttribute('aria-pressed', autoRevealMa ? 'true' : 'false');
-			elMaToggle.textContent = autoRevealMa ? 'MA: Revealed' : 'MA: Blurred';
 		}
 
 		function updateBookmarkUI(bookmarked) {
@@ -575,8 +567,9 @@
 				return;
 			}
 			var key = slideKey(slide);
-			var needsBlur = Boolean(slide.shouldBlur && !autoRevealMa && !revealedKeys[key]);
-			var isRevealedWhileBlurMode = Boolean(slide.shouldBlur && !autoRevealMa && revealedKeys[key]);
+			var explicit = isSlideExplicit(slide);
+			var needsBlur = Boolean(explicit && sessionMaMode === 'blur' && !revealedKeys[key]);
+			var isRevealedWhileBlurMode = Boolean(explicit && sessionMaMode === 'blur' && revealedKeys[key]);
 
 			elFrame.classList.toggle('is-blurred', needsBlur);
 			elBlurVeil.hidden = !needsBlur;
@@ -973,31 +966,45 @@
 			}
 		}
 
-		function toggleMaSessionMode() {
-			autoRevealMa = !autoRevealMa;
-			updateMaToggleUI();
-			applyBlurState(getCurrentSlide());
-			showToast(autoRevealMa ? 'MA auto-reveal on for this session' : 'MA blur restored', 1800);
-		}
-
-		function setShowMa(nextVal) {
-			showMa = Boolean(nextVal);
-			updateMaFilterUI();
+		function setSessionMaMode(nextMode, silent) {
+			if (!canViewExplicit) {
+				return;
+			}
+			if (nextMode !== 'hide' && nextMode !== 'blur' && nextMode !== 'show') {
+				return;
+			}
+			var prevMode = sessionMaMode;
+			var wasEmpty = order.length === 0;
+			if (nextMode === 'blur') {
+				revealedKeys = Object.create(null);
+			}
+			sessionMaMode = nextMode;
+			updateMaModeUI();
 			rebuildOrder(isShuffle);
-			resetProgress();
-			renderSlide();
-			if (isPlaying && order.length) {
-				startTimerLoop();
+
+			var inclusionChanged = (prevMode === 'hide') !== (nextMode === 'hide');
+			if (inclusionChanged || wasEmpty) {
+				resetProgress();
+				renderSlide();
+				if (isPlaying && order.length) {
+					startTimerLoop();
+				}
+				if (!order.length && (hasMoreAfter || hasMoreBefore)) {
+					fetchNextBatch(false);
+				}
+			} else {
+				applyBlurState(getCurrentSlide());
 			}
-			if (!order.length && (hasMoreAfter || hasMoreBefore)) {
-				fetchNextBatch(false);
+
+			if (!silent) {
+				var msg = nextMode === 'hide' ? 'MA+: Hidden' : (nextMode === 'blur' ? 'MA+: Blurred' : 'MA+: Unblurred');
+				showToast(msg, 1500);
 			}
-			showToast(showMa ? 'Showing MA+ images' : 'Hiding MA+ images', 1500);
 		}
 
 		function toggleCurrentSlideBlur() {
 			var slide = getCurrentSlide();
-			if (!slide || !slide.shouldBlur || autoRevealMa || !showMa) {
+			if (!slide || !isSlideExplicit(slide) || sessionMaMode !== 'blur') {
 				return;
 			}
 			var k = slideKey(slide);
@@ -1081,7 +1088,8 @@
 			}
 			lastFocusedEl = document.activeElement;
 			isOpen = true;
-			showMa = true;
+			sessionMaMode = defaultMaMode;
+			revealedKeys = Object.create(null);
 			orderPos = 0;
 			isHudLockedHidden = false;
 			isHudAutoHidden = false;
@@ -1097,13 +1105,12 @@
 			root.hidden = false;
 			document.body.style.overflow = 'hidden';
 
-			updateMaFilterUI();
+			updateMaModeUI();
 			rebuildOrder(isShuffle);
 			applyHudClasses();
 			updateFitUI();
 			updateLoopUI();
 			updateShuffleUI();
-			updateMaToggleUI();
 			updateFullscreenUI();
 			resetProgress();
 			renderSlide();
@@ -1223,23 +1230,18 @@
 		if (elBookmark) {
 			elBookmark.addEventListener('click', toggleBookmark);
 		}
-		if (elShowMaCheckbox) {
-			elShowMaCheckbox.addEventListener('change', function () {
-				setShowMa(elShowMaCheckbox.checked);
+		elMaModeBtns.forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				setSessionMaMode(btn.getAttribute('data-pix-ss-ma-mode'), false);
+				btn.blur();
 			});
-			elShowMaCheckbox.addEventListener('click', function () {
-				elShowMaCheckbox.blur();
-			});
-		}
-		if (elEmptyShowMa) {
-			elEmptyShowMa.addEventListener('click', function (e) {
+		});
+		elEmptyMaBtns.forEach(function (btn) {
+			btn.addEventListener('click', function (e) {
 				e.stopPropagation();
-				setShowMa(true);
+				setSessionMaMode(btn.getAttribute('data-pix-ss-empty-ma-mode'), false);
 			});
-		}
-		if (elMaToggle) {
-			elMaToggle.addEventListener('click', toggleMaSessionMode);
-		}
+		});
 		if (elReblurBtn) {
 			elReblurBtn.addEventListener('click', function () {
 				toggleCurrentSlideBlur();
@@ -1390,7 +1392,8 @@
 			} else if (key === 'm' || key === 'M') {
 				if (canViewExplicit) {
 					event.preventDefault();
-					setShowMa(!showMa);
+					var nextCycle = sessionMaMode === 'blur' ? 'show' : (sessionMaMode === 'show' ? 'hide' : 'blur');
+					setSessionMaMode(nextCycle, false);
 				}
 			} else if (key === 'u' || key === 'U') {
 				event.preventDefault();
