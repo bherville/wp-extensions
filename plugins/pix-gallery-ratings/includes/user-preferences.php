@@ -364,6 +364,50 @@ function pix_render_profile_fields( WP_User $user ): void {
 				</p>
 			</td>
 		</tr>
+		<?php if ( function_exists( 'pix_user_can_choose_ai_agent' ) && pix_user_can_choose_ai_agent( (int) $user->ID ) ) : ?>
+			<?php
+			$user_ai_agent = pix_get_user_preferred_ai_agent( (int) $user->ID );
+			$site_agent    = pix_get_effective_ai_agent( 0, pix_get_site_default_ai_agent() );
+			$ai_providers  = pix_get_registered_ai_providers();
+			?>
+			<tr>
+				<th scope="row">
+					<label for="pix_preferred_ai_agent"><?php esc_html_e( 'Default AI Classification Agent', 'pix-gallery-ratings' ); ?></label>
+				</th>
+				<td>
+					<select name="pix_preferred_ai_agent" id="pix_preferred_ai_agent">
+						<option value="" <?php selected( $user_ai_agent, '' ); ?>>
+							<?php
+							printf(
+								/* translators: %s: Site default agent label */
+								esc_html__( 'Use Site Default (%s)', 'pix-gallery-ratings' ),
+								esc_html( $site_agent['label'] )
+							);
+							?>
+						</option>
+						<option value="auto" <?php selected( $user_ai_agent, 'auto' ); ?>>
+							<?php esc_html_e( 'Auto (First Available Provider)', 'pix-gallery-ratings' ); ?>
+						</option>
+						<?php foreach ( $ai_providers as $prov ) : ?>
+							<option value="<?php echo esc_attr( $prov['id'] ); ?>" <?php selected( $user_ai_agent, $prov['id'] ); ?>>
+								<?php
+								echo esc_html(
+									$prov['label'] . ' — ' . (
+										$prov['supported']
+											? __( 'Ready', 'pix-gallery-ratings' )
+											: __( 'Not configured', 'pix-gallery-ratings' )
+									)
+								);
+								?>
+							</option>
+						<?php endforeach; ?>
+					</select>
+					<p class="description">
+						<?php esc_html_e( 'Provider used when you click "Send to AI Agent" in the Review Queue.', 'pix-gallery-ratings' ); ?>
+					</p>
+				</td>
+			</tr>
+		<?php endif; ?>
 	</table>
 	<script>
 	(function() {
@@ -429,6 +473,15 @@ function pix_save_profile_fields( int $user_id ): void {
 	update_user_meta( $user_id, 'pix_max_rating', $normalized['max_rating'] );
 	update_user_meta( $user_id, 'pix_ma_mode', $normalized['ma_mode'] );
 	update_user_meta( $user_id, 'pix_ai_filter', isset( pix_get_ai_filter_modes()[ $ai_filter ] ) ? $ai_filter : 'all' );
+
+	if ( function_exists( 'pix_user_can_choose_ai_agent' ) && pix_user_can_choose_ai_agent( $user_id ) && isset( $_POST['pix_preferred_ai_agent'] ) ) {
+		$preferred_agent = sanitize_key( wp_unslash( $_POST['pix_preferred_ai_agent'] ) );
+		if ( '' === $preferred_agent ) {
+			delete_user_meta( $user_id, 'pix_preferred_ai_agent' );
+		} else {
+			update_user_meta( $user_id, 'pix_preferred_ai_agent', $preferred_agent );
+		}
+	}
 }
 add_action( 'personal_options_update', 'pix_save_profile_fields' );
 add_action( 'edit_user_profile_update', 'pix_save_profile_fields' );
@@ -466,6 +519,15 @@ function pix_handle_frontend_prefs_submission(): void {
 	update_user_meta( $user_id, 'pix_max_rating', $normalized['max_rating'] );
 	update_user_meta( $user_id, 'pix_ma_mode', $normalized['ma_mode'] );
 	update_user_meta( $user_id, 'pix_ai_filter', isset( pix_get_ai_filter_modes()[ $ai_filter ] ) ? $ai_filter : 'all' );
+
+	if ( function_exists( 'pix_user_can_choose_ai_agent' ) && pix_user_can_choose_ai_agent( $user_id ) && isset( $_POST['pix_preferred_ai_agent'] ) ) {
+		$preferred_agent = sanitize_key( wp_unslash( $_POST['pix_preferred_ai_agent'] ) );
+		if ( '' === $preferred_agent ) {
+			delete_user_meta( $user_id, 'pix_preferred_ai_agent' );
+		} else {
+			update_user_meta( $user_id, 'pix_preferred_ai_agent', $preferred_agent );
+		}
+	}
 
 	$redirect_url = wp_get_referer();
 	if ( ! $redirect_url ) {
@@ -655,6 +717,73 @@ function pix_render_frontend_prefs_shortcode(): string {
 						<?php endforeach; ?>
 					</div>
 				</fieldset>
+
+				<?php if ( function_exists( 'pix_user_can_choose_ai_agent' ) && pix_user_can_choose_ai_agent( (int) $user->ID ) ) : ?>
+					<?php
+					$user_ai_agent = pix_get_user_preferred_ai_agent( (int) $user->ID );
+					$site_agent    = pix_get_effective_ai_agent( 0, pix_get_site_default_ai_agent() );
+					$ai_providers  = pix_get_registered_ai_providers();
+					?>
+					<fieldset class="pix-prefs-subsection">
+						<legend class="pix-prefs-subhead"><?php esc_html_e( 'Default AI Classification Agent', 'pix-gallery-ratings' ); ?></legend>
+						<p class="pix-prefs-subdesc"><?php esc_html_e( 'Choose which configured WordPress AI Client provider runs when you click "Send to AI Agent" in the Review Queue.', 'pix-gallery-ratings' ); ?></p>
+						<div class="pix-radio-grid pix-ai-grid">
+							<label class="pix-radio-card <?php echo ( '' === $user_ai_agent ) ? 'is-selected' : ''; ?>">
+								<input
+									type="radio"
+									name="pix_preferred_ai_agent"
+									value=""
+									<?php checked( $user_ai_agent, '' ); ?>
+								/>
+								<span class="pix-radio-card-title"><?php esc_html_e( 'Site Default', 'pix-gallery-ratings' ); ?></span>
+								<span class="pix-radio-card-desc">
+									<?php
+									printf(
+										/* translators: %s: Current site default provider label */
+										esc_html__( 'Inherit site setting (%s).', 'pix-gallery-ratings' ),
+										esc_html( $site_agent['label'] )
+									);
+									?>
+								</span>
+							</label>
+
+							<label class="pix-radio-card <?php echo ( 'auto' === $user_ai_agent ) ? 'is-selected' : ''; ?>">
+								<input
+									type="radio"
+									name="pix_preferred_ai_agent"
+									value="auto"
+									<?php checked( $user_ai_agent, 'auto' ); ?>
+								/>
+								<span class="pix-radio-card-title"><?php esc_html_e( 'Auto (First Available)', 'pix-gallery-ratings' ); ?></span>
+								<span class="pix-radio-card-desc"><?php esc_html_e( 'Use the first ready AI provider registered with WordPress.', 'pix-gallery-ratings' ); ?></span>
+							</label>
+
+							<?php foreach ( $ai_providers as $prov ) : ?>
+								<?php $is_disabled = ! $prov['supported'] && $user_ai_agent !== $prov['id']; ?>
+								<label class="pix-radio-card <?php echo ( $user_ai_agent === $prov['id'] ) ? 'is-selected' : ''; ?><?php echo $is_disabled ? ' is-disabled' : ''; ?>">
+									<input
+										type="radio"
+										name="pix_preferred_ai_agent"
+										value="<?php echo esc_attr( $prov['id'] ); ?>"
+										<?php checked( $user_ai_agent, $prov['id'] ); ?>
+										<?php disabled( $is_disabled ); ?>
+									/>
+									<span class="pix-agent-status-pill <?php echo $prov['supported'] ? 'is-ready' : 'is-unconfigured'; ?>">
+										<?php echo $prov['supported'] ? esc_html__( 'Ready', 'pix-gallery-ratings' ) : esc_html__( 'Not configured', 'pix-gallery-ratings' ); ?>
+									</span>
+									<span class="pix-radio-card-title"><?php echo esc_html( $prov['label'] ); ?></span>
+									<span class="pix-radio-card-desc">
+										<?php
+										echo $prov['supported']
+											? esc_html__( 'Available for artwork reclassification.', 'pix-gallery-ratings' )
+											: esc_html__( 'Configure credentials in Settings → Connectors.', 'pix-gallery-ratings' );
+										?>
+									</span>
+								</label>
+							<?php endforeach; ?>
+						</div>
+					</fieldset>
+				<?php endif; ?>
 			</section>
 
 			<div class="pix-prefs-actions">

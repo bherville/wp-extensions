@@ -76,9 +76,23 @@
 			dirty: false,
 			busy: false,
 			loading: false,
-			geminiProgress: null,
+			selectedProvider: (cfg.aiProvider && cfg.aiProvider.id) ? cfg.aiProvider.id : 'auto',
+			aiProgress: null,
 			explicitModal: null
 		};
+
+		function getActiveProviderLabel() {
+			var list = Array.isArray(cfg.aiProviders) ? cfg.aiProviders : [];
+			for (var i = 0; i < list.length; i++) {
+				if (list[i].id === state.selectedProvider) {
+					return list[i].label || list[i].id;
+				}
+			}
+			if (cfg.aiProvider && cfg.aiProvider.label) {
+				return cfg.aiProvider.label;
+			}
+			return 'AI Agent';
+		}
 
 		var toastContainer = el('div', { className: 'pix-review-toasts', 'aria-live': 'polite' });
 		document.body.appendChild(toastContainer);
@@ -340,12 +354,12 @@
 			return false;
 		}
 
-		function requestGeminiReclassify(targetItems) {
+		function requestAiReclassify(targetItems) {
 			if (state.busy || !Array.isArray(targetItems) || !targetItems.length) {
 				return;
 			}
-			if (!cfg.geminiAvailable) {
-				showToast('Google Gemini provider is not active. Activate "AI Provider for Google" in WP Admin.', 'error');
+			if (!cfg.aiAvailable) {
+				showToast('No AI provider is active. Configure a provider in WP Admin → Settings → Connectors.', 'error');
 				return;
 			}
 
@@ -369,30 +383,31 @@
 				return;
 			}
 
-			runGeminiReclassify(targetItems, false);
+			runAiReclassify(targetItems, false);
 		}
 
-		function runGeminiReclassify(items, confirmExplicit) {
+		function runAiReclassify(items, confirmExplicit) {
 			if (!items.length || state.busy) {
 				return;
 			}
 			state.explicitModal = null;
 			state.busy = true;
+			var providerLabel = getActiveProviderLabel();
 			var updatedCount = 0;
 			var errors = [];
 
 			function processNext(idx) {
 				if (idx >= items.length) {
 					state.busy = false;
-					state.geminiProgress = null;
+					state.aiProgress = null;
 					if (updatedCount > 0) {
-						showToast('Reclassified ' + updatedCount + ' artwork' + (updatedCount === 1 ? '' : 's') + ' with Gemini!', 'success');
+						showToast('Reclassified ' + updatedCount + ' artwork' + (updatedCount === 1 ? '' : 's') + ' with ' + providerLabel + '!', 'success');
 					}
 					if (errors.length > 0) {
 						var firstErr = errors[0];
 						showToast(
 							errors.length === 1
-								? ('Gemini failed for "' + (firstErr.title || 'artwork') + '": ' + firstErr.reason)
+								? (providerLabel + ' failed for "' + (firstErr.title || 'artwork') + '": ' + firstErr.reason)
 								: (errors.length + ' failed — ' + firstErr.reason),
 							'error'
 						);
@@ -402,18 +417,23 @@
 				}
 
 				var currentItem = items[idx];
-				state.geminiProgress = {
+				state.aiProgress = {
 					current: idx + 1,
 					total: items.length,
-					label: currentItem.title || ('Post #' + currentItem.id)
+					label: currentItem.title || ('Post #' + currentItem.id),
+					providerLabel: providerLabel
 				};
 				render();
 
 				apiRequest('/reclassify', 'POST', {
 					post_ids: [currentItem.id],
-					confirm_explicit: Boolean(confirmExplicit)
+					confirm_explicit: Boolean(confirmExplicit),
+					provider: state.selectedProvider || 'auto'
 				})
 					.then(function (data) {
+						if (data && data.provider_label) {
+							providerLabel = data.provider_label;
+						}
 						if (data && typeof data.remaining_count === 'number') {
 							syncHeaderCount(data.remaining_count);
 						}
@@ -528,6 +548,23 @@
 				el('option', { value: 'desc', text: 'Newest First', selected: state.filters.order === 'desc' })
 			]);
 
+			var availableProviders = Array.isArray(cfg.aiProviders) ? cfg.aiProviders : [];
+			var providerSelect = availableProviders.length >= 2
+				? el('select', {
+					className: 'pix-review-select',
+					'aria-label': 'AI classification agent',
+					title: 'Choose AI provider for reclassification',
+					onChange: function (e) {
+						state.selectedProvider = e.target.value;
+						render();
+					}
+				}, [el('option', { value: 'auto', text: 'AI: Auto', selected: state.selectedProvider === 'auto' })].concat(
+					availableProviders.map(function (p) {
+						return el('option', { value: p.id, text: 'AI: ' + p.label, selected: state.selectedProvider === p.id });
+					})
+				))
+				: null;
+
 			return el('div', { className: 'pix-review-toolbar' }, [
 				el('div', { className: 'pix-review-toolbar-left' }, [
 					el('h1', { className: 'pix-review-title' }, [
@@ -559,6 +596,7 @@
 					])
 				]),
 				el('div', { className: 'pix-review-toolbar-right' }, [
+					providerSelect,
 					ratingSelect,
 					originSelect,
 					orderSelect,
@@ -702,16 +740,17 @@
 				onClick: function () { handleSaveDraft(); }
 			});
 
-			var geminiBtn = el('button', {
+			var activeLabel = getActiveProviderLabel();
+			var aiBtn = el('button', {
 				type: 'button',
 				className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
-				disabled: state.busy || !cfg.geminiAvailable,
-				title: cfg.geminiAvailable
-					? 'Send image and metadata to Google Gemini to reclassify'
-					: 'Activate and configure AI Provider for Google in WP Admin to enable',
-				text: state.geminiProgress ? 'Gemini…' : '✨ Send to Gemini',
+				disabled: state.busy || !cfg.aiAvailable,
+				title: cfg.aiAvailable
+					? ('Send image and metadata to ' + activeLabel + ' to reclassify')
+					: 'Install and configure an AI provider in Settings → Connectors to enable',
+				text: state.aiProgress ? 'Classifying…' : '✨ Send to AI Agent',
 				onClick: function () {
-					requestGeminiReclassify([item]);
+					requestAiReclassify([item]);
 				}
 			});
 
@@ -773,7 +812,7 @@
 						onClick: function () { handleTrash([item.id]); }
 					}),
 					saveBtn,
-					geminiBtn,
+					aiBtn,
 					approveBtn
 				])
 			]);
@@ -1068,12 +1107,12 @@
 					el('button', {
 						type: 'button',
 						className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
-						disabled: !selectedList.length || state.busy || !cfg.geminiAvailable,
-						title: cfg.geminiAvailable
-							? 'Send selected artwork(s) to Google Gemini to reclassify'
-							: 'Activate and configure AI Provider for Google in WP Admin to enable',
-						text: '✨ Send to Gemini (' + selectedList.length + ')',
-						onClick: function () { requestGeminiReclassify(selectedItems); }
+						disabled: !selectedList.length || state.busy || !cfg.aiAvailable,
+						title: cfg.aiAvailable
+							? ('Send selected artwork(s) to ' + getActiveProviderLabel() + ' to reclassify')
+							: 'Install and configure an AI provider in Settings → Connectors to enable',
+						text: '✨ Send to AI Agent (' + selectedList.length + ')',
+						onClick: function () { requestAiReclassify(selectedItems); }
 					}),
 					el('button', {
 						type: 'button',
@@ -1168,12 +1207,12 @@
 						el('button', {
 							type: 'button',
 							className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
-							disabled: state.busy || !cfg.geminiAvailable,
-							title: cfg.geminiAvailable
-								? 'Reclassify with Google Gemini'
-								: 'Activate AI Provider for Google in WP Admin to enable',
-							text: '✨ Gemini',
-							onClick: function () { requestGeminiReclassify([item]); }
+							disabled: state.busy || !cfg.aiAvailable,
+							title: cfg.aiAvailable
+								? ('Reclassify with ' + getActiveProviderLabel())
+								: 'Configure an AI provider in Settings → Connectors to enable',
+							text: '✨ AI Agent',
+							onClick: function () { requestAiReclassify([item]); }
 						}),
 						el('button', {
 							type: 'button',
@@ -1189,16 +1228,16 @@
 			return el('div', { style: 'display:flex;flex-direction:column;gap:14px;' }, [bulkBar, grid]);
 		}
 
-		function renderGeminiBanner() {
-			if (!state.geminiProgress) {
+		function renderAiBanner() {
+			if (!state.aiProgress) {
 				return null;
 			}
-			var p = state.geminiProgress;
+			var p = state.aiProgress;
 			var pct = Math.round((p.current / Math.max(1, p.total)) * 100);
 			return el('div', { className: 'pix-review-gemini-banner', role: 'status' }, [
 				el('span', {
 					className: 'pix-review-gemini-banner-text',
-					text: '✨ Sending to Gemini (' + p.current + ' of ' + p.total + '): ' + p.label + '…'
+					text: '✨ Sending to ' + (p.providerLabel || getActiveProviderLabel()) + ' (' + p.current + ' of ' + p.total + '): ' + p.label + '…'
 				}),
 				el('div', { className: 'pix-review-progress-track' }, [
 					el('div', { className: 'pix-review-progress-fill is-gemini', style: 'width:' + pct + '%' })
@@ -1214,14 +1253,15 @@
 			var explicitCount = modal.explicitItems.length;
 			var totalCount = modal.targetItems.length;
 			var safeCount = modal.safeItems.length;
+			var providerLabel = getActiveProviderLabel();
 
 			var heading = explicitCount === 1
-				? 'Send explicit artwork to Google Gemini?'
-				: 'Send ' + explicitCount + ' explicit artworks to Google Gemini?';
+				? ('Send explicit artwork to ' + providerLabel + '?')
+				: ('Send ' + explicitCount + ' explicit artworks to ' + providerLabel + '?');
 
 			var description = totalCount === 1
-				? 'This artwork is currently tagged MA (Explicit). Sending explicit imagery to Google Gemini may trigger safety blocks or violate provider content policies.'
-				: explicitCount + ' of the ' + totalCount + ' selected artworks are tagged MA (Explicit). Sending explicit imagery to Google Gemini may trigger safety blocks or violate provider content policies.';
+				? ('This artwork is currently tagged MA (Explicit). Sending explicit imagery to ' + providerLabel + ' may trigger safety blocks or violate provider content policies.')
+				: (explicitCount + ' of the ' + totalCount + ' selected artworks are tagged MA (Explicit). Sending explicit imagery to ' + providerLabel + ' may trigger safety blocks or violate provider content policies.');
 
 			var listNodes = modal.explicitItems.slice(0, 5).map(function (it) {
 				return el('li', { text: it.title || ('Post #' + it.id) });
@@ -1262,15 +1302,15 @@
 							type: 'button',
 							className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
 							text: 'Skip Explicit & Send Others (' + safeCount + ')',
-							onClick: function () { runGeminiReclassify(modal.safeItems, false); }
+							onClick: function () { runAiReclassify(modal.safeItems, false); }
 						}) : null,
 						el('button', {
 							type: 'button',
 							className: 'pix-review-btn pix-review-btn-danger pix-review-btn-sm',
 							text: safeCount > 0
 								? 'Send All Including Explicit (' + totalCount + ')'
-								: 'Send to Gemini Anyway',
-							onClick: function () { runGeminiReclassify(modal.targetItems, true); }
+								: 'Send to AI Agent Anyway',
+							onClick: function () { runAiReclassify(modal.targetItems, true); }
 						})
 					])
 				])
@@ -1282,7 +1322,7 @@
 				root.removeChild(root.firstChild);
 			}
 			root.appendChild(renderToolbar());
-			var banner = renderGeminiBanner();
+			var banner = renderAiBanner();
 			if (banner) {
 				root.appendChild(banner);
 			}

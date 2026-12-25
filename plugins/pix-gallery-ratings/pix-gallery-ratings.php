@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.6.0
+ * Version:           1.7.0
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.6.0' );
+define( 'PIX_RATINGS_VERSION', '1.7.0' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
@@ -27,7 +27,7 @@ require_once PIX_RATINGS_DIR . 'includes/privacy.php';
 require_once PIX_RATINGS_DIR . 'includes/generation-meta.php';
 require_once PIX_RATINGS_DIR . 'includes/bookmarks.php';
 require_once PIX_RATINGS_DIR . 'includes/review-queue.php';
-require_once PIX_RATINGS_DIR . 'includes/gemini-reclassify.php';
+require_once PIX_RATINGS_DIR . 'includes/ai-reclassify.php';
 require_once PIX_RATINGS_DIR . 'includes/github-updater.php';
 
 /**
@@ -184,7 +184,18 @@ function pix_ratings_enqueue_assets(): void {
 			true
 		);
 
-		$prefs = pix_get_effective_prefs();
+		$prefs           = pix_get_effective_prefs();
+		$effective_agent = pix_get_effective_ai_agent( get_current_user_id() );
+		$supported_list  = array();
+		foreach ( pix_get_registered_ai_providers() as $prov ) {
+			if ( ! empty( $prov['supported'] ) ) {
+				$supported_list[] = array(
+					'id'    => $prov['id'],
+					'label' => $prov['label'],
+				);
+			}
+		}
+
 		wp_localize_script(
 			'pix-review',
 			'pixReviewConfig',
@@ -193,8 +204,11 @@ function pix_ratings_enqueue_assets(): void {
 				'nonce'           => wp_create_nonce( 'wp_rest' ),
 				'homeUrl'         => esc_url_raw( home_url( '/' ) ),
 				'adminPendingUrl' => esc_url_raw( admin_url( 'edit.php?post_status=pending&post_type=post' ) ),
+				'connectorsUrl'   => esc_url_raw( admin_url( 'options-general.php?page=pix-gallery-ratings' ) ),
 				'defaultBlurMa'   => ( 'blur' === $prefs['ma_mode'] ),
-				'geminiAvailable' => pix_is_gemini_available(),
+				'aiAvailable'     => $effective_agent['available'],
+				'aiProvider'      => $effective_agent,
+				'aiProviders'     => $supported_list,
 				'initialQueue'    => pix_query_review_queue( array( 'order' => 'asc', 'per_page' => 50, 'page' => 1 ) ),
 			)
 		);

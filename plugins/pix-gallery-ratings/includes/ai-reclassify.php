@@ -1,30 +1,155 @@
 <?php
 /**
- * Gemini artwork reclassification via WordPress AI Client (wp_ai_client_prompt).
+ * Provider-agnostic AI artwork reclassification via WordPress AI Client (wp_ai_client_prompt).
+ *
+ * Automatically discovers any installed and configured WordPress AI Client provider
+ * (Google/Gemini, Anthropic/Claude, OpenAI/ChatGPT, OpenRouter, Ollama, etc.).
  *
  * @package pix-gallery-ratings
  */
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_GEMINI_MAX_IMAGE_BYTES', 10 * 1024 * 1024 );
+define( 'PIX_AI_MAX_IMAGE_BYTES', 10 * 1024 * 1024 );
 
 /**
- * Determine whether the Google Gemini provider is registered and ready in WP AI Client.
+ * Map known WordPress AI Client provider IDs to human-friendly labels.
  */
-function pix_is_gemini_available(): bool {
+function pix_get_ai_provider_friendly_label( string $provider_id, string $fallback_name = '' ): string {
+	$map = array(
+		'google'     => 'Google (Gemini)',
+		'anthropic'  => 'Anthropic (Claude)',
+		'openai'     => 'OpenAI (ChatGPT)',
+		'openrouter' => 'OpenRouter',
+		'ollama'     => 'Ollama',
+		'azure'      => 'Azure OpenAI',
+		'mistral'    => 'Mistral',
+		'xai'        => 'xAI (Grok)',
+	);
+
+	$key = sanitize_key( $provider_id );
+	if ( isset( $map[ $key ] ) ) {
+		return $map[ $key ];
+	}
+
+	return '' !== trim( $fallback_name ) ? trim( $fallback_name ) : ucfirst( $key );
+}
+
+/**
+ * Discover all registered WordPress AI Client providers and whether each is ready to use.
+ *
+ * @return array<int, array{id: string, name: string, label: string, configured: bool, supported: bool}>
+ */
+function pix_get_registered_ai_providers(): array {
+	if ( ! function_exists( 'wp_ai_client_prompt' ) || ! class_exists( '\WordPress\AiClient\AiClient' ) ) {
+		return array();
+	}
+
+	$providers = array();
+	try {
+		$registry = \WordPress\AiClient\AiClient::defaultRegistry();
+		foreach ( $registry->getRegisteredProviderIds() as $provider_id ) {
+			$id = sanitize_key( (string) $provider_id );
+			if ( '' === $id ) {
+				continue;
+			}
+
+			$name = $id;
+			try {
+				$class_name = $registry->getProviderClassName( $id );
+				if ( is_string( $class_name ) && method_exists( $class_name, 'metadata' ) ) {
+					$meta = $class_name::metadata();
+					if ( is_object( $meta ) && method_exists( $meta, 'getName' ) ) {
+						$name = (string) $meta->getName();
+					}
+				}
+			} catch ( \Throwable $e ) {
+				$name = ucfirst( $id );
+			}
+
+			$configured = false;
+			$supported  = false;
+			try {
+				$configured = (bool) $registry->isProviderConfigured( $id );
+				if ( $configured ) {
+					$supported = (bool) wp_ai_client_prompt( 'ping' )
+						->using_provider( $id )
+						->is_supported_for_text_generation();
+				}
+			} catch ( \Throwable $e ) {
+				$supported = false;
+			}
+
+			$providers[] = array(
+				'id'         => $id,
+				'name'       => $name,
+				'label'      => pix_get_ai_provider_friendly_label( $id, $name ),
+				'configured' => $configured,
+				'supported'  => $supported,
+			);
+		}
+	} catch ( \Throwable $e ) {
+		return array();
+	}
+
+	return $providers;
+}
+
+/**
+ * Return the site-wide default AI agent provider ID (default: 'auto').
+ */
+function pix_get_site_default_ai_agent(): string {
+	$val = sanitize_key( (string) get_option( 'pix_default_ai_agent', 'auto' ) );
+	return '' !== $val ? $val : 'auto';
+}
+
+/**
+ * Return a user's preferred AI agent provider ID ('' = inherit site default).
+ */
+function pix_get_user_preferred_ai_agent( ?int $user_id = null ): string {
+	if ( null === $user_id ) {
+		$user_id = get_current_user_id();
+	}
+	if ( $user_id <= 0 ) {
+		return '';
+	}
+
+	return sanitize_key( (string) get_user_meta( $user_id, 'pix_preferred_ai_agent', true ) );
+}
+
+/**
+ * Determine whether the current user can select an AI classification agent.
+ */
+function pix_user_can_choose_ai_agent( int $user_id ): bool {
+	if ( $user_id <= 0 ) {
+		return false;
+	}
+
+	return user_can( $user_id, 'pix_approve_artworks' ) || user_can( $user_id, 'manage_options' );
+}
+
+/**
+ * Determine whether a specific provider (or any provider when 'auto') is available.
+ */
+function pix_is_ai_agent_available( ?string $provider_id = null ): bool {
 	if ( ! function_exists( 'wp_ai_client_prompt' ) || ! class_exists( '\WordPress\AiClient\AiClient' ) ) {
 		return false;
 	}
 
+	$id = sanitize_key( (string) $provider_id );
+
 	try {
+		if ( '' === $id || 'auto' === $id ) {
+			return (bool) wp_ai_client_prompt( 'ping' )->is_supported_for_text_generation();
+		}
+
 		$registry = \WordPress\AiClient\AiClient::defaultRegistry();
-		if ( ! $registry->hasProvider( 'google' ) ) {
+		if ( ! $registry->hasProvider( $id ) ) {
 			return false;
 		}
 
 		return (bool) wp_ai_client_prompt( 'ping' )
-			->using_provider( 'google' )
+			->using_provider( $id )
 			->is_supported_for_text_generation();
 	} catch ( \Throwable $e ) {
 		return false;
@@ -32,9 +157,75 @@ function pix_is_gemini_available(): bool {
 }
 
 /**
- * Validate and normalize an image MIME type for inline Gemini data URIs.
+ * Resolve the effective AI agent for a user (override -> user pref -> site default -> auto).
+ *
+ * @return array{id: string, label: string, available: bool}
  */
-function pix_normalize_gemini_image_mime( string $mime ): string {
+function pix_get_effective_ai_agent( ?int $user_id = null, ?string $override = null ): array {
+	if ( null === $user_id ) {
+		$user_id = get_current_user_id();
+	}
+
+	$providers  = pix_get_registered_ai_providers();
+	$by_id      = array();
+	$supported  = array();
+	foreach ( $providers as $p ) {
+		$by_id[ $p['id'] ] = $p;
+		if ( $p['supported'] ) {
+			$supported[] = $p;
+		}
+	}
+
+	$override_id = sanitize_key( (string) $override );
+	$user_pref   = pix_get_user_preferred_ai_agent( $user_id );
+	$site_pref   = pix_get_site_default_ai_agent();
+
+	$chosen = '' !== $override_id
+		? $override_id
+		: ( '' !== $user_pref ? $user_pref : $site_pref );
+
+	if ( 'auto' !== $chosen && isset( $by_id[ $chosen ] ) && $by_id[ $chosen ]['supported'] ) {
+		return array(
+			'id'        => $chosen,
+			'label'     => $by_id[ $chosen ]['label'],
+			'available' => true,
+		);
+	}
+
+	if ( 1 === count( $supported ) ) {
+		return array(
+			'id'        => $supported[0]['id'],
+			'label'     => $supported[0]['label'],
+			'available' => true,
+		);
+	}
+
+	if ( count( $supported ) > 1 ) {
+		return array(
+			'id'        => 'auto',
+			'label'     => __( 'AI Agent (Auto)', 'pix-gallery-ratings' ),
+			'available' => true,
+		);
+	}
+
+	return array(
+		'id'        => 'auto',
+		'label'     => __( 'AI Agent', 'pix-gallery-ratings' ),
+		'available' => false,
+	);
+}
+
+/**
+ * Backward-compatible helper for callers checking specifically for Google Gemini.
+ */
+function pix_is_gemini_available(): bool {
+	return pix_is_ai_agent_available( 'google' );
+}
+
+/**
+ * Validate and normalize an image MIME type for inline AI data URIs.
+ */
+function pix_normalize_ai_image_mime( string $mime ): string {
 	$mime    = strtolower( trim( explode( ';', $mime )[0] ) );
 	$allowed = array( 'image/jpeg', 'image/png', 'image/webp', 'image/gif' );
 
@@ -48,8 +239,8 @@ function pix_normalize_gemini_image_mime( string $mime ): string {
 /**
  * Load a post's featured image as an inline base64 data URI.
  *
- * GoogleProvider converts http(s) URLs into fileData.fileUri, which fails for
- * non-Google URLs, so inline data URIs ensure GoogleProvider uses inlineData.
+ * Inline data URIs work uniformly across Google/Gemini, Anthropic/Claude,
+ * OpenAI/ChatGPT, OpenRouter, and local providers without requiring public URLs.
  *
  * @return array{data_uri: string, mime_type: string}|WP_Error
  */
@@ -67,7 +258,6 @@ function pix_load_post_image_data_uri( int $post_id ) {
 	$bytes           = '';
 	$mime            = '';
 
-	// Attempt to read the local file first when it exists on disk.
 	$base_file = get_attached_file( $thumb_id );
 	if ( is_string( $base_file ) && '' !== $base_file ) {
 		$meta     = wp_get_attachment_metadata( $thumb_id );
@@ -83,12 +273,12 @@ function pix_load_post_image_data_uri( int $post_id ) {
 
 			if ( '' !== $candidate && is_file( $candidate ) && is_readable( $candidate ) ) {
 				$file_size = filesize( $candidate );
-				if ( false !== $file_size && $file_size > 0 && $file_size <= PIX_GEMINI_MAX_IMAGE_BYTES ) {
+				if ( false !== $file_size && $file_size > 0 && $file_size <= PIX_AI_MAX_IMAGE_BYTES ) {
 					$contents = file_get_contents( $candidate ); // phpcs:ignore WordPress.WP.AlternativeFunctions.file_get_contents_file_get_contents
 					if ( is_string( $contents ) && '' !== $contents ) {
 						$bytes = $contents;
 						if ( 'full' !== $size && isset( $meta['sizes'][ $size ]['mime-type'] ) ) {
-							$mime = pix_normalize_gemini_image_mime( (string) $meta['sizes'][ $size ]['mime-type'] );
+							$mime = pix_normalize_ai_image_mime( (string) $meta['sizes'][ $size ]['mime-type'] );
 						}
 						break;
 					}
@@ -149,7 +339,7 @@ function pix_load_post_image_data_uri( int $post_id ) {
 		}
 
 		$bytes = (string) wp_remote_retrieve_body( $response );
-		$mime  = pix_normalize_gemini_image_mime( (string) wp_remote_retrieve_header( $response, 'content-type' ) );
+		$mime  = pix_normalize_ai_image_mime( (string) wp_remote_retrieve_header( $response, 'content-type' ) );
 	}
 
 	if ( '' === $bytes ) {
@@ -160,10 +350,10 @@ function pix_load_post_image_data_uri( int $post_id ) {
 		);
 	}
 
-	if ( strlen( $bytes ) > PIX_GEMINI_MAX_IMAGE_BYTES ) {
+	if ( strlen( $bytes ) > PIX_AI_MAX_IMAGE_BYTES ) {
 		return new WP_Error(
 			'pix_image_too_large',
-			__( 'The artwork image exceeds the 10 MB limit for Gemini reclassification.', 'pix-gallery-ratings' ),
+			__( 'The artwork image exceeds the 10 MB limit for AI reclassification.', 'pix-gallery-ratings' ),
 			array( 'status' => 400 )
 		);
 	}
@@ -171,18 +361,18 @@ function pix_load_post_image_data_uri( int $post_id ) {
 	if ( '' === $mime && function_exists( 'getimagesizefromstring' ) ) {
 		$info = @getimagesizefromstring( $bytes ); // phpcs:ignore WordPress.PHP.NoSilencedErrors.Discouraged
 		if ( is_array( $info ) && isset( $info['mime'] ) ) {
-			$mime = pix_normalize_gemini_image_mime( (string) $info['mime'] );
+			$mime = pix_normalize_ai_image_mime( (string) $info['mime'] );
 		}
 	}
 
 	if ( '' === $mime ) {
-		$mime = pix_normalize_gemini_image_mime( (string) get_post_mime_type( $thumb_id ) );
+		$mime = pix_normalize_ai_image_mime( (string) get_post_mime_type( $thumb_id ) );
 	}
 
 	if ( '' === $mime ) {
 		return new WP_Error(
 			'pix_unsupported_mime',
-			__( 'Unsupported image format. Gemini accepts JPEG, PNG, WebP, or GIF.', 'pix-gallery-ratings' ),
+			__( 'Unsupported image format. AI providers accept JPEG, PNG, WebP, or GIF.', 'pix-gallery-ratings' ),
 			array( 'status' => 400 )
 		);
 	}
@@ -194,31 +384,31 @@ function pix_load_post_image_data_uri( int $post_id ) {
 }
 
 /**
- * Filter and normalize tags returned by Gemini.
+ * Filter and normalize tags returned by an AI provider.
  *
- * @param array<int, mixed> $raw_tags Raw tag strings from Gemini JSON.
+ * @param array<int, mixed> $raw_tags Raw tag strings from AI JSON.
  * @return array<int, string>
  */
-function pix_sanitize_gemini_tags( array $raw_tags ): array {
+function pix_sanitize_ai_tags( array $raw_tags ): array {
 	$boilerplate = array(
-		'masterpiece'        => true,
-		'best-quality'       => true,
-		'good-quality'       => true,
-		'newest'             => true,
-		'highres'            => true,
-		'absurdres'          => true,
-		'very-awa'           => true,
-		'very-aesthetic'     => true,
-		'ultra-detailed'     => true,
-		'extremely-detailed' => true,
-		'score-9'            => true,
-		'score-8-up'         => true,
-		'score-7-up'         => true,
-		'source-anime'       => true,
-		'rating-safe'        => true,
-		'rating-sensitive'   => true,
+		'masterpiece'         => true,
+		'best-quality'        => true,
+		'good-quality'        => true,
+		'newest'              => true,
+		'highres'             => true,
+		'absurdres'           => true,
+		'very-awa'            => true,
+		'very-aesthetic'      => true,
+		'ultra-detailed'      => true,
+		'extremely-detailed'  => true,
+		'score-9'             => true,
+		'score-8-up'          => true,
+		'score-7-up'          => true,
+		'source-anime'        => true,
+		'rating-safe'         => true,
+		'rating-sensitive'    => true,
 		'rating-questionable' => true,
-		'rating-explicit'    => true,
+		'rating-explicit'     => true,
 	);
 
 	$clean = array();
@@ -248,15 +438,16 @@ function pix_sanitize_gemini_tags( array $raw_tags ): array {
 }
 
 /**
- * Reclassify a pending artwork post using Google Gemini via wp_ai_client_prompt().
+ * Reclassify a pending artwork post using the resolved WordPress AI Client provider.
  *
- * @return array<string, mixed>|WP_Error
+ * @return array{item: array<string, mixed>, provider_id: string, provider_label: string}|WP_Error
  */
-function pix_reclassify_post_with_gemini( int $post_id ) {
-	if ( ! pix_is_gemini_available() ) {
+function pix_reclassify_post_with_ai( int $post_id, ?string $provider_override = null ) {
+	$effective = pix_get_effective_ai_agent( get_current_user_id(), $provider_override );
+	if ( ! $effective['available'] ) {
 		return new WP_Error(
-			'pix_gemini_unavailable',
-			__( 'Google Gemini provider is not active or configured.', 'pix-gallery-ratings' ),
+			'pix_ai_unavailable',
+			__( 'No AI provider is active or configured. Install and configure an AI provider in Settings → Connectors.', 'pix-gallery-ratings' ),
 			array( 'status' => 503 )
 		);
 	}
@@ -312,7 +503,7 @@ function pix_reclassify_post_with_gemini( int $post_id ) {
 		}
 	}
 
-	// Gather top 60 existing tags so Gemini reuses established vocabulary.
+	// Gather top 60 existing tags so the AI agent reuses established vocabulary.
 	$existing_tags = array();
 	$top_tags      = get_terms(
 		array(
@@ -446,19 +637,24 @@ function pix_reclassify_post_with_gemini( int $post_id ) {
 	);
 
 	try {
-		$raw_text = wp_ai_client_prompt( implode( "\n", $context_lines ) )
+		$builder = wp_ai_client_prompt( implode( "\n", $context_lines ) )
 			->using_system_instruction( $system_instruction )
 			->with_file( $image_data['data_uri'], $image_data['mime_type'] )
-			->using_provider( 'google' )
 			->using_temperature( 0.2 )
-			->as_json_response( $schema )
-			->generate_text();
+			->as_json_response( $schema );
+
+		if ( '' !== $effective['id'] && 'auto' !== $effective['id'] ) {
+			$builder = $builder->using_provider( $effective['id'] );
+		}
+
+		$raw_text = $builder->generate_text();
 	} catch ( \Throwable $e ) {
 		return new WP_Error(
-			'pix_gemini_exception',
+			'pix_ai_exception',
 			sprintf(
-				/* translators: %s: Exception message */
-				__( 'Gemini request failed: %s', 'pix-gallery-ratings' ),
+				/* translators: 1: Provider label, 2: Exception message */
+				__( '%1$s request failed: %2$s', 'pix-gallery-ratings' ),
+				$effective['label'],
 				$e->getMessage()
 			),
 			array( 'status' => 502 )
@@ -467,10 +663,11 @@ function pix_reclassify_post_with_gemini( int $post_id ) {
 
 	if ( is_wp_error( $raw_text ) ) {
 		return new WP_Error(
-			'pix_gemini_error',
+			'pix_ai_error',
 			sprintf(
-				/* translators: %s: AI error message */
-				__( 'Gemini could not classify this artwork: %s', 'pix-gallery-ratings' ),
+				/* translators: 1: Provider label, 2: AI error message */
+				__( '%1$s could not classify this artwork: %2$s', 'pix-gallery-ratings' ),
+				$effective['label'],
 				$raw_text->get_error_message()
 			),
 			array( 'status' => 502 )
@@ -485,8 +682,12 @@ function pix_reclassify_post_with_gemini( int $post_id ) {
 	$decoded = json_decode( $json_str, true );
 	if ( ! is_array( $decoded ) ) {
 		return new WP_Error(
-			'pix_gemini_invalid_json',
-			__( 'Gemini returned an invalid JSON classification response.', 'pix-gallery-ratings' ),
+			'pix_ai_invalid_json',
+			sprintf(
+				/* translators: %s: Provider label */
+				__( '%s returned an invalid JSON classification response.', 'pix-gallery-ratings' ),
+				$effective['label']
+			),
 			array( 'status' => 502 )
 		);
 	}
@@ -534,7 +735,7 @@ function pix_reclassify_post_with_gemini( int $post_id ) {
 	}
 
 	if ( isset( $decoded['tags'] ) && is_array( $decoded['tags'] ) ) {
-		$sanitized_tags = pix_sanitize_gemini_tags( $decoded['tags'] );
+		$sanitized_tags = pix_sanitize_ai_tags( $decoded['tags'] );
 		if ( ! empty( $sanitized_tags ) ) {
 			$edits['tags'] = $sanitized_tags;
 		}
@@ -542,8 +743,12 @@ function pix_reclassify_post_with_gemini( int $post_id ) {
 
 	if ( empty( $edits ) ) {
 		return new WP_Error(
-			'pix_gemini_empty_result',
-			__( 'Gemini did not return any usable classification fields.', 'pix-gallery-ratings' ),
+			'pix_ai_empty_result',
+			sprintf(
+				/* translators: %s: Provider label */
+				__( '%s did not return any usable classification fields.', 'pix-gallery-ratings' ),
+				$effective['label']
+			),
 			array( 'status' => 502 )
 		);
 	}
@@ -554,13 +759,35 @@ function pix_reclassify_post_with_gemini( int $post_id ) {
 	}
 
 	$updated_post = get_post( $post_id );
-	return $updated_post instanceof WP_Post ? pix_serialize_review_item( $updated_post ) : new WP_Error( 'pix_invalid_post', __( 'Artwork not found.', 'pix-gallery-ratings' ), array( 'status' => 404 ) );
+	if ( ! $updated_post instanceof WP_Post ) {
+		return new WP_Error( 'pix_invalid_post', __( 'Artwork not found.', 'pix-gallery-ratings' ), array( 'status' => 404 ) );
+	}
+
+	return array(
+		'item'           => pix_serialize_review_item( $updated_post ),
+		'provider_id'    => $effective['id'],
+		'provider_label' => $effective['label'],
+	);
+}
+
+/**
+ * Backward-compatible wrapper delegating to Google provider.
+ *
+ * @return array<string, mixed>|WP_Error
+ */
+function pix_reclassify_post_with_gemini( int $post_id ) {
+	$res = pix_reclassify_post_with_ai( $post_id, 'google' );
+	if ( is_wp_error( $res ) ) {
+		return $res;
+	}
+
+	return $res['item'];
 }
 
 /**
  * Register REST endpoint: POST /wp-json/pix/v1/review/reclassify.
  */
-function pix_register_gemini_reclassify_route(): void {
+function pix_register_ai_reclassify_route(): void {
 	register_rest_route(
 		'pix/v1',
 		'/review/reclassify',
@@ -581,12 +808,18 @@ function pix_register_gemini_reclassify_route(): void {
 					'default'           => false,
 					'sanitize_callback' => 'rest_sanitize_boolean',
 				),
+				'provider'         => array(
+					'required'          => false,
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_key',
+				),
 			),
 			'callback'            => 'pix_rest_review_reclassify',
 		)
 	);
 }
-add_action( 'rest_api_init', 'pix_register_gemini_reclassify_route' );
+add_action( 'rest_api_init', 'pix_register_ai_reclassify_route' );
 
 /**
  * REST handler: POST /pix/v1/review/reclassify.
@@ -594,10 +827,13 @@ add_action( 'rest_api_init', 'pix_register_gemini_reclassify_route' );
  * @return WP_REST_Response|WP_Error
  */
 function pix_rest_review_reclassify( WP_REST_Request $request ) {
-	if ( ! pix_is_gemini_available() ) {
+	$provider_param = sanitize_key( (string) $request->get_param( 'provider' ) );
+	$effective      = pix_get_effective_ai_agent( get_current_user_id(), $provider_param );
+
+	if ( ! $effective['available'] ) {
 		return new WP_Error(
-			'pix_gemini_unavailable',
-			__( 'Google Gemini provider is not active or configured.', 'pix-gallery-ratings' ),
+			'pix_ai_unavailable',
+			__( 'No AI provider is active or configured. Install and configure an AI provider in Settings → Connectors.', 'pix-gallery-ratings' ),
 			array( 'status' => 503 )
 		);
 	}
@@ -638,12 +874,16 @@ function pix_rest_review_reclassify( WP_REST_Request $request ) {
 				'id'     => $post_id,
 				'title'  => $title,
 				'code'   => 'explicit_confirmation_required',
-				'reason' => __( 'Explicit (MA) artwork requires confirmation before sending to Gemini.', 'pix-gallery-ratings' ),
+				'reason' => sprintf(
+					/* translators: %s: Provider label */
+					__( 'Explicit (MA) artwork requires confirmation before sending to %s.', 'pix-gallery-ratings' ),
+					$effective['label']
+				),
 			);
 			continue;
 		}
 
-		$res = pix_reclassify_post_with_gemini( $post_id );
+		$res = pix_reclassify_post_with_ai( $post_id, $provider_param );
 		if ( is_wp_error( $res ) ) {
 			$failed[] = array(
 				'id'     => $post_id,
@@ -654,13 +894,15 @@ function pix_rest_review_reclassify( WP_REST_Request $request ) {
 			continue;
 		}
 
-		$updated[] = $res;
+		$updated[] = $res['item'];
 	}
 
 	return rest_ensure_response(
 		array(
 			'updated'         => $updated,
 			'failed'          => $failed,
+			'provider_id'     => $effective['id'],
+			'provider_label'  => $effective['label'],
 			'remaining_count' => pix_get_pending_review_count(),
 		)
 	);

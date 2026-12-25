@@ -40,6 +40,7 @@ function pix_export_user_privacy_data( string $email_address, int $page = 1 ): a
 		$max_rate  = get_user_meta( $user_id, 'pix_max_rating', true );
 		$ma_mode   = get_user_meta( $user_id, 'pix_ma_mode', true );
 		$ai_filter = get_user_meta( $user_id, 'pix_ai_filter', true );
+		$ai_agent  = get_user_meta( $user_id, 'pix_preferred_ai_agent', true );
 		$bookmarks = get_user_meta( $user_id, 'pix_bookmarked_posts', true );
 
 		if ( '' !== $max_rate ) {
@@ -58,6 +59,12 @@ function pix_export_user_privacy_data( string $email_address, int $page = 1 ): a
 			$data[] = array(
 				'name'  => __( 'Default AI Content Filter', 'pix-gallery-ratings' ),
 				'value' => (string) $ai_filter,
+			);
+		}
+		if ( '' !== $ai_agent ) {
+			$data[] = array(
+				'name'  => __( 'Default AI Classification Agent', 'pix-gallery-ratings' ),
+				'value' => (string) $ai_agent,
 			);
 		}
 		if ( is_array( $bookmarks ) && ! empty( $bookmarks ) ) {
@@ -129,6 +136,7 @@ function pix_erase_user_privacy_data( string $email_address, int $page = 1 ): ar
 			'pix_max_rating',
 			'pix_ma_mode',
 			'pix_ai_filter',
+			'pix_preferred_ai_agent',
 			'pix_bookmarked_posts',
 		);
 

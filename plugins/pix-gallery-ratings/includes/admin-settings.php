@@ -112,6 +112,19 @@ function pix_register_settings(): void {
 			'sanitize_callback' => 'absint',
 		)
 	);
+
+	register_setting(
+		'pix_ratings_settings_group',
+		'pix_default_ai_agent',
+		array(
+			'type'              => 'string',
+			'default'           => 'auto',
+			'sanitize_callback' => static function ( $value ): string {
+				$clean = sanitize_key( (string) $value );
+				return '' !== $clean ? $clean : 'auto';
+			},
+		)
+	);
 }
 add_action( 'admin_init', 'pix_register_settings' );
 
@@ -132,6 +145,8 @@ function pix_render_settings_page(): void {
 	$prefs_page_id     = absint( get_option( 'pix_preferences_page_id', 0 ) );
 	$bookmarks_page_id = absint( get_option( 'pix_bookmarks_page_id', 0 ) );
 	$review_page_id    = absint( get_option( 'pix_review_page_id', 0 ) );
+	$default_ai_agent  = pix_get_site_default_ai_agent();
+	$ai_providers      = pix_get_registered_ai_providers();
 	$prefs_url         = pix_get_preferences_page_url();
 	?>
 	<div class="wrap">
@@ -281,6 +296,34 @@ function pix_render_settings_page(): void {
 						?>
 						<p class="description">
 							<?php esc_html_e( 'Page containing the [pix_review_queue] shortcode (falls back to slug "review"). Assign the "Artwork Reviewer" role to grant approval access.', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_default_ai_agent"><?php esc_html_e( 'Default AI Classification Agent', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<select name="pix_default_ai_agent" id="pix_default_ai_agent">
+							<option value="auto" <?php selected( $default_ai_agent, 'auto' ); ?>>
+								<?php esc_html_e( 'Auto (First Available Provider)', 'pix-gallery-ratings' ); ?>
+							</option>
+							<?php foreach ( $ai_providers as $prov ) : ?>
+								<option value="<?php echo esc_attr( $prov['id'] ); ?>" <?php selected( $default_ai_agent, $prov['id'] ); ?>>
+									<?php
+									echo esc_html(
+										$prov['label'] . ' — ' . (
+											$prov['supported']
+												? __( 'Ready', 'pix-gallery-ratings' )
+												: __( 'Not configured', 'pix-gallery-ratings' )
+										)
+									);
+									?>
+								</option>
+							<?php endforeach; ?>
+						</select>
+						<p class="description">
+							<?php esc_html_e( 'Any WordPress AI Client provider plugin (Google/Gemini, Anthropic/Claude, OpenAI/ChatGPT, OpenRouter, etc.) configured in Settings → Connectors appears here automatically. Reviewers can override their own default on the Preferences page or in Users → Profile.', 'pix-gallery-ratings' ); ?>
 						</p>
 					</td>
 				</tr>

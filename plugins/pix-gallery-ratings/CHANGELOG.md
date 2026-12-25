@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.7.0
+
+### Minor Changes
+
+- Generalize **Send to Gemini** to provider-agnostic **Send to AI Agent** using WordPress AI Client provider discovery (`Google (Gemini)`, `Anthropic (Claude)`, `OpenAI (ChatGPT)`, `OpenRouter`, etc.). Add a **Default AI Classification Agent** site setting (**Settings → Pix Ratings**), a per-reviewer preference on `/preferences/` and **Users → Profile**, and an on-the-fly provider switcher in the Review Queue toolbar when multiple providers are ready.
+
 ## 1.6.0
 
 ### Minor Changes
