@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.1.2' );
+define( 'PIX_THEME_VERSION', '1.1.3' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 

@@ -30,31 +30,14 @@ while ( have_posts() ) :
 				<?php if ( $has_thumb ) : ?>
 					<div class="pix-stage-canvas">
 						<?php
-						$thumb_id  = get_post_thumbnail_id( $post_id );
 						$full_url  = (string) get_the_post_thumbnail_url( $post_id, 'full' );
 						$stage_url = (string) get_the_post_thumbnail_url( $post_id, 'pix-stage' );
-						if ( $thumb_id > 0 ) {
-							$img_html = wp_get_attachment_image(
-								$thumb_id,
-								'pix-stage',
-								false,
-								array(
-									'class'             => 'pix-stage-img',
-									'data-lightbox-src' => $full_url ?: $stage_url,
-									'alt'               => get_the_title( $post_id ),
-									'decoding'          => 'async',
-									'fetchpriority'     => 'high',
-									'sizes'             => '(max-width: 960px) 100vw, 72vw',
-								)
-							);
-						} else {
-							$img_html = sprintf(
-								'<img class="pix-stage-img" src="%s" data-lightbox-src="%s" alt="%s" decoding="async" />',
-								esc_url( $stage_url ?: $full_url ),
-								esc_url( $full_url ?: $stage_url ),
-								esc_attr( get_the_title( $post_id ) )
-							);
-						}
+						$img_html  = sprintf(
+							'<img class="pix-stage-img" src="%s" data-lightbox-src="%s" alt="%s" decoding="async" fetchpriority="high" />',
+							esc_url( $stage_url ?: $full_url ),
+							esc_url( $full_url ?: $stage_url ),
+							esc_attr( get_the_title( $post_id ) )
+						);
 
 						if ( $should_blur && function_exists( 'pix_wrap_blur_html' ) ) {
 							echo pix_wrap_blur_html( $img_html, $post_id, 'stage' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped

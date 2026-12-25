@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.1.3
+
+### Patch Changes
+
+- Fix Safari/WebKit collapsing single artwork stage images to a tiny size by switching `.pix-stage-canvas` off flexbox and rendering the hero stage image directly at `pix-stage` / `full` resolution without `srcset`/`sizes` auto-sizing conflicts.
+
 ## 1.1.2
 
 ### Patch Changes
