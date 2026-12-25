@@ -24,6 +24,14 @@ defined( 'ABSPATH' ) || exit;
 				<a href="<?php echo esc_url( pix_theme_get_preferences_url() ); ?>"><?php esc_html_e( 'Content Preferences', 'pix-gallery' ); ?></a>
 			<?php endif; ?>
 			<?php
+			if ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() ) :
+				$pix_footer_review_url = pix_theme_get_review_url();
+				if ( '' !== $pix_footer_review_url ) :
+					?>
+					<a href="<?php echo esc_url( $pix_footer_review_url ); ?>"><?php esc_html_e( 'Review Queue', 'pix-gallery' ); ?></a>
+					<?php
+				endif;
+			endif;
 			$pix_footer_bookmarks_url = pix_theme_get_bookmarks_url();
 			if ( '' !== $pix_footer_bookmarks_url ) :
 				?>

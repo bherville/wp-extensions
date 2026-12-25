@@ -1,0 +1,1084 @@
+/* Pix Gallery & Content Ratings — Artwork Review Queue & Approval Wizard */
+(function () {
+	'use strict';
+
+	function el(tag, attrs, children) {
+		var node = document.createElement(tag);
+		if (attrs) {
+			Object.keys(attrs).forEach(function (k) {
+				var v = attrs[k];
+				if (v === null || v === undefined || v === false) {
+					return;
+				}
+				if (k === 'className') {
+					node.className = v;
+				} else if (k === 'text') {
+					node.textContent = String(v);
+				} else if (k === 'dataset' && typeof v === 'object') {
+					Object.keys(v).forEach(function (dk) {
+						node.dataset[dk] = String(v[dk]);
+					});
+				} else if (k.indexOf('on') === 0 && typeof v === 'function') {
+					node.addEventListener(k.slice(2).toLowerCase(), v);
+				} else if (v === true) {
+					node.setAttribute(k, '');
+				} else {
+					node.setAttribute(k, String(v));
+				}
+			});
+		}
+		if (Array.isArray(children)) {
+			children.forEach(function (c) {
+				if (c === null || c === undefined || c === false) {
+					return;
+				}
+				node.appendChild(typeof c === 'string' ? document.createTextNode(c) : c);
+			});
+		}
+		return node;
+	}
+
+	function parseTagsInput(str) {
+		var seen = {};
+		var out = [];
+		String(str || '').split(',').forEach(function (raw) {
+			var clean = raw.trim().replace(/^#+/, '');
+			var key = clean.toLowerCase();
+			if (clean && !seen[key]) {
+				seen[key] = true;
+				out.push(clean);
+			}
+		});
+		return out;
+	}
+
+	function initReviewApp(root) {
+		var cfg = window.pixReviewConfig || {};
+		var initial = cfg.initialQueue || {};
+
+		var state = {
+			mode: 'wizard',
+			items: Array.isArray(initial.items) ? initial.items.slice() : [],
+			taxonomies: initial.taxonomies || { ratings: [], origins: [], categories: [], series: [] },
+			pendingTotal: typeof initial.pending_total === 'number' ? initial.pending_total : 0,
+			filters: {
+				rating: 'all',
+				origin: 'all',
+				order: 'asc'
+			},
+			blurMa: Boolean(cfg.defaultBlurMa),
+			revealedIds: {},
+			activeIndex: 0,
+			activeImageIndex: 0,
+			selectedIds: {},
+			draft: null,
+			draftItemId: 0,
+			dirty: false,
+			busy: false,
+			loading: false
+		};
+
+		var toastContainer = el('div', { className: 'pix-review-toasts', 'aria-live': 'polite' });
+		document.body.appendChild(toastContainer);
+
+		function showToast(message, type, linkObj) {
+			var children = [el('span', { text: message })];
+			if (linkObj && linkObj.url) {
+				children.push(el('a', { href: linkObj.url, target: '_blank', rel: 'noopener noreferrer', text: linkObj.label || 'View →' }));
+			}
+			var toast = el('div', { className: 'pix-review-toast is-' + (type || 'success') }, children);
+			toastContainer.appendChild(toast);
+			window.setTimeout(function () {
+				if (toast.parentNode) {
+					toast.parentNode.removeChild(toast);
+				}
+			}, 4500);
+		}
+
+		function syncHeaderCount(count) {
+			state.pendingTotal = Math.max(0, parseInt(count, 10) || 0);
+			document.querySelectorAll('[data-pix-review-count]').forEach(function (badge) {
+				badge.textContent = String(state.pendingTotal);
+				if (state.pendingTotal <= 0) {
+					badge.setAttribute('hidden', '');
+				} else {
+					badge.removeAttribute('hidden');
+				}
+			});
+		}
+
+		function apiRequest(path, method, body) {
+			var url = (cfg.restBase || '') + path;
+			var opts = {
+				method: method || 'GET',
+				credentials: 'same-origin',
+				headers: {
+					'X-WP-Nonce': cfg.nonce || ''
+				}
+			};
+			if (body !== undefined) {
+				opts.headers['Content-Type'] = 'application/json';
+				opts.body = JSON.stringify(body);
+			}
+			return fetch(url, opts).then(function (resp) {
+				return resp.json().catch(function () { return {}; }).then(function (data) {
+					if (!resp.ok) {
+						throw new Error((data && data.message) || ('HTTP ' + resp.status));
+					}
+					return data;
+				});
+			});
+		}
+
+		function buildDraftFromItem(item) {
+			if (!item) {
+				return null;
+			}
+			return {
+				title: item.title || '',
+				age_rating: (item.rating && item.rating.slug) || 'g',
+				ai_origin: (item.origin && item.origin.slug) || '',
+				categories: Array.isArray(item.categories) ? item.categories.map(function (c) { return Number(c.id); }) : [],
+				tagsText: Array.isArray(item.tags) ? item.tags.join(', ') : '',
+				seriesText: Array.isArray(item.series) ? item.series.join(', ') : '',
+				show_prompt: item.gen_meta ? Boolean(item.gen_meta.show_prompt) : true
+			};
+		}
+
+		function ensureDraft(forceReset) {
+			var item = state.items[state.activeIndex] || null;
+			if (!item) {
+				state.draft = null;
+				state.draftItemId = 0;
+				state.dirty = false;
+				return;
+			}
+			if (forceReset || state.draftItemId !== item.id) {
+				state.draft = buildDraftFromItem(item);
+				state.draftItemId = item.id;
+				state.activeImageIndex = 0;
+				state.dirty = false;
+			}
+		}
+
+		function draftToEditsPayload() {
+			if (!state.draft) {
+				return {};
+			}
+			return {
+				title: state.draft.title,
+				age_rating: state.draft.age_rating,
+				ai_origin: state.draft.ai_origin,
+				categories: state.draft.categories.slice(),
+				tags: parseTagsInput(state.draft.tagsText),
+				series: parseTagsInput(state.draft.seriesText),
+				show_prompt: Boolean(state.draft.show_prompt)
+			};
+		}
+
+		function fetchQueue() {
+			state.loading = true;
+			render();
+			var qs = '?rating=' + encodeURIComponent(state.filters.rating)
+				+ '&origin=' + encodeURIComponent(state.filters.origin)
+				+ '&order=' + encodeURIComponent(state.filters.order)
+				+ '&per_page=50&page=1';
+			return apiRequest('/queue' + qs, 'GET')
+				.then(function (data) {
+					state.items = Array.isArray(data.items) ? data.items : [];
+					if (data.taxonomies) {
+						state.taxonomies = data.taxonomies;
+					}
+					syncHeaderCount(data.pending_total);
+					state.selectedIds = {};
+					if (state.activeIndex >= state.items.length) {
+						state.activeIndex = Math.max(0, state.items.length - 1);
+					}
+					ensureDraft(true);
+				})
+				.catch(function (err) {
+					showToast('Failed to load queue: ' + err.message, 'error');
+				})
+				.finally(function () {
+					state.loading = false;
+					render();
+				});
+		}
+
+		function handleSaveDraft(onSaved) {
+			var item = state.items[state.activeIndex];
+			if (!item || state.busy) {
+				return;
+			}
+			state.busy = true;
+			render();
+			apiRequest('/update', 'POST', { post_id: item.id, edits: draftToEditsPayload() })
+				.then(function (data) {
+					if (data && data.item) {
+						state.items[state.activeIndex] = data.item;
+					}
+					if (data && data.taxonomies) {
+						state.taxonomies = data.taxonomies;
+					}
+					if (data && typeof data.remaining_count === 'number') {
+						syncHeaderCount(data.remaining_count);
+					}
+					ensureDraft(true);
+					showToast('Saved changes for "' + (data.item ? data.item.title : item.title) + '".', 'success');
+					if (typeof onSaved === 'function') {
+						onSaved();
+					}
+				})
+				.catch(function (err) {
+					showToast('Save failed: ' + err.message, 'error');
+				})
+				.finally(function () {
+					state.busy = false;
+					render();
+				});
+		}
+
+		function removeItemsFromState(ids) {
+			var removedSet = {};
+			ids.forEach(function (id) {
+				removedSet[id] = true;
+				delete state.selectedIds[id];
+			});
+			state.items = state.items.filter(function (it) { return !removedSet[it.id]; });
+			if (state.activeIndex >= state.items.length) {
+				state.activeIndex = Math.max(0, state.items.length - 1);
+			}
+			ensureDraft(true);
+		}
+
+		function handleApprove(ids, editsPayload) {
+			if (!ids.length || state.busy) {
+				return;
+			}
+			state.busy = true;
+			render();
+			var body = { post_ids: ids };
+			if (editsPayload) {
+				body.edits = editsPayload;
+			}
+			apiRequest('/approve', 'POST', body)
+				.then(function (data) {
+					var approved = Array.isArray(data.approved) ? data.approved : [];
+					var failed = Array.isArray(data.failed) ? data.failed : [];
+					if (typeof data.remaining_count === 'number') {
+						syncHeaderCount(data.remaining_count);
+					}
+					if (approved.length) {
+						removeItemsFromState(approved.map(function (a) { return a.id; }));
+						if (approved.length === 1) {
+							showToast('Published "' + (approved[0].title || 'Artwork') + '"!', 'success', { url: approved[0].url, label: 'View →' });
+						} else {
+							showToast('Approved and published ' + approved.length + ' artworks!', 'success');
+						}
+					}
+					if (failed.length) {
+						showToast('Failed to approve ' + failed.length + ' item(s): ' + (failed[0].reason || 'Unknown error'), 'error');
+					}
+				})
+				.catch(function (err) {
+					showToast('Approve failed: ' + err.message, 'error');
+				})
+				.finally(function () {
+					state.busy = false;
+					render();
+				});
+		}
+
+		function handleTrash(ids) {
+			if (!ids.length || state.busy) {
+				return;
+			}
+			var msg = ids.length === 1
+				? 'Move this artwork to WordPress Trash?'
+				: 'Move ' + ids.length + ' selected artworks to WordPress Trash?';
+			if (!window.confirm(msg)) {
+				return;
+			}
+			state.busy = true;
+			render();
+			apiRequest('/trash', 'POST', { post_ids: ids })
+				.then(function (data) {
+					var trashed = Array.isArray(data.trashed) ? data.trashed : [];
+					var failed = Array.isArray(data.failed) ? data.failed : [];
+					if (typeof data.remaining_count === 'number') {
+						syncHeaderCount(data.remaining_count);
+					}
+					if (trashed.length) {
+						removeItemsFromState(trashed);
+						showToast('Moved ' + trashed.length + ' artwork(s) to Trash.', 'success');
+					}
+					if (failed.length) {
+						showToast('Could not trash ' + failed.length + ' item(s): ' + (failed[0].reason || 'Unknown error'), 'error');
+					}
+				})
+				.catch(function (err) {
+					showToast('Trash failed: ' + err.message, 'error');
+				})
+				.finally(function () {
+					state.busy = false;
+					render();
+				});
+		}
+
+		function openGalleryLightbox(item, startIdx) {
+			var list = [];
+			if (item.full_url || item.stage_url) {
+				list.push({ src: item.full_url || item.stage_url, alt: item.title || '' });
+			}
+			if (Array.isArray(item.extra_images)) {
+				item.extra_images.forEach(function (img) {
+					if (img && img.url) {
+						list.push({ src: img.url, alt: img.alt || item.title || '' });
+					}
+				});
+			}
+			if (!list.length) {
+				return;
+			}
+			if (window.pixThemeLightbox && typeof window.pixThemeLightbox.open === 'function') {
+				window.pixThemeLightbox.open(list, startIdx || 0);
+			} else if (list[startIdx || 0]) {
+				window.open(list[startIdx || 0].src, '_blank', 'noopener,noreferrer');
+			}
+		}
+
+		function isItemBlurred(item) {
+			if (!state.blurMa || state.revealedIds[item.id]) {
+				return false;
+			}
+			return item.rating && item.rating.slug === 'ma';
+		}
+
+		function navigateWizard(delta) {
+			if (!state.items.length) {
+				return;
+			}
+			var next = state.activeIndex + delta;
+			if (next < 0) {
+				next = state.items.length - 1;
+			} else if (next >= state.items.length) {
+				next = 0;
+			}
+			state.activeIndex = next;
+			ensureDraft(true);
+			render();
+		}
+
+		function renderToolbar() {
+			var ratingSelect = el('select', {
+				className: 'pix-review-select',
+				'aria-label': 'Filter by rating',
+				onChange: function (e) {
+					state.filters.rating = e.target.value;
+					fetchQueue();
+				}
+			}, [el('option', { value: 'all', text: 'All Ratings', selected: state.filters.rating === 'all' })].concat(
+				(state.taxonomies.ratings || []).map(function (r) {
+					return el('option', { value: r.slug, text: r.label, selected: state.filters.rating === r.slug });
+				})
+			));
+
+			var originSelect = el('select', {
+				className: 'pix-review-select',
+				'aria-label': 'Filter by AI origin',
+				onChange: function (e) {
+					state.filters.origin = e.target.value;
+					fetchQueue();
+				}
+			}, [el('option', { value: 'all', text: 'All Origins', selected: state.filters.origin === 'all' })].concat(
+				(state.taxonomies.origins || []).map(function (o) {
+					return el('option', { value: o.slug, text: o.name, selected: state.filters.origin === o.slug });
+				})
+			));
+
+			var orderSelect = el('select', {
+				className: 'pix-review-select',
+				'aria-label': 'Sort order',
+				onChange: function (e) {
+					state.filters.order = e.target.value;
+					fetchQueue();
+				}
+			}, [
+				el('option', { value: 'asc', text: 'Oldest First', selected: state.filters.order === 'asc' }),
+				el('option', { value: 'desc', text: 'Newest First', selected: state.filters.order === 'desc' })
+			]);
+
+			return el('div', { className: 'pix-review-toolbar' }, [
+				el('div', { className: 'pix-review-toolbar-left' }, [
+					el('h1', { className: 'pix-review-title' }, [
+						el('span', { text: 'Review Queue' }),
+						el('span', { className: 'pix-review-count-pill', text: state.pendingTotal + ' pending' })
+					]),
+					el('div', { className: 'pix-review-mode-toggle', role: 'group', 'aria-label': 'Queue layout' }, [
+						el('button', {
+							type: 'button',
+							className: 'pix-review-mode-btn' + (state.mode === 'wizard' ? ' is-active' : ''),
+							'aria-pressed': state.mode === 'wizard' ? 'true' : 'false',
+							text: 'Wizard',
+							onClick: function () {
+								state.mode = 'wizard';
+								ensureDraft(false);
+								render();
+							}
+						}),
+						el('button', {
+							type: 'button',
+							className: 'pix-review-mode-btn' + (state.mode === 'grid' ? ' is-active' : ''),
+							'aria-pressed': state.mode === 'grid' ? 'true' : 'false',
+							text: 'Bulk Grid',
+							onClick: function () {
+								state.mode = 'grid';
+								render();
+							}
+						})
+					])
+				]),
+				el('div', { className: 'pix-review-toolbar-right' }, [
+					ratingSelect,
+					originSelect,
+					orderSelect,
+					el('label', { className: 'pix-review-toggle-label' }, [
+						el('input', {
+							type: 'checkbox',
+							checked: state.blurMa,
+							onChange: function (e) {
+								state.blurMa = Boolean(e.target.checked);
+								if (state.blurMa) {
+									state.revealedIds = {};
+								}
+								render();
+							}
+						}),
+						el('span', { text: 'Blur MA' })
+					]),
+					el('button', {
+						type: 'button',
+						className: 'pix-review-icon-btn',
+						disabled: state.busy || state.loading,
+						text: '↻ Refresh',
+						onClick: function () { fetchQueue(); }
+					})
+				])
+			]);
+		}
+
+		function renderEmpty() {
+			var filtered = state.filters.rating !== 'all' || state.filters.origin !== 'all';
+			return el('div', { className: 'pix-review-empty' }, [
+				el('div', { className: 'pix-review-empty-icon', text: '✓' }),
+				el('h2', { text: filtered ? 'No matching pending artworks' : 'All caught up!' }),
+				el('p', {
+					text: filtered
+						? 'Try clearing your rating or origin filters to see other artworks awaiting review.'
+						: 'There are currently no pending artworks waiting for final approval.'
+				}),
+				el('div', { className: 'pix-prefs-actions', style: 'justify-content:center;' }, [
+					filtered ? el('button', {
+						type: 'button',
+						className: 'pix-btn pix-btn-primary',
+						text: 'Clear Filters',
+						onClick: function () {
+							state.filters.rating = 'all';
+							state.filters.origin = 'all';
+							fetchQueue();
+						}
+					}) : null,
+					el('a', { className: 'pix-btn pix-btn-secondary', href: cfg.homeUrl || '/', text: 'Back to Gallery' }),
+					cfg.adminPendingUrl ? el('a', { className: 'pix-btn pix-btn-secondary', href: cfg.adminPendingUrl, text: 'WP Pending List ↗' }) : null
+				])
+			]);
+		}
+
+		function renderAiMetaCard(item) {
+			var gm = item.gen_meta;
+			if (!gm) {
+				return null;
+			}
+
+			var badges = [];
+			if (gm.generator) {
+				badges.push(el('span', { className: 'pix-gen-badge', text: gm.generator }));
+			}
+			if (gm.model) {
+				badges.push(el('span', { className: 'pix-gen-badge is-model', text: gm.model }));
+			}
+			if (!gm.show_prompt) {
+				badges.push(el('span', { className: 'pix-review-hidden-flag', text: 'Hidden from public' }));
+			}
+
+			var bodyChildren = [];
+			if (gm.prompt) {
+				var promptCopyBtn = el('button', {
+					type: 'button',
+					className: 'pix-copy-prompt-btn',
+					'data-copy-text': gm.prompt,
+					text: 'Copy Prompt'
+				});
+				bodyChildren.push(el('div', null, [
+					el('div', { className: 'pix-review-ai-prompt-head' }, [
+						el('span', { className: 'pix-gen-label', text: 'Positive Prompt' }),
+						promptCopyBtn
+					]),
+					el('pre', { className: 'pix-review-ai-pre', text: gm.prompt })
+				]));
+			}
+			if (gm.negative_prompt) {
+				bodyChildren.push(el('div', null, [
+					el('div', { className: 'pix-review-ai-prompt-head' }, [
+						el('span', { className: 'pix-gen-label', text: 'Negative Prompt' }),
+						el('button', {
+							type: 'button',
+							className: 'pix-copy-prompt-btn',
+							'data-copy-text': gm.negative_prompt,
+							text: 'Copy'
+						})
+					]),
+					el('pre', { className: 'pix-review-ai-pre', text: gm.negative_prompt })
+				]));
+			}
+			if (Array.isArray(gm.param_chips) && gm.param_chips.length) {
+				bodyChildren.push(el('div', { className: 'pix-review-param-row' }, gm.param_chips.map(function (c) {
+					return el('span', { className: 'pix-review-param-chip' }, [
+						el('strong', { text: c.label + ': ' }),
+						document.createTextNode(c.value)
+					]);
+				})));
+			} else if (gm.params) {
+				bodyChildren.push(el('div', { className: 'pix-review-param-row' }, [
+					el('span', { className: 'pix-review-param-chip', text: gm.params })
+				]));
+			}
+
+			return el('details', { className: 'pix-review-ai-card', open: true }, [
+				el('summary', null, [
+					el('span', { text: 'AI Generation Details' }),
+					el('span', { className: 'pix-review-ai-badges' }, badges)
+				]),
+				el('div', { className: 'pix-review-ai-body' }, bodyChildren)
+			]);
+		}
+
+		function renderWizard() {
+			ensureDraft(false);
+			var item = state.items[state.activeIndex];
+			if (!item || !state.draft) {
+				return renderEmpty();
+			}
+
+			var total = state.items.length;
+			var pct = Math.round(((state.activeIndex + 1) / total) * 100);
+
+			var progress = el('div', { className: 'pix-review-progress' }, [
+				el('span', { className: 'pix-review-progress-label', text: 'Item ' + (state.activeIndex + 1) + ' of ' + total }),
+				el('div', { className: 'pix-review-progress-track' }, [
+					el('div', { className: 'pix-review-progress-fill', style: 'width:' + pct + '%' })
+				]),
+				el('div', { className: 'pix-review-progress-nav' }, [
+					el('button', {
+						type: 'button',
+						className: 'pix-review-btn pix-review-btn-sm',
+						disabled: total <= 1 || state.busy,
+						text: '← Prev',
+						onClick: function () { navigateWizard(-1); }
+					}),
+					el('button', {
+						type: 'button',
+						className: 'pix-review-btn pix-review-btn-sm',
+						disabled: total <= 1 || state.busy,
+						text: 'Next →',
+						onClick: function () { navigateWizard(1); }
+					})
+				])
+			]);
+
+			// Build image gallery list (featured + any extra images in post_content).
+			var allImages = [];
+			if (item.stage_url || item.full_url) {
+				allImages.push({
+					thumb: item.thumb_url || item.stage_url || item.full_url,
+					stage: item.stage_url || item.full_url,
+					full: item.full_url || item.stage_url,
+					alt: item.title || ''
+				});
+			}
+			if (Array.isArray(item.extra_images)) {
+				item.extra_images.forEach(function (ex) {
+					if (ex && ex.url) {
+						allImages.push({ thumb: ex.url, stage: ex.url, full: ex.url, alt: ex.alt || item.title || '' });
+					}
+				});
+			}
+			if (state.activeImageIndex >= allImages.length) {
+				state.activeImageIndex = 0;
+			}
+			var currentImg = allImages[state.activeImageIndex] || null;
+			var blurred = isItemBlurred(item);
+
+			var canvasContent;
+			if (currentImg) {
+				canvasContent = el('div', { className: 'pix-review-stage-img-wrap' + (blurred ? ' is-blurred' : '') }, [
+					el('img', {
+						className: 'pix-review-stage-img',
+						src: currentImg.stage,
+						alt: currentImg.alt,
+						onClick: function () {
+							if (blurred) {
+								return;
+							}
+							openGalleryLightbox(item, state.activeImageIndex);
+						}
+					}),
+					blurred ? el('button', {
+						type: 'button',
+						className: 'pix-review-blur-btn',
+						onClick: function () {
+							state.revealedIds[item.id] = true;
+							render();
+						}
+					}, [
+						el('span', { className: 'pix-blur-pill', text: 'MA · EXPLICIT' }),
+						el('span', { className: 'pix-blur-cta', text: 'Click to reveal' })
+					]) : null
+				]);
+			} else {
+				canvasContent = el('div', { className: 'pix-review-no-thumb', text: 'No featured image attached to this post.' });
+			}
+
+			var thumbsRow = allImages.length > 1
+				? el('div', { className: 'pix-review-thumbs' }, allImages.map(function (img, idx) {
+					return el('button', {
+						type: 'button',
+						className: 'pix-review-thumb-btn' + (idx === state.activeImageIndex ? ' is-active' : ''),
+						'aria-label': 'View image ' + (idx + 1),
+						onClick: function () {
+							state.activeImageIndex = idx;
+							render();
+						}
+					}, [el('img', { src: img.thumb, alt: '' })]);
+				}))
+				: null;
+
+			var aiCard = renderAiMetaCard(item);
+			var stageBodyChildren = [];
+			if (item.caption) {
+				stageBodyChildren.push(el('p', { className: 'pix-review-caption', text: item.caption }));
+			}
+			if (aiCard) {
+				stageBodyChildren.push(aiCard);
+			}
+
+			var stageCard = el('div', { className: 'pix-review-stage-card' }, [
+				el('div', { className: 'pix-review-canvas' }, [canvasContent]),
+				thumbsRow,
+				stageBodyChildren.length ? el('div', { className: 'pix-review-stage-body' }, stageBodyChildren) : null
+			]);
+
+			// Sidebar Quick Edit Form
+			var saveBtn = el('button', {
+				type: 'button',
+				className: 'pix-review-btn pix-review-btn-save' + (state.dirty ? ' is-dirty' : ''),
+				disabled: !state.dirty || state.busy,
+				text: state.dirty ? 'Save Changes' : 'No Unsaved Changes',
+				onClick: function () { handleSaveDraft(); }
+			});
+
+			function markDirty() {
+				if (!state.dirty) {
+					state.dirty = true;
+					saveBtn.disabled = false;
+					saveBtn.classList.add('is-dirty');
+					saveBtn.textContent = 'Save Changes';
+				}
+			}
+
+			var titleInput = el('input', {
+				type: 'text',
+				className: 'pix-review-input',
+				value: state.draft.title,
+				onInput: function (e) {
+					state.draft.title = e.target.value;
+					markDirty();
+				}
+			});
+
+			var ratingGroup = el('div', { className: 'pix-review-pill-group' }, (state.taxonomies.ratings || []).map(function (r) {
+				var selected = state.draft.age_rating === r.slug;
+				return el('button', {
+					type: 'button',
+					className: 'pix-review-choice-pill pix-rating-' + r.slug + (selected ? ' is-selected' : ''),
+					'aria-pressed': selected ? 'true' : 'false',
+					text: r.label,
+					onClick: function () {
+						state.draft.age_rating = r.slug;
+						state.dirty = true;
+						render();
+					}
+				});
+			}));
+
+			var originChoices = [{ slug: '', label: 'None' }].concat(state.taxonomies.origins || []);
+			var originGroup = el('div', { className: 'pix-review-pill-group' }, originChoices.map(function (o) {
+				var selected = state.draft.ai_origin === o.slug;
+				return el('button', {
+					type: 'button',
+					className: 'pix-review-choice-pill' + (o.slug ? ' pix-origin-' + o.slug : '') + (selected ? ' is-selected' : ''),
+					'aria-pressed': selected ? 'true' : 'false',
+					text: o.slug ? (o.name || o.label) : 'None',
+					onClick: function () {
+						state.draft.ai_origin = o.slug;
+						state.dirty = true;
+						render();
+					}
+				});
+			}));
+
+			var catChoices = (state.taxonomies.categories || []).length
+				? el('div', { className: 'pix-review-pill-group' }, state.taxonomies.categories.map(function (c) {
+					var cid = Number(c.id);
+					var selected = state.draft.categories.indexOf(cid) !== -1;
+					return el('button', {
+						type: 'button',
+						className: 'pix-review-choice-pill' + (selected ? ' is-selected' : ''),
+						'aria-pressed': selected ? 'true' : 'false',
+						text: c.name,
+						onClick: function () {
+							var idx = state.draft.categories.indexOf(cid);
+							if (idx === -1) {
+								state.draft.categories.push(cid);
+							} else {
+								state.draft.categories.splice(idx, 1);
+							}
+							state.dirty = true;
+							render();
+						}
+					});
+				}))
+				: el('span', { className: 'pix-review-meta-date', text: 'No categories configured.' });
+
+			var tagPreview = el('div', { className: 'pix-review-tag-preview' });
+			function updateTagPreview() {
+				while (tagPreview.firstChild) {
+					tagPreview.removeChild(tagPreview.firstChild);
+				}
+				parseTagsInput(state.draft.tagsText).slice(0, 20).forEach(function (t) {
+					tagPreview.appendChild(el('span', { className: 'pix-review-tag-chip', text: '#' + t }));
+				});
+			}
+			updateTagPreview();
+
+			var tagsInput = el('textarea', {
+				className: 'pix-review-textarea',
+				rows: 2,
+				placeholder: 'portrait, anime, glowing-eyes',
+				onInput: function (e) {
+					state.draft.tagsText = e.target.value;
+					updateTagPreview();
+					markDirty();
+				}
+			});
+			tagsInput.value = state.draft.tagsText;
+
+			var datalistId = 'pix-review-series-list';
+			var seriesDatalist = el('datalist', { id: datalistId }, (state.taxonomies.series || []).map(function (s) {
+				return el('option', { value: s.name });
+			}));
+			var seriesInput = el('input', {
+				type: 'text',
+				className: 'pix-review-input',
+				list: datalistId,
+				value: state.draft.seriesText,
+				placeholder: 'Optional series name',
+				onInput: function (e) {
+					state.draft.seriesText = e.target.value;
+					markDirty();
+				}
+			});
+
+			var sidebar = el('aside', { className: 'pix-review-sidebar' }, [
+				el('div', { className: 'pix-review-meta-row' }, [
+					item.author_avatar ? el('img', { className: 'pix-review-avatar', src: item.author_avatar, alt: '' }) : null,
+					el('div', null, [
+						el('div', { className: 'pix-review-meta-author', text: item.author_name || 'Unknown' }),
+						el('div', { className: 'pix-review-meta-date', text: item.date_formatted || '' })
+					])
+				]),
+				item.dimensions ? el('div', { className: 'pix-review-dims-row' }, [
+					el('span', { text: item.dimensions.width + ' × ' + item.dimensions.height + ' · ' + item.dimensions.ratio }),
+					item.full_url ? el('a', { href: item.full_url, target: '_blank', rel: 'noopener noreferrer', text: 'Full Res ↗' }) : null
+				]) : null,
+				el('div', { className: 'pix-review-field' }, [
+					el('label', { className: 'pix-review-label', text: 'Title' }),
+					titleInput
+				]),
+				el('div', { className: 'pix-review-field' }, [
+					el('span', { className: 'pix-review-label', text: 'Age Rating' }),
+					ratingGroup
+				]),
+				el('div', { className: 'pix-review-field' }, [
+					el('span', { className: 'pix-review-label', text: 'AI Origin' }),
+					originGroup
+				]),
+				el('div', { className: 'pix-review-field' }, [
+					el('span', { className: 'pix-review-label', text: 'Categories' }),
+					catChoices
+				]),
+				el('div', { className: 'pix-review-field' }, [
+					el('label', { className: 'pix-review-label', text: 'Tags (comma-separated)' }),
+					tagsInput,
+					tagPreview
+				]),
+				el('div', { className: 'pix-review-field' }, [
+					el('label', { className: 'pix-review-label', text: 'Series' }),
+					seriesInput,
+					seriesDatalist
+				]),
+				item.gen_meta ? el('label', { className: 'pix-review-checkbox-row' }, [
+					el('input', {
+						type: 'checkbox',
+						checked: state.draft.show_prompt,
+						onChange: function (e) {
+							state.draft.show_prompt = Boolean(e.target.checked);
+							markDirty();
+						}
+					}),
+					el('span', { text: 'Show AI Generation Details publicly' })
+				]) : null,
+				el('div', { className: 'pix-review-primary-actions' }, [
+					el('button', {
+						type: 'button',
+						className: 'pix-review-btn pix-review-btn-approve',
+						disabled: state.busy,
+						text: state.busy ? 'Working…' : '✓ Approve & Publish',
+						onClick: function () {
+							handleApprove([item.id], state.dirty ? draftToEditsPayload() : null);
+						}
+					}),
+					saveBtn
+				]),
+				el('div', { className: 'pix-review-secondary-actions' }, [
+					el('button', {
+						type: 'button',
+						className: 'pix-review-btn pix-review-btn-sm',
+						disabled: total <= 1 || state.busy,
+						text: 'Skip →',
+						onClick: function () { navigateWizard(1); }
+					}),
+					item.edit_url ? el('a', {
+						className: 'pix-review-btn pix-review-btn-sm',
+						href: item.edit_url,
+						target: '_blank',
+						rel: 'noopener noreferrer',
+						text: 'WP Editor ↗'
+					}) : null,
+					el('button', {
+						type: 'button',
+						className: 'pix-review-btn pix-review-btn-sm pix-review-btn-danger',
+						disabled: state.busy,
+						text: 'Trash',
+						onClick: function () { handleTrash([item.id]); }
+					})
+				]),
+				el('div', { className: 'pix-review-kbd', text: 'A approve · ←/→ prev/next · Click image to zoom' })
+			]);
+
+			return el('div', null, [
+				progress,
+				el('div', { style: 'height:14px;' }),
+				el('div', { className: 'pix-review-wizard' }, [
+					el('div', { className: 'pix-review-stage-col' }, [stageCard]),
+					sidebar
+				])
+			]);
+		}
+
+		function renderBulkGrid() {
+			if (!state.items.length) {
+				return renderEmpty();
+			}
+
+			var selectedList = state.items
+				.filter(function (it) { return Boolean(state.selectedIds[it.id]); })
+				.map(function (it) { return it.id; });
+			var allSelected = selectedList.length === state.items.length && state.items.length > 0;
+
+			var bulkBar = el('div', { className: 'pix-review-bulk-bar' }, [
+				el('div', { className: 'pix-review-bulk-left' }, [
+					el('label', { className: 'pix-review-toggle-label' }, [
+						el('input', {
+							type: 'checkbox',
+							checked: allSelected,
+							onChange: function (e) {
+								state.selectedIds = {};
+								if (e.target.checked) {
+									state.items.forEach(function (it) { state.selectedIds[it.id] = true; });
+								}
+								render();
+							}
+						}),
+						el('span', { text: 'Select All (' + state.items.length + ')' })
+					]),
+					el('span', {
+						className: 'pix-review-progress-label',
+						text: selectedList.length ? selectedList.length + ' selected' : 'None selected'
+					})
+				]),
+				el('div', { className: 'pix-review-bulk-right' }, [
+					el('button', {
+						type: 'button',
+						className: 'pix-review-btn pix-review-btn-approve pix-review-btn-sm',
+						disabled: !selectedList.length || state.busy,
+						text: '✓ Approve & Publish (' + selectedList.length + ')',
+						onClick: function () { handleApprove(selectedList, null); }
+					}),
+					el('button', {
+						type: 'button',
+						className: 'pix-review-btn pix-review-btn-danger pix-review-btn-sm',
+						disabled: !selectedList.length || state.busy,
+						text: 'Trash (' + selectedList.length + ')',
+						onClick: function () { handleTrash(selectedList); }
+					})
+				])
+			]);
+
+			var grid = el('div', { className: 'pix-review-grid' }, state.items.map(function (item, idx) {
+				var isSel = Boolean(state.selectedIds[item.id]);
+				var blurred = isItemBlurred(item);
+				var ratingSlug = (item.rating && item.rating.slug) || 'g';
+				var ratingLabel = (item.rating && item.rating.label) || 'G';
+				var originSlug = item.origin && item.origin.slug;
+				var originLabel = item.origin && item.origin.label;
+
+				var aiPills = [];
+				if (item.gen_meta && item.gen_meta.generator) {
+					aiPills.push(el('span', { className: 'pix-gen-badge', text: item.gen_meta.generator }));
+				}
+				if (item.gen_meta && item.gen_meta.model) {
+					aiPills.push(el('span', { className: 'pix-gen-badge is-model', text: item.gen_meta.model }));
+				}
+
+				var tagList = Array.isArray(item.tags) ? item.tags : [];
+				var tagPreview = el('div', { className: 'pix-review-tag-preview' }, tagList.slice(0, 4).map(function (t) {
+					return el('span', { className: 'pix-review-tag-chip', text: '#' + t });
+				}).concat(tagList.length > 4 ? [el('span', { className: 'pix-review-tag-chip', text: '+' + (tagList.length - 4) })] : []));
+
+				return el('article', { className: 'pix-review-card' + (isSel ? ' is-selected' : '') }, [
+					el('div', { className: 'pix-review-card-media' + (blurred ? ' is-blurred' : '') }, [
+						el('input', {
+							type: 'checkbox',
+							className: 'pix-review-card-check',
+							'aria-label': 'Select ' + (item.title || 'artwork'),
+							checked: isSel,
+							onChange: function (e) {
+								if (e.target.checked) {
+									state.selectedIds[item.id] = true;
+								} else {
+									delete state.selectedIds[item.id];
+								}
+								render();
+							}
+						}),
+						el('div', { className: 'pix-review-card-badges' }, [
+							el('span', { className: 'pix-badge pix-badge-rating pix-rating-' + ratingSlug, text: ratingLabel }),
+							originSlug ? el('span', { className: 'pix-badge pix-badge-origin pix-origin-' + originSlug, text: originLabel }) : null
+						]),
+						item.thumb_url ? el('img', {
+							src: item.thumb_url,
+							alt: item.title || '',
+							loading: 'lazy',
+							onClick: function () {
+								if (blurred) {
+									state.revealedIds[item.id] = true;
+									render();
+								} else {
+									openGalleryLightbox(item, 0);
+								}
+							}
+						}) : null
+					]),
+					el('div', { className: 'pix-review-card-body' }, [
+						el('h3', { className: 'pix-review-card-title', title: item.title || '', text: item.title || '(Untitled)' }),
+						el('div', { className: 'pix-review-card-meta', text: (item.author_name || '') + (item.date_formatted ? ' · ' + item.date_formatted : '') }),
+						aiPills.length ? el('div', { className: 'pix-review-card-ai' }, aiPills) : null,
+						tagPreview
+					]),
+					el('div', { className: 'pix-review-card-actions' }, [
+						el('button', {
+							type: 'button',
+							className: 'pix-review-btn pix-review-btn-sm',
+							text: 'Review',
+							onClick: function () {
+								state.activeIndex = idx;
+								state.mode = 'wizard';
+								ensureDraft(true);
+								render();
+							}
+						}),
+						el('button', {
+							type: 'button',
+							className: 'pix-review-btn pix-review-btn-approve pix-review-btn-sm',
+							disabled: state.busy,
+							text: 'Approve',
+							onClick: function () { handleApprove([item.id], null); }
+						})
+					])
+				]);
+			}));
+
+			return el('div', { style: 'display:flex;flex-direction:column;gap:14px;' }, [bulkBar, grid]);
+		}
+
+		function render() {
+			while (root.firstChild) {
+				root.removeChild(root.firstChild);
+			}
+			root.appendChild(renderToolbar());
+			if (state.loading) {
+				root.appendChild(el('div', { className: 'pix-review-loading', text: 'Loading review queue…' }));
+				return;
+			}
+			root.appendChild(state.mode === 'grid' ? renderBulkGrid() : renderWizard());
+		}
+
+		document.addEventListener('keydown', function (event) {
+			if (state.mode !== 'wizard' || !state.items.length || state.busy) {
+				return;
+			}
+			if (event.metaKey || event.ctrlKey || event.altKey) {
+				return;
+			}
+			var target = event.target;
+			if (target && (target.tagName === 'INPUT' || target.tagName === 'TEXTAREA' || target.tagName === 'SELECT' || target.isContentEditable)) {
+				return;
+			}
+			var lb = document.getElementById('pix-lightbox');
+			if (lb && !lb.hidden) {
+				return;
+			}
+			if (event.key === 'a' || event.key === 'A') {
+				var item = state.items[state.activeIndex];
+				if (item) {
+					event.preventDefault();
+					handleApprove([item.id], state.dirty ? draftToEditsPayload() : null);
+				}
+			} else if (event.key === 'ArrowRight') {
+				event.preventDefault();
+				navigateWizard(1);
+			} else if (event.key === 'ArrowLeft') {
+				event.preventDefault();
+				navigateWizard(-1);
+			}
+		});
+
+		ensureDraft(true);
+		render();
+	}
+
+	document.addEventListener('DOMContentLoaded', function () {
+		document.querySelectorAll('[data-pix-review-app]').forEach(initReviewApp);
+	});
+})();

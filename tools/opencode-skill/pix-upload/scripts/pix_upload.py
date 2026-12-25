@@ -1118,7 +1118,8 @@ def main() -> int:
     parser.add_argument("paths", nargs="*", help="Image files or directories to process")
     parser.add_argument("--check", action="store_true", help="Check local MLX server, WP REST taxonomies, and auth")
     parser.add_argument("--dry-run", action="store_true", help="Analyze locally and print JSON without uploading")
-    parser.add_argument("--publish", action="store_true", help="Publish posts immediately (default is draft)")
+    parser.add_argument("--publish", action="store_true", help="Publish posts immediately (default is pending review)")
+    parser.add_argument("--draft", action="store_true", help="Create posts as private drafts instead of pending review")
     parser.add_argument("--group-as-set", action="store_true", help="Combine multiple images into a single post")
     parser.add_argument("--include-prompt", action="store_true", help="Append extracted PNG AI metadata in a collapsible Gutenberg block")
     parser.add_argument("--hide-prompt", action="store_true", help="Store generation metadata in post meta but hide the public Generation Details card on this post")
@@ -1251,9 +1252,11 @@ def main() -> int:
                 if any(v for k, v in candidate_meta.items() if k != "pix_gen_show_prompt"):
                     gen_meta_payload = candidate_meta
 
+            target_status = "publish" if args.publish else ("draft" if args.draft else "pending")
+
             plan_entry = {
                 "files": [str(p) for p in group],
-                "status": "publish" if args.publish else "draft",
+                "status": target_status,
                 "png_ai_detected": any_ai_meta,
                 "generator": next((pm["generator"] for pm in png_metas if pm["generator"]), ""),
                 "ai_model": next((pm["model"] for pm in png_metas if pm.get("model")), ""),
@@ -1283,7 +1286,7 @@ def main() -> int:
             post_payload: dict[str, Any] = {
                 "title": meta["title"],
                 "content": content,
-                "status": "publish" if args.publish else "draft",
+                "status": target_status,
                 "featured_media": featured_id,
                 "tags": tag_ids,
             }
@@ -1324,10 +1327,16 @@ def main() -> int:
             stop_local_vision_server(cfg)
 
     if not args.dry_run and not args.publish and results:
-        print(
-            f"[info] Uploaded {len(results)} draft(s). Review & bulk-publish: {cfg['wp_url']}/wp-admin/edit.php?post_status=draft",
-            file=sys.stderr,
-        )
+        if args.draft:
+            print(
+                f"[info] Uploaded {len(results)} draft(s). Edit drafts: {cfg['wp_url']}/wp-admin/edit.php?post_status=draft",
+                file=sys.stderr,
+            )
+        else:
+            print(
+                f"[info] Uploaded {len(results)} post(s) pending review. Review & approve: {cfg['wp_url']}/review/",
+                file=sys.stderr,
+            )
 
     print(json.dumps(results, indent=2))
     return 0

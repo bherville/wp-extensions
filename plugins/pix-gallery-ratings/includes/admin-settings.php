@@ -102,6 +102,16 @@ function pix_register_settings(): void {
 			'sanitize_callback' => 'absint',
 		)
 	);
+
+	register_setting(
+		'pix_ratings_settings_group',
+		'pix_review_page_id',
+		array(
+			'type'              => 'integer',
+			'default'           => 0,
+			'sanitize_callback' => 'absint',
+		)
+	);
 }
 add_action( 'admin_init', 'pix_register_settings' );
 
@@ -121,6 +131,7 @@ function pix_render_settings_page(): void {
 	$blur_radius       = (int) get_option( 'pix_blur_radius', 24 );
 	$prefs_page_id     = absint( get_option( 'pix_preferences_page_id', 0 ) );
 	$bookmarks_page_id = absint( get_option( 'pix_bookmarks_page_id', 0 ) );
+	$review_page_id    = absint( get_option( 'pix_review_page_id', 0 ) );
 	$prefs_url         = pix_get_preferences_page_url();
 	?>
 	<div class="wrap">
@@ -252,16 +263,38 @@ function pix_render_settings_page(): void {
 						</p>
 					</td>
 				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_review_page_id"><?php esc_html_e( 'Review Queue Page', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<?php
+						wp_dropdown_pages(
+							array(
+								'name'              => 'pix_review_page_id',
+								'id'                => 'pix_review_page_id',
+								'selected'          => $review_page_id,
+								'show_option_none'  => __( '— Auto-detect by slug —', 'pix-gallery-ratings' ),
+								'option_none_value' => '0',
+							)
+						);
+						?>
+						<p class="description">
+							<?php esc_html_e( 'Page containing the [pix_review_queue] shortcode (falls back to slug "review"). Assign the "Artwork Reviewer" role to grant approval access.', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
 			</table>
 			<?php submit_button(); ?>
 		</form>
 
 		<hr />
-		<h2><?php esc_html_e( 'Shortcode', 'pix-gallery-ratings' ); ?></h2>
-		<p>
-			<?php esc_html_e( 'Embed the front-end user preferences panel on any page with:', 'pix-gallery-ratings' ); ?>
-			<code>[pix_content_preferences]</code>
-		</p>
+		<h2><?php esc_html_e( 'Shortcodes', 'pix-gallery-ratings' ); ?></h2>
+		<ul>
+			<li><code>[pix_content_preferences]</code> &mdash; <?php esc_html_e( 'Front-end user rating & MA display preferences panel.', 'pix-gallery-ratings' ); ?></li>
+			<li><code>[pix_bookmarks]</code> &mdash; <?php esc_html_e( 'Signed-in user saved artworks grid.', 'pix-gallery-ratings' ); ?></li>
+			<li><code>[pix_review_queue]</code> &mdash; <?php esc_html_e( 'Pending artwork approval wizard & bulk grid (requires Artwork Reviewer, Editor, or Administrator role).', 'pix-gallery-ratings' ); ?></li>
+		</ul>
 	</div>
 	<?php
 }

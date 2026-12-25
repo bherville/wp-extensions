@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.3.0
+ * Version:           1.4.0
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.3.0' );
+define( 'PIX_RATINGS_VERSION', '1.4.0' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
@@ -26,6 +26,7 @@ require_once PIX_RATINGS_DIR . 'includes/admin-settings.php';
 require_once PIX_RATINGS_DIR . 'includes/privacy.php';
 require_once PIX_RATINGS_DIR . 'includes/generation-meta.php';
 require_once PIX_RATINGS_DIR . 'includes/bookmarks.php';
+require_once PIX_RATINGS_DIR . 'includes/review-queue.php';
 require_once PIX_RATINGS_DIR . 'includes/github-updater.php';
 
 /**
@@ -90,8 +91,10 @@ function pix_ratings_activate(): void {
 		add_option( 'pix_blur_radius', 24 );
 	}
 
+	pix_sync_reviewer_role_and_caps();
 	pix_ratings_ensure_default_page( 'pix_preferences_page_id', 'preferences', __( 'Content Preferences', 'pix-gallery-ratings' ), 'pix_content_preferences', true );
 	pix_ratings_ensure_default_page( 'pix_bookmarks_page_id', 'bookmarks', __( 'Bookmarks', 'pix-gallery-ratings' ), 'pix_bookmarks', true );
+	pix_ratings_ensure_default_page( 'pix_review_page_id', 'review', __( 'Review Queue', 'pix-gallery-ratings' ), 'pix_review_queue', true );
 
 	update_option( 'pix_ratings_flush_rewrite', '1' );
 	update_option( 'pix_ratings_version', PIX_RATINGS_VERSION );
@@ -116,8 +119,10 @@ function pix_ratings_maybe_upgrade(): void {
 
 	if ( $installed_version !== PIX_RATINGS_VERSION ) {
 		pix_seed_default_terms();
+		pix_sync_reviewer_role_and_caps();
 		pix_ratings_ensure_default_page( 'pix_preferences_page_id', 'preferences', __( 'Content Preferences', 'pix-gallery-ratings' ), 'pix_content_preferences', false );
 		pix_ratings_ensure_default_page( 'pix_bookmarks_page_id', 'bookmarks', __( 'Bookmarks', 'pix-gallery-ratings' ), 'pix_bookmarks', false );
+		pix_ratings_ensure_default_page( 'pix_review_page_id', 'review', __( 'Review Queue', 'pix-gallery-ratings' ), 'pix_review_queue', false );
 		update_option( 'pix_ratings_version', PIX_RATINGS_VERSION );
 		$needs_flush = true;
 	}
@@ -161,6 +166,37 @@ function pix_ratings_enqueue_assets(): void {
 			'loginUrl'   => wp_login_url( is_singular() ? get_permalink() : home_url( '/' ) ),
 		)
 	);
+
+	if ( pix_is_review_queue_page() && pix_current_user_can_approve() ) {
+		wp_enqueue_style(
+			'pix-review',
+			PIX_RATINGS_URL . 'assets/pix-review.css',
+			array( 'pix-ratings' ),
+			PIX_RATINGS_VERSION
+		);
+
+		wp_enqueue_script(
+			'pix-review',
+			PIX_RATINGS_URL . 'assets/pix-review.js',
+			array(),
+			PIX_RATINGS_VERSION,
+			true
+		);
+
+		$prefs = pix_get_effective_prefs();
+		wp_localize_script(
+			'pix-review',
+			'pixReviewConfig',
+			array(
+				'restBase'        => esc_url_raw( rest_url( 'pix/v1/review' ) ),
+				'nonce'           => wp_create_nonce( 'wp_rest' ),
+				'homeUrl'         => esc_url_raw( home_url( '/' ) ),
+				'adminPendingUrl' => esc_url_raw( admin_url( 'edit.php?post_status=pending&post_type=post' ) ),
+				'defaultBlurMa'   => ( 'blur' === $prefs['ma_mode'] ),
+				'initialQueue'    => pix_query_review_queue( array( 'order' => 'asc', 'per_page' => 50, 'page' => 1 ) ),
+			)
+		);
+	}
 }
 add_action( 'wp_enqueue_scripts', 'pix_ratings_enqueue_assets' );
 

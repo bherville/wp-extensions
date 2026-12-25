@@ -38,9 +38,10 @@ Checks local MLX `/v1/models`, `pix.bherville.com` REST taxonomies (`age_ratings
 Drop Draw Things PNG exports into `~/Documents/AI/inbox/` (loose files = single posts; subfolders = multi-image sets) and run:
 
 ```bash
-pix-publish              # Auto-starts local-vision, uploads drafts, archives to uploaded/YYYY-MM/, stops local-vision
+pix-publish              # Auto-starts local-vision, uploads pending review posts, archives to uploaded/YYYY-MM/, stops local-vision
 pix-publish --dry-run    # Preview ratings, titles, and tags without uploading or archiving
-pix-publish --publish    # Publish immediately instead of saving as drafts
+pix-publish --draft      # Save as private drafts instead of pending review
+pix-publish --publish    # Publish immediately instead of queuing for review
 pix-publish /path/to.png # Process specific file(s) with auto-server lifecycle (no auto-archive)
 ```
 
@@ -56,10 +57,12 @@ python3 scripts/pix_upload.py --dry-run /path/to/image.png
 python3 scripts/pix_upload.py --dry-run /path/to/folder/
 ```
 
-### Upload as Draft (Default)
+### Upload to Review Queue (`pending`, Default)
 ```bash
 python3 scripts/pix_upload.py /path/to/image.png
 ```
+
+New uploads default to `pending` so they appear in the `/review/` approval wizard on `pix.bherville.com`. Pass `--draft` for private drafts or `--publish` to publish immediately.
 
 ### Upload and Publish Immediately
 ```bash
@@ -93,7 +96,8 @@ python3 scripts/pix_upload.py \
 | --- | --- |
 | `--check` | Check local MLX server, WP REST taxonomies, and WP auth |
 | `--dry-run` | Analyze locally and print JSON plan without uploading |
-| `--publish` | Publish posts immediately (default status is `draft`) |
+| `--publish` | Publish posts immediately (default status is `pending` review) |
+| `--draft` | Save posts as private `draft` instead of `pending` review |
 | `--group-as-set` | Upload all input images into one multi-image post |
 | `--include-prompt` | Append extracted PNG prompt/workflow notes inside a collapsible `<details>` block |
 | `--rating <slug>` | Override age rating (`g`, `pg`, `pg-13`, `r`, `ma`) |
@@ -114,4 +118,4 @@ python3 scripts/pix_upload.py \
 - Negative prompts are automatically separated and excluded from tagging and rating so negative terms never leak into tags.
 - If your local MLX server is text-only (`mlx_lm.server`, returning `"Only 'text' content type is supported."`), `pix_upload.py` automatically falls back to analyzing the extracted positive prompt (reporting `"analysis_mode": "text-metadata"`). To enable true pixel vision analysis later, switch to `mlx_vlm.server`.
 - Never print or commit `~/.config/pix-upload/config.json` or application passwords.
-- When acting autonomously for a user, upload as `draft` unless the user explicitly asks to publish.
+- When acting autonomously for a user, upload as `pending` review (or `--draft` if requested) unless the user explicitly asks to publish.

@@ -112,6 +112,22 @@ $pix_search_val = get_search_query();
 
 			<?php if ( is_user_logged_in() ) : ?>
 				<?php
+				if ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() ) :
+					$pix_review_url = pix_theme_get_review_url();
+					if ( '' !== $pix_review_url ) :
+						$pix_pending_count = pix_theme_get_pending_review_count();
+						?>
+						<a class="pix-icon-link pix-review-nav-link" href="<?php echo esc_url( $pix_review_url ); ?>" title="<?php esc_attr_e( 'Review Queue', 'pix-gallery' ); ?>" aria-label="<?php esc_attr_e( 'Review Queue', 'pix-gallery' ); ?>">
+							<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M9 5H7a2 2 0 0 0-2 2v12a2 2 0 0 0 2 2h10a2 2 0 0 0 2-2V7a2 2 0 0 0-2-2h-2"></path>
+								<rect x="9" y="3" width="6" height="4" rx="1"></rect>
+								<path d="m9 14 2 2 4-4"></path>
+							</svg>
+							<span class="pix-review-count-badge" data-pix-review-count<?php echo $pix_pending_count <= 0 ? ' hidden' : ''; ?>><?php echo esc_html( (string) $pix_pending_count ); ?></span>
+						</a>
+						<?php
+					endif;
+				endif;
 				$pix_bookmarks_url = pix_theme_get_bookmarks_url();
 				if ( '' !== $pix_bookmarks_url ) :
 					?>

@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.4.0
+
+### Minor Changes
+
+- Add the front-end Artwork Review Queue & Approval Wizard (`[pix_review_queue]`) with both step-by-step Wizard and Bulk Grid views, inline editing (title, age rating, AI origin, categories, tags, series, show/hide AI prompt), full AI generation metadata inspection, keyboard shortcuts, bulk Approve & Publish / Trash actions, dedicated `Artwork Reviewer` role (`pix_reviewer` + `pix_approve_artworks` capability), header/footer review link with live pending counter badge, full-width page template support, and shared lightbox integration.
+
 ## 1.3.0
 
 ### Minor Changes

@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.3.0' );
+define( 'PIX_THEME_VERSION', '1.4.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 
@@ -107,6 +107,28 @@ function pix_theme_get_bookmarks_url(): string {
 	}
 
 	return '';
+}
+
+/**
+ * Helper to fetch the front-end Review Queue page URL safely even if the plugin is inactive.
+ */
+function pix_theme_get_review_url(): string {
+	if ( function_exists( 'pix_get_review_page_url' ) ) {
+		return pix_get_review_page_url();
+	}
+
+	return '';
+}
+
+/**
+ * Helper to fetch the pending review count safely even if the plugin is inactive.
+ */
+function pix_theme_get_pending_review_count(): int {
+	if ( function_exists( 'pix_get_pending_review_count' ) ) {
+		return pix_get_pending_review_count();
+	}
+
+	return 0;
 }
 
 /**

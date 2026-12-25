@@ -11,14 +11,22 @@ get_header();
 
 while ( have_posts() ) :
 	the_post();
-	?>
-	<article id="post-<?php the_ID(); ?>" <?php post_class( 'pix-page-card' ); ?>>
-		<h1 class="pix-page-title"><?php the_title(); ?></h1>
-		<div class="pix-page-content">
+	if ( function_exists( 'pix_is_review_queue_page' ) && pix_is_review_queue_page() ) :
+		?>
+		<div class="pix-review-page-wrap">
 			<?php the_content(); ?>
 		</div>
-	</article>
-	<?php
+		<?php
+	else :
+		?>
+		<article id="post-<?php the_ID(); ?>" <?php post_class( 'pix-page-card' ); ?>>
+			<h1 class="pix-page-title"><?php the_title(); ?></h1>
+			<div class="pix-page-content">
+				<?php the_content(); ?>
+			</div>
+		</article>
+		<?php
+	endif;
 endwhile;
 
 get_footer();
