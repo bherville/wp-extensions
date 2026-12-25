@@ -84,9 +84,8 @@
 	document.addEventListener('DOMContentLoaded', function () {
 		var cfg = window.pixSlideshowConfig;
 		var root = document.getElementById('pix-slideshow');
-		var triggers = Array.prototype.slice.call(document.querySelectorAll('[data-pix-slideshow-trigger]'));
 
-		if (!cfg || !root || !triggers.length) {
+		if (!cfg || !root) {
 			return;
 		}
 
@@ -177,23 +176,59 @@
 		var preloaded = Object.create(null);
 		var lastFocusedEl = null;
 
-		// Seed initial slides and mark initial offset range as fetched.
-		if (initialSlides.length) {
-			initialSlides.forEach(function (item) {
-				var k = slideKey(item);
-				if (!seenKeys[k]) {
-					seenKeys[k] = true;
-					slides.push(item);
-					order.push(slides.length - 1);
-				}
-			});
-		}
-		fetchedOffsets[String(initialOffset)] = true;
+		function loadSlideshowPayload(payload) {
+			payload = payload || {};
+			ctx = payload.context || {};
+			initialSlides = Array.isArray(payload.initialSlides) ? payload.initialSlides : [];
+			slides = [];
+			seenKeys = Object.create(null);
+			order = [];
+			orderPos = 0;
+			revealedKeys = Object.create(null);
+			preloaded = Object.create(null);
+			fetchedOffsets = Object.create(null);
+			isFetching = false;
+			shuffleFetchCount = 0;
 
-		if (elFilter) {
-			elFilter.textContent = ctx.filterSummary || '';
-			elFilter.style.display = ctx.filterSummary ? '' : 'none';
+			initialOffset = Math.max(0, parseInt(ctx.initialOffset, 10) || 0);
+			totalPosts = Math.max(0, parseInt(ctx.totalPosts, 10) || 0);
+			nextOffset = Math.max(0, parseInt(ctx.nextOffset, 10) || 0);
+			beforeOffset = 0;
+			hasMoreAfter = totalPosts > nextOffset;
+			hasMoreBefore = initialOffset > 0;
+
+			if (initialSlides.length) {
+				initialSlides.forEach(function (item) {
+					var k = slideKey(item);
+					if (!seenKeys[k]) {
+						seenKeys[k] = true;
+						slides.push(item);
+						order.push(slides.length - 1);
+					}
+				});
+			}
+			fetchedOffsets[String(initialOffset)] = true;
+
+			if (elFilter) {
+				elFilter.textContent = ctx.filterSummary || '';
+				elFilter.style.display = ctx.filterSummary ? '' : 'none';
+			}
+
+			if (isOpen) {
+				rebuildOrder(isShuffle);
+				resetProgress();
+				renderSlide();
+			}
 		}
+
+		// Seed initial slides and mark initial offset range as fetched.
+		loadSlideshowPayload({ context: ctx, initialSlides: initialSlides });
+
+		window.addEventListener('pix:gallery-updated', function (event) {
+			if (event && event.detail) {
+				loadSlideshowPayload(event.detail);
+			}
+		});
 		if (elInterval) {
 			elInterval.value = String(intervalSec);
 		}
@@ -828,12 +863,12 @@
 			params.set('offset', String(offset));
 			params.set('per_page', String(perPage));
 
-			['origin', 'rating', 'sort', 's'].forEach(function (key) {
+			['origin', 'rating', 'sort', 's', 'category', 'tag', 'series'].forEach(function (key) {
 				if (ctx[key] !== undefined && ctx[key] !== null && String(ctx[key]) !== '') {
 					params.set(key, String(ctx[key]));
 				}
 			});
-			['category', 'tag', 'series', 'author', 'year', 'monthnum', 'day'].forEach(function (key) {
+			['author', 'year', 'monthnum', 'day'].forEach(function (key) {
 				var num = parseInt(ctx[key], 10) || 0;
 				if (num > 0) {
 					params.set(key, String(num));
@@ -1163,9 +1198,11 @@
 			});
 		}
 
-		// Trigger buttons.
-		triggers.forEach(function (btn) {
-			btn.addEventListener('click', openSlideshow);
+		// Delegated trigger handler so dynamically swapped filter bars keep working.
+		document.addEventListener('click', function (e) {
+			if (e.target.closest('[data-pix-slideshow-trigger]')) {
+				openSlideshow();
+			}
 		});
 
 		// Controls.

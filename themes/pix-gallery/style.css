@@ -3,7 +3,7 @@ Theme Name: Pix Gallery
 Theme URI: https://github.com/bherville/wp-extensions
 Author: Bherville
 Description: A fast, dense, Pixiv-inspired WordPress gallery theme built for AI and digital artwork with age-rating badges, AI origin filters, dark mode, blur-overlay support, and a built-in lightbox.
-Version: 1.5.2
+Version: 1.6.0
 Requires at least: 6.2
 Requires PHP: 8.0
 Update URI: https://github.com/bherville/wp-extensions
@@ -415,6 +415,8 @@ a {
 
 /* Filter Bar & Tag Ribbon */
 .pix-filter-bar {
+	position: relative;
+	overflow: hidden;
 	background: var(--pix-surface);
 	border: 1px solid var(--pix-border);
 	border-radius: var(--pix-radius);
@@ -423,6 +425,153 @@ a {
 	display: flex;
 	flex-direction: column;
 	gap: 10px;
+}
+
+.pix-filter-progress {
+	position: absolute;
+	top: 0;
+	left: 0;
+	right: 0;
+	height: 2px;
+	overflow: hidden;
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.15s ease;
+}
+
+.pix-filter-bar.is-loading .pix-filter-progress {
+	opacity: 1;
+}
+
+.pix-filter-progress::after {
+	content: '';
+	position: absolute;
+	top: 0;
+	left: -40%;
+	width: 40%;
+	height: 100%;
+	background: linear-gradient(90deg, transparent, var(--pix-accent), transparent);
+	animation: pix-filter-shimmer 0.9s linear infinite;
+}
+
+@keyframes pix-filter-shimmer {
+	from { left: -40%; }
+	to { left: 100%; }
+}
+
+.pix-filter-status {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	padding-top: 8px;
+	border-top: 1px solid var(--pix-border);
+	font-size: 12px;
+}
+
+.pix-result-count {
+	font-weight: 700;
+	color: var(--pix-muted);
+	font-variant-numeric: tabular-nums;
+	white-space: nowrap;
+}
+
+.pix-active-pills {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.pix-active-pill {
+	display: inline-flex;
+	align-items: center;
+	gap: 5px;
+	padding: 3px 6px 3px 10px;
+	border: 1px solid rgba(0, 150, 250, 0.35);
+	border-radius: 999px;
+	background: rgba(0, 150, 250, 0.12);
+	color: var(--pix-accent);
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1.2;
+	cursor: pointer;
+	transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pix-active-pill:hover,
+.pix-active-pill:focus-visible {
+	background: var(--pix-accent);
+	border-color: var(--pix-accent);
+	color: #fff;
+	outline: none;
+}
+
+.pix-active-pill-x {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	width: 15px;
+	height: 15px;
+	border-radius: 50%;
+	background: rgba(0, 150, 250, 0.18);
+	font-size: 12px;
+	line-height: 1;
+}
+
+.pix-active-pill:hover .pix-active-pill-x,
+.pix-active-pill:focus-visible .pix-active-pill-x {
+	background: rgba(255, 255, 255, 0.25);
+}
+
+.pix-clear-filters-btn {
+	margin-left: auto;
+	padding: 3px 10px;
+	border: 1px solid var(--pix-border);
+	border-radius: 999px;
+	background: transparent;
+	color: var(--pix-muted);
+	font-family: inherit;
+	font-size: 11px;
+	font-weight: 700;
+	cursor: pointer;
+	transition: border-color 0.15s ease, color 0.15s ease;
+}
+
+.pix-clear-filters-btn:hover,
+.pix-clear-filters-btn:focus-visible {
+	border-color: var(--pix-accent);
+	color: var(--pix-accent);
+	outline: none;
+}
+
+.pix-clear-filters-btn[hidden] {
+	display: none;
+}
+
+.pix-gallery-results {
+	transition: opacity 0.16s ease;
+}
+
+.pix-gallery-results.is-loading {
+	opacity: 0.55;
+	pointer-events: none;
+}
+
+.pix-card-enter {
+	animation: pix-card-fade-in 0.22s ease both;
+}
+
+@keyframes pix-card-fade-in {
+	from {
+		opacity: 0;
+		transform: translateY(8px);
+	}
+	to {
+		opacity: 1;
+		transform: translateY(0);
+	}
 }
 
 .pix-filter-row {
@@ -2369,7 +2518,12 @@ a {
 	.pix-ss-img {
 		transition: none;
 	}
-	.pix-ss-loader {
+	.pix-ss-loader,
+	.pix-filter-progress::after,
+	.pix-card-enter {
 		animation: none;
+	}
+	.pix-gallery-results {
+		transition: none;
 	}
 }

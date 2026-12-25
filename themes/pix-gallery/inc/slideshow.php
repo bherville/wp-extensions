@@ -11,20 +11,57 @@ defined( 'ABSPATH' ) || exit;
  * Determine whether the current view supports launching the fullscreen slideshow.
  */
 function pix_theme_should_enable_slideshow(): bool {
+	if ( function_exists( 'pix_theme_is_gallery_listing_view' ) ) {
+		return pix_theme_is_gallery_listing_view();
+	}
+
 	if ( is_admin() || is_singular() || is_404() ) {
 		return false;
 	}
 
-	if ( ! ( is_home() || is_front_page() || is_archive() || is_search() ) ) {
-		return false;
-	}
+	return is_home() || is_front_page() || is_archive() || is_search();
+}
 
-	if ( function_exists( 'pix_get_restricted_requested_rating' ) && null !== pix_get_restricted_requested_rating() ) {
-		return false;
-	}
+/**
+ * Build a slideshow context payload from canonical filters and a WP_Query instance.
+ *
+ * @param array<string, mixed> $filters Canonical filter state.
+ * @return array<string, mixed>
+ */
+function pix_theme_build_slideshow_context_from_query( array $filters, WP_Query $q ): array {
+	$total_posts    = (int) $q->found_posts;
+	$q_per_page     = (int) $q->get( 'posts_per_page' );
+	$posts_per_page = max( 1, $q_per_page > 0 ? $q_per_page : (int) get_option( 'posts_per_page', 10 ) );
+	$current_page   = max( 1, absint( $filters['paged'] ?? 1 ) );
+	$initial_offset = ( $current_page - 1 ) * $posts_per_page;
+	$returned_posts = is_array( $q->posts ) ? count( $q->posts ) : 0;
+	$next_offset    = $initial_offset + $returned_posts;
 
-	global $wp_query;
-	return $wp_query instanceof WP_Query && $wp_query->have_posts();
+	$filter_summary = function_exists( 'pix_theme_build_filter_summary' )
+		? pix_theme_build_filter_summary( $filters )
+		: __( 'All Artworks', 'pix-gallery' );
+
+	return array(
+		'origin'        => (string) ( $filters['origin'] ?? '' ),
+		'rating'        => (string) ( $filters['rating'] ?? '' ),
+		'sort'          => (string) ( $filters['sort'] ?? 'newest' ),
+		'category'      => (string) ( $filters['category'] ?? '' ),
+		'tag'           => (string) ( $filters['tag'] ?? '' ),
+		'series'        => (string) ( $filters['series'] ?? '' ),
+		's'             => trim( (string) ( $filters['s'] ?? '' ) ),
+		'author'        => absint( $filters['author'] ?? 0 ),
+		'year'          => absint( $filters['year'] ?? 0 ),
+		'monthnum'      => absint( $filters['monthnum'] ?? 0 ),
+		'day'           => absint( $filters['day'] ?? 0 ),
+		'filterSummary' => $filter_summary,
+		'totalPosts'    => $total_posts,
+		'postsPerPage'  => $posts_per_page,
+		'currentPage'   => $current_page,
+		'initialOffset' => $initial_offset,
+		'returnedPosts' => $returned_posts,
+		'nextOffset'    => $next_offset,
+		'hasMore'       => $total_posts > $returned_posts,
+	);
 }
 
 /**
@@ -35,140 +72,28 @@ function pix_theme_should_enable_slideshow(): bool {
 function pix_theme_get_slideshow_context(): array {
 	global $wp_query;
 
-	// Keep '' distinct from 'all' so a user's default ai_filter preference still applies when unset.
-	$origin = isset( $_GET['origin'] ) ? sanitize_key( wp_unslash( $_GET['origin'] ) ) : '';
-	if ( '' === $origin && is_tax( 'ai_origin' ) ) {
-		$obj = get_queried_object();
-		if ( $obj instanceof WP_Term ) {
-			$origin = sanitize_key( $obj->slug );
-		}
+	$filters = function_exists( 'pix_theme_get_current_filter_state' )
+		? pix_theme_get_current_filter_state()
+		: array(
+			'origin'   => '',
+			'rating'   => '',
+			'sort'     => 'newest',
+			'category' => '',
+			'tag'      => '',
+			'series'   => '',
+			's'        => '',
+			'author'   => 0,
+			'year'     => 0,
+			'monthnum' => 0,
+			'day'      => 0,
+			'paged'    => 1,
+		);
+
+	if ( $wp_query instanceof WP_Query ) {
+		return pix_theme_build_slideshow_context_from_query( $filters, $wp_query );
 	}
 
-	$rating = isset( $_GET['rating'] ) ? sanitize_key( wp_unslash( $_GET['rating'] ) ) : '';
-	if ( '' === $rating && is_tax( 'age_rating' ) ) {
-		$obj = get_queried_object();
-		if ( $obj instanceof WP_Term ) {
-			$rating = sanitize_key( $obj->slug );
-		}
-	}
-
-	$sort = isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( $_GET['sort'] ) ) : 'newest';
-	if ( ! in_array( $sort, array( 'newest', 'oldest', 'title' ), true ) ) {
-		$sort = 'newest';
-	}
-
-	$category = is_category() ? (int) get_queried_object_id() : 0;
-	$tag      = is_tag() ? (int) get_queried_object_id() : 0;
-	$series   = is_tax( 'pix_series' ) ? (int) get_queried_object_id() : 0;
-	$search   = is_search() ? trim( (string) get_search_query( false ) ) : '';
-	$author   = is_author() ? (int) get_queried_object_id() : 0;
-	$year     = is_date() ? (int) get_query_var( 'year' ) : 0;
-	$monthnum = is_date() ? (int) get_query_var( 'monthnum' ) : 0;
-	$day      = is_date() ? (int) get_query_var( 'day' ) : 0;
-
-	$parts = array();
-
-	if ( $category > 0 ) {
-		$term = get_category( $category );
-		if ( $term instanceof WP_Term ) {
-			$parts[] = $term->name;
-		}
-	}
-	if ( $series > 0 && taxonomy_exists( 'pix_series' ) ) {
-		$term = get_term( $series, 'pix_series' );
-		if ( $term instanceof WP_Term ) {
-			$parts[] = $term->name;
-		}
-	}
-	if ( $tag > 0 ) {
-		$term = get_tag( $tag );
-		if ( $term instanceof WP_Term ) {
-			$parts[] = '#' . $term->name;
-		}
-	}
-	if ( '' !== $search ) {
-		/* translators: %s: Search query */
-		$parts[] = sprintf( __( 'Search: "%s"', 'pix-gallery' ), $search );
-	}
-	if ( $author > 0 ) {
-		$author_name = get_the_author_meta( 'display_name', $author );
-		if ( '' !== $author_name ) {
-			$parts[] = $author_name;
-		}
-	}
-	if ( $year > 0 ) {
-		$date_label = (string) $year;
-		if ( $monthnum > 0 ) {
-			$date_label .= '-' . str_pad( (string) $monthnum, 2, '0', STR_PAD_LEFT );
-			if ( $day > 0 ) {
-				$date_label .= '-' . str_pad( (string) $day, 2, '0', STR_PAD_LEFT );
-			}
-		}
-		$parts[] = $date_label;
-	}
-
-	if ( '' !== $rating ) {
-		$levels  = function_exists( 'pix_get_rating_levels' ) ? pix_get_rating_levels() : array();
-		$parts[] = isset( $levels[ $rating ] ) ? $levels[ $rating ]['label'] : strtoupper( $rating );
-	}
-
-	if ( '' !== $origin && 'all' !== $origin ) {
-		$origins = function_exists( 'pix_get_ai_origins' ) ? pix_get_ai_origins() : array();
-		$parts[] = isset( $origins[ $origin ] ) ? $origins[ $origin ]['name'] : $origin;
-	} elseif ( '' === $origin && function_exists( 'pix_get_effective_prefs' ) ) {
-		$prefs = pix_get_effective_prefs();
-		if ( 'hide_ai' === $prefs['ai_filter'] ) {
-			$parts[] = __( 'Non-AI', 'pix-gallery' );
-		} elseif ( 'only_ai' === $prefs['ai_filter'] ) {
-			$parts[] = __( 'AI-Generated', 'pix-gallery' );
-		}
-	}
-
-	if ( 'oldest' === $sort ) {
-		$parts[] = __( 'Oldest', 'pix-gallery' );
-	} elseif ( 'title' === $sort ) {
-		$parts[] = __( 'Title A–Z', 'pix-gallery' );
-	}
-
-	if ( empty( $parts ) ) {
-		$filter_summary = function_exists( 'pix_get_effective_prefs' )
-			? __( 'All Allowed', 'pix-gallery' )
-			: __( 'All Artworks', 'pix-gallery' );
-	} else {
-		$filter_summary = implode( ' · ', $parts );
-	}
-
-	$total_posts    = ( $wp_query instanceof WP_Query ) ? (int) $wp_query->found_posts : 0;
-	$q_per_page     = ( $wp_query instanceof WP_Query ) ? (int) $wp_query->get( 'posts_per_page' ) : 0;
-	$posts_per_page = max( 1, $q_per_page > 0 ? $q_per_page : (int) get_option( 'posts_per_page', 10 ) );
-	$paged          = (int) get_query_var( 'paged' );
-	$page           = (int) get_query_var( 'page' );
-	$current_page   = max( 1, $paged > 0 ? $paged : ( $page > 0 ? $page : 1 ) );
-	$initial_offset = ( $current_page - 1 ) * $posts_per_page;
-	$returned_posts = ( $wp_query instanceof WP_Query && is_array( $wp_query->posts ) ) ? count( $wp_query->posts ) : 0;
-	$next_offset    = $initial_offset + $returned_posts;
-
-	return array(
-		'origin'         => $origin,
-		'rating'         => $rating,
-		'sort'           => $sort,
-		'category'       => $category,
-		'tag'            => $tag,
-		'series'         => $series,
-		's'              => $search,
-		'author'         => $author,
-		'year'           => $year,
-		'monthnum'       => $monthnum,
-		'day'            => $day,
-		'filterSummary'  => $filter_summary,
-		'totalPosts'     => $total_posts,
-		'postsPerPage'   => $posts_per_page,
-		'currentPage'    => $current_page,
-		'initialOffset'  => $initial_offset,
-		'returnedPosts'  => $returned_posts,
-		'nextOffset'     => $next_offset,
-		'hasMore'        => $total_posts > $returned_posts,
-	);
+	return pix_theme_build_slideshow_context_from_query( $filters, new WP_Query( array( 'post__in' => array( 0 ) ) ) );
 }
 
 /**
@@ -383,19 +308,19 @@ function pix_theme_register_slideshow_rest_route(): void {
 					},
 				),
 				'category' => array(
-					'type'              => 'integer',
-					'default'           => 0,
-					'sanitize_callback' => 'absint',
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'pix_theme_sanitize_term_filter',
 				),
 				'tag'      => array(
-					'type'              => 'integer',
-					'default'           => 0,
-					'sanitize_callback' => 'absint',
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'pix_theme_sanitize_term_filter',
 				),
 				'series'   => array(
-					'type'              => 'integer',
-					'default'           => 0,
-					'sanitize_callback' => 'absint',
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'pix_theme_sanitize_term_filter',
 				),
 				's'        => array(
 					'type'              => 'string',
@@ -446,128 +371,25 @@ add_action( 'rest_api_init', 'pix_theme_register_slideshow_rest_route' );
  * Handle GET /wp-json/pix-gallery/v1/slideshow with strict rating & filter enforcement.
  */
 function pix_theme_rest_get_slideshow_items( WP_REST_Request $request ): WP_REST_Response {
-	$origin   = (string) $request->get_param( 'origin' );
-	$rating   = (string) $request->get_param( 'rating' );
-	$sort     = (string) $request->get_param( 'sort' );
-	$category = (int) $request->get_param( 'category' );
-	$tag      = (int) $request->get_param( 'tag' );
-	$series   = (int) $request->get_param( 'series' );
-	$search   = trim( (string) $request->get_param( 's' ) );
-	$author   = (int) $request->get_param( 'author' );
-	$year     = (int) $request->get_param( 'year' );
-	$monthnum = (int) $request->get_param( 'monthnum' );
-	$day      = (int) $request->get_param( 'day' );
 	$offset   = (int) $request->get_param( 'offset' );
 	$per_page = (int) $request->get_param( 'per_page' );
 
-	$tax_clauses = array();
-
-	if ( function_exists( 'pix_get_effective_prefs' ) ) {
-		$prefs   = pix_get_effective_prefs();
-		$levels  = function_exists( 'pix_get_rating_levels' ) ? pix_get_rating_levels() : array();
-		$origins = function_exists( 'pix_get_ai_origins' ) ? pix_get_ai_origins() : array();
-
-		if ( ! empty( $prefs['disallowed_ratings'] ) ) {
-			$tax_clauses[] = array(
-				'taxonomy' => 'age_rating',
-				'field'    => 'slug',
-				'terms'    => $prefs['disallowed_ratings'],
-				'operator' => 'NOT IN',
-			);
-		}
-
-		if ( '' !== $rating ) {
-			if ( isset( $levels[ $rating ] ) && in_array( $rating, $prefs['allowed_ratings'], true ) ) {
-				$tax_clauses[] = array(
-					'taxonomy' => 'age_rating',
-					'field'    => 'slug',
-					'terms'    => array( $rating ),
-					'operator' => 'IN',
-				);
-			} else {
-				// Disallowed or unknown rating explicitly requested: return zero posts without leaking.
-				$tax_clauses[] = array(
-					'taxonomy' => 'age_rating',
-					'field'    => 'slug',
-					'terms'    => array( '__pix_blocked__' ),
-					'operator' => 'IN',
-				);
-			}
-		}
-
-		if ( 'all' === $origin ) {
-			// Explicitly show all origins for this view.
-		} elseif ( '' !== $origin && isset( $origins[ $origin ] ) ) {
-			$tax_clauses[] = array(
-				'taxonomy' => 'ai_origin',
-				'field'    => 'slug',
-				'terms'    => array( $origin ),
-				'operator' => 'IN',
-			);
-		} elseif ( '' === $origin ) {
-			if ( 'hide_ai' === $prefs['ai_filter'] ) {
-				$tax_clauses[] = array(
-					'taxonomy' => 'ai_origin',
-					'field'    => 'slug',
-					'terms'    => array( 'ai-generated' ),
-					'operator' => 'NOT IN',
-				);
-			} elseif ( 'only_ai' === $prefs['ai_filter'] ) {
-				$tax_clauses[] = array(
-					'taxonomy' => 'ai_origin',
-					'field'    => 'slug',
-					'terms'    => array( 'ai-generated' ),
-					'operator' => 'IN',
-				);
-			}
-		}
-	}
-
-	if ( $series > 0 && taxonomy_exists( 'pix_series' ) ) {
-		$tax_clauses[] = array(
-			'taxonomy' => 'pix_series',
-			'field'    => 'term_id',
-			'terms'    => array( $series ),
-			'operator' => 'IN',
-		);
-	}
-
-	$query_args = array(
-		'post_type'           => 'post',
-		'post_status'         => 'publish',
-		'ignore_sticky_posts' => true,
-		'posts_per_page'      => $per_page,
-		'offset'              => $offset,
-		'orderby'             => 'title' === $sort ? 'title' : 'date',
-		'order'               => ( 'oldest' === $sort || 'title' === $sort ) ? 'ASC' : 'DESC',
+	$filters = array(
+		'origin'   => (string) $request->get_param( 'origin' ),
+		'rating'   => (string) $request->get_param( 'rating' ),
+		'sort'     => (string) $request->get_param( 'sort' ),
+		'category' => (string) $request->get_param( 'category' ),
+		'tag'      => (string) $request->get_param( 'tag' ),
+		'series'   => (string) $request->get_param( 'series' ),
+		's'        => trim( (string) $request->get_param( 's' ) ),
+		'author'   => (int) $request->get_param( 'author' ),
+		'year'     => (int) $request->get_param( 'year' ),
+		'monthnum' => (int) $request->get_param( 'monthnum' ),
+		'day'      => (int) $request->get_param( 'day' ),
 	);
 
-	if ( ! empty( $tax_clauses ) ) {
-		$query_args['tax_query'] = array_merge( array( 'relation' => 'AND' ), $tax_clauses );
-	}
-	if ( $category > 0 ) {
-		$query_args['cat'] = $category;
-	}
-	if ( $tag > 0 ) {
-		$query_args['tag_id'] = $tag;
-	}
-	if ( '' !== $search ) {
-		$query_args['s'] = $search;
-	}
-	if ( $author > 0 ) {
-		$query_args['author'] = $author;
-	}
-	if ( $year > 0 ) {
-		$query_args['year'] = $year;
-	}
-	if ( $monthnum > 0 ) {
-		$query_args['monthnum'] = $monthnum;
-	}
-	if ( $day > 0 ) {
-		$query_args['day'] = $day;
-	}
-
-	$q        = new WP_Query( $query_args );
+	$query_args = pix_theme_build_gallery_query_args( $filters, $per_page, 1, $offset );
+	$q          = new WP_Query( $query_args );
 	$slides   = array();
 	$post_ids = array();
 

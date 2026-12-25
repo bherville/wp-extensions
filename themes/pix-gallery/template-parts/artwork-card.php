@@ -97,7 +97,12 @@ $tags        = get_the_tags( $post_id );
 		<?php if ( ! empty( $tags ) && ! is_wp_error( $tags ) ) : ?>
 			<div class="pix-card-tags">
 				<?php foreach ( array_slice( $tags, 0, 3 ) as $tag ) : ?>
-					<a class="pix-card-tag" href="<?php echo esc_url( get_tag_link( $tag ) ); ?>">#<?php echo esc_html( $tag->name ); ?></a>
+					<a
+						class="pix-card-tag"
+						href="<?php echo esc_url( get_tag_link( $tag ) ); ?>"
+						data-pix-card-tag="<?php echo esc_attr( $tag->slug ); ?>"
+						data-pix-card-tag-label="<?php echo esc_attr( $tag->name ); ?>"
+					>#<?php echo esc_html( $tag->name ); ?></a>
 				<?php endforeach; ?>
 			</div>
 		<?php endif; ?>

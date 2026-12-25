@@ -1,5 +1,13 @@
 # pix-gallery
 
+## 1.6.0
+
+### Minor Changes
+
+- Make gallery filtering, sorting, live search, tag selection, and pagination **fully dynamic (zero page reloads)** via `inc/gallery-api.php` (`GET /wp-json/pix-gallery/v1/gallery`) and `assets/js/gallery-filters.js`.
+- Support combining **Origin + Rating + Category + Series + Tag + Search + Sort** simultaneously with History API URL sync (`pushState` / `popstate`), optimistic chip updates, `AbortController` cancellation, in-memory response caching (invalidated on bookmark toggle), removable active-filter pills, live artwork count, `Clear all` control, shimmer loading bar, subtle card entrance transitions, and live **Slideshow View** payload synchronization (`pix:gallery-updated`).
+- Preserve full progressive enhancement: all chips, card tags, and pagination links keep real `href`s for middle-click/new-tab and no-JS fallback, and server-side rating ceilings remain strictly enforced with `Cache-Control: no-store`.
+
 ## 1.5.2
 
 ### Patch Changes
