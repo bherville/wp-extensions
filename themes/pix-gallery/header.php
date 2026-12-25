@@ -13,7 +13,7 @@ $pix_login_url  = wp_login_url( is_singular() ? get_permalink() : home_url( add_
 $pix_search_val = get_search_query();
 ?>
 <!doctype html>
-<html <?php language_attributes(); ?> data-theme="light">
+<html <?php language_attributes(); ?> data-theme-pref="system">
 <head>
 	<meta charset="<?php bloginfo( 'charset' ); ?>" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -70,11 +70,33 @@ $pix_search_val = get_search_query();
 				<span class="screen-reader-text"><?php echo esc_html( $pix_status['short'] ); ?></span>
 			</a>
 
-			<button type="button" class="pix-icon-btn" data-pix-theme-toggle aria-label="<?php esc_attr_e( 'Toggle dark mode', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'Toggle dark mode', 'pix-gallery' ); ?>">
-				<svg width="17" height="17" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-					<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
-				</svg>
-			</button>
+			<div class="pix-theme-switcher" role="group" aria-label="<?php esc_attr_e( 'Theme mode', 'pix-gallery' ); ?>">
+				<button type="button" class="pix-theme-opt is-active" data-theme-value="system" aria-pressed="true" aria-label="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
+						<line x1="8" y1="21" x2="16" y2="21"></line>
+						<line x1="12" y1="17" x2="12" y2="21"></line>
+					</svg>
+				</button>
+				<button type="button" class="pix-theme-opt" data-theme-value="light" aria-pressed="false" aria-label="<?php esc_attr_e( 'Light theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'Light theme', 'pix-gallery' ); ?>">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<circle cx="12" cy="12" r="5"></circle>
+						<line x1="12" y1="1" x2="12" y2="3"></line>
+						<line x1="12" y1="21" x2="12" y2="23"></line>
+						<line x1="4.22" y1="4.22" x2="5.64" y2="5.64"></line>
+						<line x1="18.36" y1="18.36" x2="19.78" y2="19.78"></line>
+						<line x1="1" y1="12" x2="3" y2="12"></line>
+						<line x1="21" y1="12" x2="23" y2="12"></line>
+						<line x1="4.22" y1="19.78" x2="5.64" y2="18.36"></line>
+						<line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
+					</svg>
+				</button>
+				<button type="button" class="pix-theme-opt" data-theme-value="dark" aria-pressed="false" aria-label="<?php esc_attr_e( 'Dark theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'Dark theme', 'pix-gallery' ); ?>">
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
+					</svg>
+				</button>
+			</div>
 
 			<?php if ( is_user_logged_in() ) : ?>
 				<?php $pix_user = wp_get_current_user(); ?>

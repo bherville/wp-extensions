@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.0.5' );
+define( 'PIX_THEME_VERSION', '1.0.6' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 
@@ -66,10 +66,10 @@ function pix_theme_enqueue_assets(): void {
 add_action( 'wp_enqueue_scripts', 'pix_theme_enqueue_assets' );
 
 /**
- * Apply saved light/dark preference before first paint to prevent theme flash.
+ * Apply saved system/light/dark preference before first paint to prevent theme flash.
  */
 function pix_theme_early_mode_script(): void {
-	echo "<script>(function(){try{var t=localStorage.getItem('pix-theme');if(t==='dark'||t==='light'){document.documentElement.setAttribute('data-theme',t);}}catch(e){}})();</script>\n";
+	echo "<script>(function(){try{var p=localStorage.getItem('pix-theme');if(p!=='light'&&p!=='dark'&&p!=='system'){p='system';}var r=p==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;document.documentElement.setAttribute('data-theme-pref',p);document.documentElement.setAttribute('data-theme',r);}catch(e){}})();</script>\n";
 }
 add_action( 'wp_head', 'pix_theme_early_mode_script', 1 );
 

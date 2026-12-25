@@ -3,7 +3,7 @@ Theme Name: Pix Gallery
 Theme URI: https://github.com/bherville/wp-extensions
 Author: Bherville
 Description: A fast, dense, Pixiv-inspired WordPress gallery theme built for AI and digital artwork with age-rating badges, AI origin filters, dark mode, blur-overlay support, and a built-in lightbox.
-Version: 1.0.5
+Version: 1.0.6
 Requires at least: 6.2
 Requires PHP: 8.0
 Update URI: https://github.com/bherville/wp-extensions
@@ -41,6 +41,23 @@ Text Domain: pix-gallery
 	--pix-chip-ink: #d1d5db;
 	--pix-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
 	--pix-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.55);
+}
+
+@media (prefers-color-scheme: dark) {
+	:root:not([data-theme="light"]) {
+		--pix-bg: #111215;
+		--pix-surface: #1a1c22;
+		--pix-surface-alt: #23262f;
+		--pix-ink: #f2f3f5;
+		--pix-muted: #9ca3af;
+		--pix-border: #2c303a;
+		--pix-accent: #38a8ff;
+		--pix-accent-hover: #60baff;
+		--pix-chip-bg: #252832;
+		--pix-chip-ink: #d1d5db;
+		--pix-shadow: 0 2px 10px rgba(0, 0, 0, 0.35);
+		--pix-shadow-hover: 0 12px 28px rgba(0, 0, 0, 0.55);
+	}
 }
 
 *,
@@ -280,6 +297,43 @@ a {
 .pix-icon-btn:hover {
 	border-color: var(--pix-accent);
 	color: var(--pix-accent);
+}
+
+.pix-theme-switcher {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	height: 36px;
+	padding: 3px;
+	border-radius: 999px;
+	border: 1px solid var(--pix-border);
+	background: var(--pix-surface-alt);
+	flex-shrink: 0;
+}
+
+.pix-theme-opt {
+	width: 28px;
+	height: 28px;
+	border: 0;
+	border-radius: 50%;
+	padding: 0;
+	background: transparent;
+	color: var(--pix-muted);
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pix-theme-opt:hover {
+	color: var(--pix-ink);
+}
+
+.pix-theme-opt.is-active {
+	background: var(--pix-surface);
+	color: var(--pix-accent);
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
 }
 
 .pix-account-link {
@@ -1076,6 +1130,14 @@ a {
 	}
 	.pix-status-pill {
 		padding: 0 10px;
+	}
+	.pix-theme-switcher {
+		height: 32px;
+		padding: 2px;
+	}
+	.pix-theme-opt {
+		width: 24px;
+		height: 24px;
 	}
 	.pix-account-link {
 		padding: 0 12px;

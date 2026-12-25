@@ -1,5 +1,12 @@
 # pix-gallery
 
+## 1.0.6
+
+### Patch Changes
+
+- Add 3-way **System (default) / Light / Dark** theme mode switcher in the header (`header.php`, `assets/js/theme.js`, `style.css`).
+- Track OS `prefers-color-scheme` changes live when set to System, with zero-flash early paint script (`functions.php`) and CSS `@media (prefers-color-scheme: dark)` fallback.
+
 ## 1.0.5
 
 ### Patch Changes

@@ -1,21 +1,71 @@
-/* Pix Gallery theme interactions: Dark/Light toggle & Full-screen Lightbox */
+/* Pix Gallery theme interactions: System/Light/Dark mode switcher & Full-screen Lightbox */
 (function () {
 	'use strict';
 
-	// Dark / Light mode toggle persisted in localStorage.
 	document.addEventListener('DOMContentLoaded', function () {
-		var toggleBtn = document.querySelector('[data-pix-theme-toggle]');
-		if (toggleBtn) {
-			toggleBtn.addEventListener('click', function () {
-				var current = document.documentElement.getAttribute('data-theme') === 'dark' ? 'dark' : 'light';
-				var next = current === 'dark' ? 'light' : 'dark';
-				document.documentElement.setAttribute('data-theme', next);
+		var mediaQuery = window.matchMedia ? window.matchMedia('(prefers-color-scheme: dark)') : null;
+		var themeButtons = Array.prototype.slice.call(document.querySelectorAll('.pix-theme-opt[data-theme-value]'));
+
+		function getSavedPref() {
+			try {
+				var saved = localStorage.getItem('pix-theme');
+				if (saved === 'light' || saved === 'dark' || saved === 'system') {
+					return saved;
+				}
+			} catch (e) {
+				// Ignore storage errors in private browsing.
+			}
+			return 'system';
+		}
+
+		function resolveTheme(pref) {
+			if (pref === 'light' || pref === 'dark') {
+				return pref;
+			}
+			return mediaQuery && mediaQuery.matches ? 'dark' : 'light';
+		}
+
+		function applyThemePref(pref, persist) {
+			var valid = pref === 'light' || pref === 'dark' || pref === 'system' ? pref : 'system';
+			var resolved = resolveTheme(valid);
+
+			document.documentElement.setAttribute('data-theme-pref', valid);
+			document.documentElement.setAttribute('data-theme', resolved);
+
+			if (persist) {
 				try {
-					localStorage.setItem('pix-theme', next);
+					localStorage.setItem('pix-theme', valid);
 				} catch (e) {
 					// Ignore storage errors in private browsing.
 				}
+			}
+
+			themeButtons.forEach(function (btn) {
+				var isActive = btn.getAttribute('data-theme-value') === valid;
+				btn.classList.toggle('is-active', isActive);
+				btn.setAttribute('aria-pressed', isActive ? 'true' : 'false');
 			});
+		}
+
+		applyThemePref(getSavedPref(), false);
+
+		themeButtons.forEach(function (btn) {
+			btn.addEventListener('click', function () {
+				applyThemePref(btn.getAttribute('data-theme-value') || 'system', true);
+			});
+		});
+
+		if (mediaQuery) {
+			var onSystemChange = function () {
+				if (getSavedPref() === 'system') {
+					applyThemePref('system', false);
+				}
+			};
+			if (typeof mediaQuery.addEventListener === 'function') {
+				mediaQuery.addEventListener('change', onSystemChange);
+			} else if (typeof mediaQuery.addListener === 'function') {
+				mediaQuery.addListener(onSystemChange);
+			}
 		}
 
 		// Lightbox setup on single artwork pages.
