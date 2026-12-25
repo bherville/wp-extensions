@@ -1,5 +1,13 @@
 # pix-gallery-ratings
 
+## 1.0.3
+
+### Patch Changes
+
+- Honor **Check again** (`update-core.php?force-check=1`) immediately by purging the GitHub release transient and resetting WordPress's 60-second update throttle.
+- Shorten internal GitHub Releases API cache TTL from 6 hours to 5 minutes.
+- Invalidate GitHub release cache whenever `update_plugins` transient is cleared.
+
 ## 1.0.2
 
 ### Patch Changes

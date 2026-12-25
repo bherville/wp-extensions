@@ -49,13 +49,13 @@ function pix_ratings_fetch_latest_github_release( bool $force = false ): ?array 
 	);
 
 	if ( is_wp_error( $response ) || 200 !== wp_remote_retrieve_response_code( $response ) ) {
-		set_site_transient( PIX_RATINGS_GH_TRANSIENT, 'none', 15 * MINUTE_IN_SECONDS );
+		set_site_transient( PIX_RATINGS_GH_TRANSIENT, 'none', 5 * MINUTE_IN_SECONDS );
 		return null;
 	}
 
 	$releases = json_decode( wp_remote_retrieve_body( $response ), true );
 	if ( ! is_array( $releases ) ) {
-		set_site_transient( PIX_RATINGS_GH_TRANSIENT, 'none', 15 * MINUTE_IN_SECONDS );
+		set_site_transient( PIX_RATINGS_GH_TRANSIENT, 'none', 5 * MINUTE_IN_SECONDS );
 		return null;
 	}
 
@@ -104,11 +104,11 @@ function pix_ratings_fetch_latest_github_release( bool $force = false ): ?array 
 	}
 
 	if ( null === $best ) {
-		set_site_transient( PIX_RATINGS_GH_TRANSIENT, 'none', 15 * MINUTE_IN_SECONDS );
+		set_site_transient( PIX_RATINGS_GH_TRANSIENT, 'none', 5 * MINUTE_IN_SECONDS );
 		return null;
 	}
 
-	set_site_transient( PIX_RATINGS_GH_TRANSIENT, $best, 6 * HOUR_IN_SECONDS );
+	set_site_transient( PIX_RATINGS_GH_TRANSIENT, $best, 5 * MINUTE_IN_SECONDS );
 	return $best;
 }
 
@@ -206,3 +206,32 @@ function pix_ratings_clear_update_cache( $upgrader, array $options ): void {
 	}
 }
 add_action( 'upgrader_process_complete', 'pix_ratings_clear_update_cache', 10, 2 );
+
+/**
+ * Make "Check again" (update-core.php?force-check=1) bypass WP core's 60s throttle
+ * and purge the cached GitHub release transient immediately.
+ */
+function pix_ratings_handle_force_check(): void {
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	$is_force = isset( $_GET['force-check'] ) && '1' === sanitize_text_field( wp_unslash( $_GET['force-check'] ) );
+	if ( ! $is_force || ! current_user_can( 'update_plugins' ) ) {
+		return;
+	}
+
+	delete_site_transient( PIX_RATINGS_GH_TRANSIENT );
+
+	$current = get_site_transient( 'update_plugins' );
+	if ( is_object( $current ) ) {
+		$current->last_checked = 0;
+		set_site_transient( 'update_plugins', $current );
+	}
+}
+add_action( 'load-update-core.php', 'pix_ratings_handle_force_check', 1 );
+
+/**
+ * Clear the cached GitHub release transient whenever WordPress clears plugin updates.
+ */
+function pix_ratings_on_delete_update_plugins(): void {
+	delete_site_transient( PIX_RATINGS_GH_TRANSIENT );
+}
+add_action( 'delete_site_transient_update_plugins', 'pix_ratings_on_delete_update_plugins' );
