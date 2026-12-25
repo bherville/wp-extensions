@@ -43,6 +43,7 @@ Analyze the provided image and respond with ONLY a single valid JSON object (no 
   "caption": "1 to 2 sentence gallery description",
   "age_rating": "g | pg | pg-13 | r | ma",
   "ai_origin": "ai-generated | ai-assisted | human",
+  "categories": ["1 to 2 exact slugs chosen strictly from the available categories list"],
   "tags": ["6 to 12 concise lowercase tags without #, e.g. portrait, fantasy, cel-shaded, neon"]
 }
 
@@ -64,6 +65,7 @@ Respond with ONLY a single valid JSON object (no markdown, no explanation) match
   "caption": "1 to 2 sentence gallery description",
   "age_rating": "g | pg | pg-13 | r | ma",
   "ai_origin": "ai-generated | ai-assisted | human",
+  "categories": ["1 to 2 exact slugs chosen strictly from the available categories list"],
   "tags": ["6 to 12 concise lowercase descriptive tags without #"]
 }
 
@@ -460,7 +462,13 @@ def list_mlx_models(cfg: dict[str, Any]) -> list[str]:
     return [str(m.get("id")) for m in body.get("data", []) if isinstance(m, dict) and m.get("id")]
 
 
-def _parse_model_result(body: dict[str, Any], path: Path, model_id: str, analysis_mode: str) -> dict[str, Any]:
+def _parse_model_result(
+    body: dict[str, Any],
+    path: Path,
+    model_id: str,
+    analysis_mode: str,
+    available_categories: list[str] | None = None,
+) -> dict[str, Any]:
     msg = body.get("choices", [{}])[0].get("message", {}) or {}
     raw_content = msg.get("content")
     if not raw_content:
@@ -475,6 +483,18 @@ def _parse_model_result(body: dict[str, Any], path: Path, model_id: str, analysi
     origin = str(parsed.get("ai_origin", "ai-generated")).strip().lower()
     if origin not in VALID_ORIGINS:
         origin = "ai-generated"
+    raw_cats = parsed.get("categories", [])
+    if isinstance(raw_cats, str):
+        raw_cats = [c.strip() for c in raw_cats.split(",")]
+    allowed_set = set(available_categories or [])
+    categories: list[str] = []
+    if isinstance(raw_cats, list):
+        for c in raw_cats:
+            slug = re.sub(r"\s+", "-", str(c).strip().lower())
+            slug = re.sub(r"[^a-z0-9\-_]", "", slug).strip("-_")
+            if (not allowed_set or slug in allowed_set) and slug and slug not in categories:
+                categories.append(slug)
+    categories = categories[:2]
     tags = parsed.get("tags", [])
     if isinstance(tags, str):
         tags = [t.strip() for t in tags.split(",")]
@@ -484,6 +504,7 @@ def _parse_model_result(body: dict[str, Any], path: Path, model_id: str, analysi
         "caption": str(parsed.get("caption") or "").strip(),
         "age_rating": rating,
         "ai_origin": origin,
+        "categories": categories,
         "tags": sanitize_tags(tags if isinstance(tags, list) else []),
         "model_used": model_id,
         "analysis_mode": analysis_mode,
@@ -494,12 +515,13 @@ def _build_text_prompt_input(
     path: Path,
     png_meta: dict[str, Any],
     existing_tags: list[str] | None = None,
+    available_categories: list[str] | None = None,
     title_hint: str = "",
 ) -> str:
     pos = (png_meta.get("positive_prompt") or "").strip()
     if not pos:
         pos = title_hint or humanize_filename(path)
-    lines = ["Classify, age-rate (g/pg/pg-13/r/ma), tag, and title this artwork. Return JSON only."]
+    lines = ["Classify, age-rate (g/pg/pg-13/r/ma), categorize, tag, and title this artwork. Return JSON only."]
     if title_hint:
         lines.append(f"Set/Folder Title Hint: {title_hint}")
     if png_meta.get("generator"):
@@ -507,6 +529,11 @@ def _build_text_prompt_input(
     if png_meta.get("model"):
         lines.append(f"Model: {png_meta['model']}")
     lines.append(f"Positive Prompt: {pos[:2500]}")
+    if available_categories:
+        lines.append(
+            "Available categories (choose 1 to 2 exact slugs from this list): "
+            + ", ".join(available_categories)
+        )
     if existing_tags:
         lines.append(
             "Preferred existing gallery tags (reuse these whenever accurate instead of inventing synonyms): "
@@ -521,6 +548,7 @@ def analyze_image_local(
     png_meta: dict[str, Any],
     text_only: bool = False,
     existing_tags: list[str] | None = None,
+    available_categories: list[str] | None = None,
     title_hint: str = "",
 ) -> dict[str, Any]:
     mime, _ = mimetypes.guess_type(str(path))
@@ -542,7 +570,7 @@ def analyze_image_local(
         img_b64 = base64.b64encode(path.read_bytes()).decode("ascii")
         data_uri = f"data:{mime};base64,{img_b64}"
 
-    vision_user_text = "Classify, age-rate (g/pg/pg-13/r/ma), tag, and title this artwork. Return JSON only."
+    vision_user_text = "Classify, age-rate (g/pg/pg-13/r/ma), categorize, tag, and title this artwork. Return JSON only."
     if title_hint:
         vision_user_text += f"\nSet/Folder Title Hint: {title_hint}"
     if png_meta["is_ai_detected"]:
@@ -550,13 +578,24 @@ def analyze_image_local(
         pos_excerpt = (png_meta.get("positive_prompt") or png_meta.get("prompt_text") or "")[:600]
         if pos_excerpt:
             vision_user_text += f"\nPositive prompt excerpt: {pos_excerpt}"
+    if available_categories:
+        vision_user_text += (
+            "\nAvailable categories (choose 1 to 2 exact slugs from this list): "
+            + ", ".join(available_categories)
+        )
     if existing_tags:
         vision_user_text += (
             "\nPreferred existing gallery tags (reuse these whenever accurate instead of inventing synonyms): "
             + ", ".join(existing_tags)
         )
 
-    text_user_input = _build_text_prompt_input(path, png_meta, existing_tags=existing_tags, title_hint=title_hint)
+    text_user_input = _build_text_prompt_input(
+        path,
+        png_meta,
+        existing_tags=existing_tags,
+        available_categories=available_categories,
+        title_hint=title_hint,
+    )
 
     last_err = ""
     for model_id in models_to_try:
@@ -578,7 +617,7 @@ def analyze_image_local(
             }
             status, body = http_json(f"{cfg['mlx_base_url']}/chat/completions", method="POST", headers=headers, payload=payload, timeout=180)
             if status == 200 and isinstance(body, dict):
-                return _parse_model_result(body, path, model_id, "vision")
+                return _parse_model_result(body, path, model_id, "vision", available_categories=available_categories)
 
             err_str = json.dumps(body) if not isinstance(body, str) else body
             err_lower = err_str.lower()
@@ -603,7 +642,7 @@ def analyze_image_local(
         }
         t_status, t_body = http_json(f"{cfg['mlx_base_url']}/chat/completions", method="POST", headers=headers, payload=text_payload, timeout=180)
         if t_status == 200 and isinstance(t_body, dict):
-            return _parse_model_result(t_body, path, model_id, "text-metadata")
+            return _parse_model_result(t_body, path, model_id, "text-metadata", available_categories=available_categories)
         last_err = f"HTTP {t_status} for model '{model_id}': {t_body}"
 
     raise RuntimeError(f"Local MLX analysis failed. {last_err}")
@@ -623,6 +662,21 @@ def wp_get_term_map(cfg: dict[str, Any], rest_base: str) -> dict[str, int]:
     if status != 200 or not isinstance(data, list):
         raise RuntimeError(f"Failed to fetch taxonomy {rest_base} (HTTP {status}): {data}")
     return {str(item["slug"]): int(item["id"]) for item in data if "slug" in item and "id" in item}
+
+
+def wp_get_category_map(cfg: dict[str, Any]) -> dict[str, int]:
+    """Fetch WordPress categories (excluding uncategorized) as {slug: id}."""
+    try:
+        status, data = http_json(f"{cfg['wp_url']}/wp-json/wp/v2/categories?per_page=100", timeout=20)
+    except (urllib.error.URLError, OSError):
+        return {}
+    if status != 200 or not isinstance(data, list):
+        return {}
+    return {
+        str(item["slug"]): int(item["id"])
+        for item in data
+        if isinstance(item, dict) and item.get("slug") and item.get("id") and item["slug"] != "uncategorized"
+    }
 
 
 def wp_get_existing_tags(cfg: dict[str, Any], limit: int = 60) -> list[str]:
@@ -899,8 +953,10 @@ def run_check(cfg: dict[str, Any]) -> int:
     try:
         ratings = wp_get_term_map(cfg, "age_ratings")
         origins = wp_get_term_map(cfg, "ai_origins")
+        categories = wp_get_category_map(cfg)
         print(f"[OK] age_ratings terms : {ratings}")
         print(f"[OK] ai_origins terms  : {origins}")
+        print(f"[OK] categories        : {categories}")
     except Exception as exc:
         print(f"[FAIL] WordPress taxonomy check failed: {exc}")
         ok = False
@@ -929,6 +985,7 @@ def main() -> int:
     parser.add_argument("--include-prompt", action="store_true", help="Append extracted PNG AI metadata in a collapsible block")
     parser.add_argument("--rating", choices=VALID_RATINGS, help="Override age rating")
     parser.add_argument("--origin", choices=VALID_ORIGINS, help="Override AI origin")
+    parser.add_argument("--category", help="Override comma-separated category slugs/names")
     parser.add_argument("--tags", help="Override comma-separated tags (no # needed)")
     parser.add_argument("--title", help="Override post title")
     parser.add_argument("--model", help="Override local MLX model ID")
@@ -964,6 +1021,8 @@ def main() -> int:
     auth: dict[str, str] = {}
     rating_map: dict[str, int] = {}
     origin_map: dict[str, int] = {}
+    category_map: dict[str, int] = wp_get_category_map(cfg)
+    available_categories = sorted(category_map.keys())
     if not args.dry_run:
         auth = wp_auth_headers(cfg)
         rating_map = wp_get_term_map(cfg, "age_ratings")
@@ -997,6 +1056,7 @@ def main() -> int:
                     "caption": "",
                     "age_rating": "pg-13",
                     "ai_origin": "ai-generated" if any_ai_meta else "human",
+                    "categories": [],
                     "tags": [],
                     "model_used": None,
                     "analysis_mode": "metadata-only",
@@ -1008,6 +1068,7 @@ def main() -> int:
                     png_metas[0],
                     text_only=args.text_only,
                     existing_tags=existing_tags,
+                    available_categories=available_categories,
                     title_hint=title_hint,
                 )
 
@@ -1021,6 +1082,14 @@ def main() -> int:
                 meta["age_rating"] = args.rating
             if args.title:
                 meta["title"] = args.title
+            if args.category:
+                forced_cats = []
+                for raw_c in args.category.split(","):
+                    slug = re.sub(r"\s+", "-", raw_c.strip().lower())
+                    slug = re.sub(r"[^a-z0-9\-_]", "", slug).strip("-_")
+                    if slug and slug in category_map and slug not in forced_cats:
+                        forced_cats.append(slug)
+                meta["categories"] = forced_cats
             if args.tags:
                 meta["tags"] = sanitize_tags([t.strip() for t in args.tags.split(",")])
 
@@ -1047,6 +1116,7 @@ def main() -> int:
             content = build_post_content(meta["caption"], extra_media, args.include_prompt, png_metas)
 
             tag_ids = wp_ensure_tag_ids(cfg, auth, meta["tags"])
+            cat_ids = [category_map[c] for c in meta.get("categories", []) if c in category_map]
             rating_id = rating_map.get(meta["age_rating"])
             origin_id = origin_map.get(meta["ai_origin"])
 
@@ -1057,6 +1127,8 @@ def main() -> int:
                 "featured_media": featured_id,
                 "tags": tag_ids,
             }
+            if cat_ids:
+                post_payload["categories"] = cat_ids
             if rating_id:
                 post_payload["age_ratings"] = [rating_id]
             if origin_id:

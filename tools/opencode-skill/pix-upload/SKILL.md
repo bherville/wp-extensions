@@ -98,6 +98,7 @@ python3 scripts/pix_upload.py \
 | `--include-prompt` | Append extracted PNG prompt/workflow notes inside a collapsible `<details>` block |
 | `--rating <slug>` | Override age rating (`g`, `pg`, `pg-13`, `r`, `ma`) |
 | `--origin <slug>` | Override AI origin (`ai-generated`, `ai-assisted`, `human`) |
+| `--category "a,b"` | Override comma-separated category slugs/names (otherwise auto-picked from live WP categories) |
 | `--tags "a,b,c"` | Override comma-separated tags (no `#` needed) |
 | `--title "..."` | Override post title |
 | `--model <id>` | Override local MLX model ID |

@@ -1,5 +1,12 @@
 # pix-gallery
 
+## 1.0.5
+
+### Patch Changes
+
+- Add Category filter chip row in `template-parts/filter-bar.php` (preserving active origin, rating, and sort parameters).
+- Display clickable **Categories** links in the single artwork sidebar (`single.php`).
+
 ## 1.0.4
 
 ### Patch Changes

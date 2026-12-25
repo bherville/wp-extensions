@@ -73,6 +73,36 @@ $pix_popular_tags = get_tags(
 		'hide_empty' => true,
 	)
 );
+
+$pix_categories = array_values(
+	array_filter(
+		get_categories(
+			array(
+				'orderby'    => 'name',
+				'order'      => 'ASC',
+				'hide_empty' => false,
+			)
+		),
+		static function ( WP_Term $cat ): bool {
+			return 'uncategorized' !== $cat->slug;
+		}
+	)
+);
+
+$pix_build_archive_url = static function ( string $base ) use ( $pix_active_origin, $pix_active_rating, $pix_active_sort ): string {
+	$params = array();
+	if ( 'all' !== $pix_active_origin && '' !== $pix_active_origin ) {
+		$params['origin'] = $pix_active_origin;
+	}
+	if ( '' !== $pix_active_rating ) {
+		$params['rating'] = $pix_active_rating;
+	}
+	if ( '' !== $pix_active_sort && 'newest' !== $pix_active_sort ) {
+		$params['sort'] = $pix_active_sort;
+	}
+
+	return empty( $params ) ? $base : add_query_arg( $params, $base );
+};
 ?>
 
 <section class="pix-filter-bar" aria-label="<?php esc_attr_e( 'Artwork filters', 'pix-gallery' ); ?>">
@@ -124,6 +154,29 @@ $pix_popular_tags = get_tags(
 			</select>
 		</form>
 	</div>
+
+	<?php if ( ! empty( $pix_categories ) ) : ?>
+		<nav class="pix-filter-row" aria-label="<?php esc_attr_e( 'Categories', 'pix-gallery' ); ?>">
+			<div class="pix-chip-group">
+				<span class="pix-chip-group-label"><?php esc_html_e( 'Category', 'pix-gallery' ); ?></span>
+				<a class="pix-chip <?php echo ( ! is_category() ) ? 'is-active' : ''; ?>" href="<?php echo esc_url( $pix_build_archive_url( home_url( '/' ) ) ); ?>">
+					<?php esc_html_e( 'All', 'pix-gallery' ); ?>
+				</a>
+				<?php foreach ( $pix_categories as $cat ) : ?>
+					<?php
+					$cat_link = get_category_link( $cat );
+					if ( is_wp_error( $cat_link ) ) {
+						continue;
+					}
+					$is_cur_cat = is_category( $cat->term_id );
+					?>
+					<a class="pix-chip <?php echo $is_cur_cat ? 'is-active' : ''; ?>" href="<?php echo esc_url( $pix_build_archive_url( (string) $cat_link ) ); ?>">
+						<?php echo esc_html( $cat->name ); ?>
+					</a>
+				<?php endforeach; ?>
+			</div>
+		</nav>
+	<?php endif; ?>
 
 	<?php if ( ! empty( $pix_popular_tags ) && ! is_wp_error( $pix_popular_tags ) ) : ?>
 		<nav class="pix-tag-ribbon" aria-label="<?php esc_attr_e( 'Popular tags', 'pix-gallery' ); ?>">

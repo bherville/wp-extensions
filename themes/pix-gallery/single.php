@@ -93,6 +93,33 @@ while ( have_posts() ) :
 				</div>
 			</div>
 
+			<?php
+			$post_categories = array_values(
+				array_filter(
+					get_the_category( $post_id ),
+					static function ( WP_Term $cat ): bool {
+						return 'uncategorized' !== $cat->slug;
+					}
+				)
+			);
+			if ( ! empty( $post_categories ) ) :
+				?>
+				<div>
+					<h2 class="pix-sidebar-label"><?php esc_html_e( 'Categories', 'pix-gallery' ); ?></h2>
+					<div class="pix-tag-list">
+						<?php foreach ( $post_categories as $cat ) : ?>
+							<?php
+							$cat_link = get_category_link( $cat );
+							if ( is_wp_error( $cat_link ) ) {
+								continue;
+							}
+							?>
+							<a class="pix-chip" href="<?php echo esc_url( (string) $cat_link ); ?>"><?php echo esc_html( $cat->name ); ?></a>
+						<?php endforeach; ?>
+					</div>
+				</div>
+			<?php endif; ?>
+
 			<?php if ( ! empty( $tags ) && ! is_wp_error( $tags ) ) : ?>
 				<div>
 					<h2 class="pix-sidebar-label"><?php esc_html_e( 'Tags', 'pix-gallery' ); ?></h2>
