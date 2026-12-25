@@ -108,6 +108,24 @@ BOILERPLATE_TAGS = {
 }
 
 
+SCAT_SIGNAL_RE = re.compile(
+    r"\b(?:scat|poop(?:ing|ed)?|feces|fecal|defecat(?:e|ed|ing|ion)|coprophil\w*|soiled\s+(?:panties|underwear|diaper|shorts))\b",
+    re.IGNORECASE,
+)
+
+
+def has_scat_signal(png_metas: list[dict[str, Any]], tags: list[str]) -> bool:
+    """Return True if positive PNG prompts (never negative prompts) or tags indicate scat content."""
+    for pm in png_metas:
+        pos = str(pm.get("positive_prompt") or "")
+        if pos and SCAT_SIGNAL_RE.search(pos):
+            return True
+    for tag in tags:
+        if SCAT_SIGNAL_RE.search(str(tag).replace("-", " ")):
+            return True
+    return False
+
+
 def load_config(args: argparse.Namespace) -> dict[str, Any]:
     file_cfg: dict[str, Any] = {}
     if DEFAULT_CONFIG_PATH.is_file():
@@ -528,7 +546,7 @@ def _build_text_prompt_input(
     pos = (png_meta.get("positive_prompt") or "").strip()
     if not pos:
         pos = title_hint or humanize_filename(path)
-    lines = ["Classify, age-rate (g/pg/pg-13/r/ma), categorize, tag, and title this artwork. Return JSON only."]
+    lines = ["Classify, age-rate (g/pg/pg-13/r/ma/ma-scat), categorize, tag, and title this artwork. Return JSON only."]
     if title_hint:
         lines.append(f"Set/Folder Title Hint: {title_hint}")
     if png_meta.get("generator"):
@@ -577,7 +595,7 @@ def analyze_image_local(
         img_b64 = base64.b64encode(path.read_bytes()).decode("ascii")
         data_uri = f"data:{mime};base64,{img_b64}"
 
-    vision_user_text = "Classify, age-rate (g/pg/pg-13/r/ma), categorize, tag, and title this artwork. Return JSON only."
+    vision_user_text = "Classify, age-rate (g/pg/pg-13/r/ma/ma-scat), categorize, tag, and title this artwork. Return JSON only."
     if title_hint:
         vision_user_text += f"\nSet/Folder Title Hint: {title_hint}"
     if png_meta["is_ai_detected"]:
@@ -1227,6 +1245,8 @@ def main() -> int:
 
             if args.rating:
                 meta["age_rating"] = args.rating
+            elif has_scat_signal(png_metas, meta.get("tags") or []):
+                meta["age_rating"] = "ma-scat"
             if args.title:
                 meta["title"] = args.title
             if args.category:
