@@ -62,7 +62,7 @@ function pix_count_post_images( int $post_id ): int {
 
 	if ( function_exists( 'pix_cache_get' ) ) {
 		$hit    = false;
-		$cached = pix_cache_get( $cache_key, $hit );
+		$cached = pix_cache_get( $cache_key, $hit, 'post_meta' );
 		if ( $hit && is_int( $cached ) ) {
 			return $cached;
 		}
@@ -87,7 +87,7 @@ function pix_count_post_images( int $post_id ): int {
 
 	$count = count( $urls );
 	if ( function_exists( 'pix_cache_set' ) ) {
-		pix_cache_set( $cache_key, $count );
+		pix_cache_set( $cache_key, $count, null, 'post_meta' );
 	}
 
 	return $count;

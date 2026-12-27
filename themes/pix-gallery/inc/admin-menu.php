@@ -251,20 +251,30 @@ function pix_theme_render_admin_overview_page(): void {
 			</div>
 
 			<?php
-			$cache_enabled    = function_exists( 'pix_theme_is_cache_enabled' ) && pix_theme_is_cache_enabled();
+			$cache_cfg        = function_exists( 'pix_theme_get_cache_config' ) ? pix_theme_get_cache_config() : array( 'enabled' => false, 'enabled_locked' => false, 'audience' => 'all' );
+			$cache_enabled    = ! empty( $cache_cfg['enabled'] );
 			$cache_persistent = function_exists( 'pix_theme_is_persistent_object_cache' ) && pix_theme_is_persistent_object_cache();
-			$cache_gen        = function_exists( 'pix_theme_get_cache_generation' ) ? pix_theme_get_cache_generation() : 1;
+			$cache_snap       = function_exists( 'pix_theme_get_cache_dashboard_snapshot' ) ? pix_theme_get_cache_dashboard_snapshot() : null;
+			$cache_gen        = is_array( $cache_snap ) ? (int) $cache_snap['generation'] : ( function_exists( 'pix_theme_get_cache_generation' ) ? pix_theme_get_cache_generation() : 1 );
+			$cache_hit_pct    = is_array( $cache_snap ) ? (float) $cache_snap['stats']['hit_rate_pct'] : 0.0;
+			$cache_lookups    = is_array( $cache_snap ) ? (int) $cache_snap['stats']['total_lookups'] : 0;
 			$purge_url        = function_exists( 'pix_theme_get_purge_cache_url' ) ? pix_theme_get_purge_cache_url() : '';
+			$toggle_url       = function_exists( 'pix_theme_get_toggle_cache_url' ) ? pix_theme_get_toggle_cache_url() : '';
+			$cache_page_url   = admin_url( 'admin.php?page=pix-gallery-cache' );
 			?>
 			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
 				<h2 style="margin:0 0 6px;font-size:15px;">
 					<?php esc_html_e( 'Cache & Performance', 'pix-gallery' ); ?>
-					<?php if ( $cache_enabled ) : ?>
+					<?php if ( $cache_enabled && 'guests' === $cache_cfg['audience'] ) : ?>
+						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#fcf9e8;color:#996800;border:1px solid #f0e3a2;">
+							<?php esc_html_e( 'Guests Only', 'pix-gallery' ); ?>
+						</span>
+					<?php elseif ( $cache_enabled ) : ?>
 						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#edfaef;color:#007017;border:1px solid #b8e6bf;">
 							<?php esc_html_e( 'Active', 'pix-gallery' ); ?>
 						</span>
 					<?php else : ?>
-						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#f0f0f1;color:#50575e;border:1px solid #c3c4c7;">
+						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#fcf0f1;color:#b32d2e;border:1px solid #f1b6b8;">
 							<?php esc_html_e( 'Disabled', 'pix-gallery' ); ?>
 						</span>
 					<?php endif; ?>
@@ -283,15 +293,38 @@ function pix_theme_render_admin_overview_page(): void {
 						</strong>
 					</li>
 					<li>
+						<?php esc_html_e( 'Hit rate:', 'pix-gallery' ); ?>
+						<strong>
+							<?php
+							printf(
+								/* translators: 1: Percentage, 2: Total lookups */
+								esc_html__( '%1$s%% (%2$s lookups)', 'pix-gallery' ),
+								esc_html( number_format( $cache_hit_pct, 1 ) ),
+								esc_html( number_format_i18n( $cache_lookups ) )
+							);
+							?>
+						</strong>
+					</li>
+					<li>
 						<?php esc_html_e( 'Cache generation:', 'pix-gallery' ); ?>
 						<strong>#<?php echo esc_html( (string) $cache_gen ); ?></strong>
 					</li>
 				</ul>
-				<?php if ( '' !== $purge_url ) : ?>
-					<a class="button button-secondary" href="<?php echo esc_url( $purge_url ); ?>">
-						<?php esc_html_e( 'Purge Pix Cache', 'pix-gallery' ); ?>
+				<div style="display:flex;flex-wrap:wrap;gap:8px;">
+					<a class="button button-primary" href="<?php echo esc_url( $cache_page_url ); ?>">
+						<?php esc_html_e( 'Cache Dashboard', 'pix-gallery' ); ?>
 					</a>
-				<?php endif; ?>
+					<?php if ( '' !== $purge_url ) : ?>
+						<a class="button button-secondary" href="<?php echo esc_url( $purge_url ); ?>">
+							<?php esc_html_e( 'Purge Cache', 'pix-gallery' ); ?>
+						</a>
+					<?php endif; ?>
+					<?php if ( '' !== $toggle_url && empty( $cache_cfg['enabled_locked'] ) ) : ?>
+						<a class="button" href="<?php echo esc_url( $toggle_url ); ?>">
+							<?php echo $cache_enabled ? esc_html__( 'Disable', 'pix-gallery' ) : esc_html__( 'Enable', 'pix-gallery' ); ?>
+						</a>
+					<?php endif; ?>
+				</div>
 			</div>
 		</div>
 	</div>

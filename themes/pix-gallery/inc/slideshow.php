@@ -142,7 +142,7 @@ function pix_theme_collect_post_slideshow_items( WP_Post $post ): array {
 
 	if ( function_exists( 'pix_theme_cache_get' ) ) {
 		$hit    = false;
-		$cached = pix_theme_cache_get( $cache_key, $hit );
+		$cached = pix_theme_cache_get( $cache_key, $hit, 'slide_meta' );
 		if ( $hit && is_array( $cached ) ) {
 			$base = $cached;
 		}
@@ -254,7 +254,7 @@ function pix_theme_collect_post_slideshow_items( WP_Post $post ): array {
 		);
 
 		if ( function_exists( 'pix_theme_cache_set' ) ) {
-			pix_theme_cache_set( $cache_key, $base );
+			pix_theme_cache_set( $cache_key, $base, null, 'slide_meta' );
 		}
 	}
 
@@ -442,6 +442,7 @@ function pix_theme_rest_get_slideshow_items( WP_REST_Request $request ): WP_REST
 		'day'      => (int) $request->get_param( 'day' ),
 	);
 
+	$t0        = microtime( true );
 	$bucket    = function_exists( 'pix_theme_get_viewer_cache_bucket' ) ? pix_theme_get_viewer_cache_bucket() : 'default';
 	$batch_sig = (string) wp_json_encode( array( $filters, $offset, $per_page ) );
 	$cache_key = 'slideshow_batch:' . $bucket . ':' . sha1( $batch_sig );
@@ -450,7 +451,7 @@ function pix_theme_rest_get_slideshow_items( WP_REST_Request $request ): WP_REST
 
 	if ( function_exists( 'pix_theme_cache_get' ) ) {
 		$hit    = false;
-		$cached = pix_theme_cache_get( $cache_key, $hit );
+		$cached = pix_theme_cache_get( $cache_key, $hit, 'slideshow' );
 		if ( $hit && is_array( $cached ) ) {
 			$payload   = $cached;
 			$cache_hit = true;
@@ -488,8 +489,12 @@ function pix_theme_rest_get_slideshow_items( WP_REST_Request $request ): WP_REST
 		);
 
 		if ( function_exists( 'pix_theme_cache_set' ) ) {
-			pix_theme_cache_set( $cache_key, $payload );
+			pix_theme_cache_set( $cache_key, $payload, null, 'slideshow' );
 		}
+	}
+
+	if ( function_exists( 'pix_theme_record_cache_timing' ) ) {
+		pix_theme_record_cache_timing( $cache_hit, ( microtime( true ) - $t0 ) * 1000 );
 	}
 
 	if ( function_exists( 'pix_theme_send_private_etag_rest_response' ) ) {

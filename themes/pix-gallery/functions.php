@@ -7,10 +7,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.12.0' );
+define( 'PIX_THEME_VERSION', '1.13.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 require_once get_template_directory() . '/inc/cache.php';
+require_once get_template_directory() . '/inc/cache-dashboard.php';
 require_once get_template_directory() . '/inc/gallery-api.php';
 require_once get_template_directory() . '/inc/admin-menu.php';
 require_once get_template_directory() . '/inc/slideshow.php';
@@ -93,23 +94,30 @@ function pix_theme_enqueue_assets(): void {
 			true
 		);
 
+		$cache_cfg       = function_exists( 'pix_theme_get_cache_config' ) ? pix_theme_get_cache_config() : array();
+		$viewer_cache_on = function_exists( 'pix_theme_is_cache_enabled_for_current_viewer' ) && pix_theme_is_cache_enabled_for_current_viewer();
+
 		wp_localize_script(
 			'pix-gallery-filters',
 			'pixGalleryConfig',
 			array(
-				'restUrl'         => esc_url_raw( rest_url( 'pix-gallery/v1/gallery' ) ),
-				'nonce'           => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
-				'homeUrl'         => esc_url_raw( home_url( '/' ) ),
-				'siteName'        => wp_strip_all_tags( get_bloginfo( 'name' ) ),
-				'defaultAiFilter' => $prefs['ai_filter'],
-				'initialState'    => $listing_bundle['filters'],
-				'labels'          => $listing_bundle['labels'],
-				'totalPosts'      => (int) $listing_bundle['totalPosts'],
-				'totalPages'      => (int) $listing_bundle['totalPages'],
-				'isRestricted'    => (bool) $listing_bundle['isRestricted'],
-				'cacheEnabled'    => function_exists( 'pix_theme_is_cache_enabled' ) && pix_theme_is_cache_enabled(),
-				'cacheGeneration' => function_exists( 'pix_theme_get_cache_generation' ) ? pix_theme_get_cache_generation() : 1,
-				'viewerBucket'    => function_exists( 'pix_theme_get_viewer_cache_bucket' ) ? pix_theme_get_viewer_cache_bucket() : 'default',
+				'restUrl'              => esc_url_raw( rest_url( 'pix-gallery/v1/gallery' ) ),
+				'nonce'                => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+				'homeUrl'              => esc_url_raw( home_url( '/' ) ),
+				'siteName'             => wp_strip_all_tags( get_bloginfo( 'name' ) ),
+				'defaultAiFilter'      => $prefs['ai_filter'],
+				'initialState'         => $listing_bundle['filters'],
+				'labels'               => $listing_bundle['labels'],
+				'totalPosts'           => (int) $listing_bundle['totalPosts'],
+				'totalPages'           => (int) $listing_bundle['totalPages'],
+				'isRestricted'         => (bool) $listing_bundle['isRestricted'],
+				'cacheEnabled'         => $viewer_cache_on,
+				'cacheGeneration'      => function_exists( 'pix_theme_get_cache_generation' ) ? pix_theme_get_cache_generation() : 1,
+				'viewerBucket'         => function_exists( 'pix_theme_get_viewer_cache_bucket' ) ? pix_theme_get_viewer_cache_bucket() : 'default',
+				'clientStorageEnabled' => $viewer_cache_on && ! empty( $cache_cfg['client_storage'] ),
+				'clientCacheLimit'     => isset( $cache_cfg['client_limit'] ) ? (int) $cache_cfg['client_limit'] : 20,
+				'hoverPrefetchEnabled' => $viewer_cache_on && ! empty( $cache_cfg['hover_prefetch'] ),
+				'prefetchDelayMs'      => isset( $cache_cfg['prefetch_delay_ms'] ) ? (int) $cache_cfg['prefetch_delay_ms'] : 90,
 			)
 		);
 	}
@@ -402,7 +410,7 @@ function pix_theme_get_related_artworks_query( int $post_id, int $limit = 5 ): W
 
 	if ( function_exists( 'pix_theme_cache_get' ) ) {
 		$hit    = false;
-		$cached = pix_theme_cache_get( $cache_key, $hit );
+		$cached = pix_theme_cache_get( $cache_key, $hit, 'related' );
 		if ( $hit && is_array( $cached ) ) {
 			$matched_ids = array_map( 'intval', $cached );
 		}
@@ -478,7 +486,7 @@ function pix_theme_get_related_artworks_query( int $post_id, int $limit = 5 ): W
 		$matched_ids = array_slice( array_values( array_unique( $matched_ids ) ), 0, $limit );
 
 		if ( function_exists( 'pix_theme_cache_set' ) ) {
-			pix_theme_cache_set( $cache_key, $matched_ids );
+			pix_theme_cache_set( $cache_key, $matched_ids, null, 'related' );
 		}
 	}
 

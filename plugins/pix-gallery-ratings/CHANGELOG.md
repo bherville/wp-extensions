@@ -1,5 +1,17 @@
 # pix-gallery-ratings
 
+## 1.12.0
+
+### Minor Changes
+
+- Add dedicated **Cache & Performance Dashboard** (`includes/cache-dashboard.php`, `assets/pix-cache-admin.css`, `assets/pix-cache-admin.js`, `admin.php?page=pix-gallery-cache`):
+  - Live KPI cards: **Cache Hit Rate** (SVG donut ring, hits/misses/bypasses/REST 304), **Latency & Compute Saved** (avg hit vs avg miss bars), **Invalidation & Generation** (auto/manual purges, writes, last trigger), and **Object Cache / Redis Telemetry** (Predis/PhpRedis memory bar, eviction policy, site DB key count & TTL keys, hit ratio, uptime — graceful fallback on non-persistent hosts).
+  - **Per-Channel Performance** table (6 channels) and **Recent Cache Invalidations** timeline (last 10 generation bumps with reasons).
+  - Zero-reload REST controls (`pix/v1/cache/{stats,purge,reset-stats,toggle}`) plus status-aware **Pix Cache** WP Admin Bar dropdown (`Cache & Performance`, `Purge`, `Disable / Enable`).
+- Add granular **Cache Configuration** (`pix_cache_settings_group`) with master kill switch (plus `PIX_ENABLE_FRAGMENT_CACHE` / `PIX_CACHE_TTL` overrides), Audience (`all` / `guests`), Entry TTL (`60–86400s` + presets), 4 per-channel toggles, Weak `ETag`/304 toggle, Browser `sessionStorage` cache toggle + max views (`5–50`), Hover/Focus prefetch toggle + delay (`40–500 ms`), stats collection toggle, and `X-Pix-Cache` debug header toggle.
+- Zero-SQL-overhead stats engine: accumulates deltas in memory per request, flushes once on `shutdown` to an independent `pix_gallery_stats` group (survives purges), and checkpoints to non-autoloaded `pix_cache_stats_snapshot` option periodically without triggering invalidations.
+- Upgrade **Pix Gallery → Overview** Cache card with live hit rate, **Cache Dashboard**, **Purge Cache**, and **Disable / Enable** actions.
+
 ## 1.11.0
 
 ### Minor Changes

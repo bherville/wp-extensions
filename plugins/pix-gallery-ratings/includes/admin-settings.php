@@ -283,18 +283,6 @@ function pix_register_settings(): void {
 			},
 		)
 	);
-
-	register_setting(
-		'pix_ratings_settings_group',
-		'pix_enable_fragment_cache',
-		array(
-			'type'              => 'string',
-			'default'           => '1',
-			'sanitize_callback' => static function ( $value ): string {
-				return empty( $value ) ? '0' : '1';
-			},
-		)
-	);
 }
 add_action( 'admin_init', 'pix_register_settings' );
 
@@ -414,20 +402,30 @@ function pix_ratings_render_admin_overview_page(): void {
 			</div>
 
 			<?php
-			$cache_enabled    = function_exists( 'pix_is_cache_enabled' ) && pix_is_cache_enabled();
+			$cache_cfg        = function_exists( 'pix_get_cache_config' ) ? pix_get_cache_config() : array( 'enabled' => false, 'enabled_locked' => false, 'audience' => 'all' );
+			$cache_enabled    = ! empty( $cache_cfg['enabled'] );
 			$cache_persistent = function_exists( 'pix_is_persistent_object_cache' ) && pix_is_persistent_object_cache();
-			$cache_gen        = function_exists( 'pix_get_cache_generation' ) ? pix_get_cache_generation() : 1;
+			$cache_snap       = function_exists( 'pix_get_cache_dashboard_snapshot' ) ? pix_get_cache_dashboard_snapshot() : null;
+			$cache_gen        = is_array( $cache_snap ) ? (int) $cache_snap['generation'] : ( function_exists( 'pix_get_cache_generation' ) ? pix_get_cache_generation() : 1 );
+			$cache_hit_pct    = is_array( $cache_snap ) ? (float) $cache_snap['stats']['hit_rate_pct'] : 0.0;
+			$cache_lookups    = is_array( $cache_snap ) ? (int) $cache_snap['stats']['total_lookups'] : 0;
 			$purge_url        = function_exists( 'pix_get_purge_cache_url' ) ? pix_get_purge_cache_url() : '';
+			$toggle_url       = function_exists( 'pix_get_toggle_cache_url' ) ? pix_get_toggle_cache_url() : '';
+			$cache_page_url   = admin_url( 'admin.php?page=pix-gallery-cache' );
 			?>
 			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
 				<h2 style="margin:0 0 6px;font-size:15px;">
 					<?php esc_html_e( 'Cache & Performance', 'pix-gallery-ratings' ); ?>
-					<?php if ( $cache_enabled ) : ?>
+					<?php if ( $cache_enabled && 'guests' === $cache_cfg['audience'] ) : ?>
+						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#fcf9e8;color:#996800;border:1px solid #f0e3a2;">
+							<?php esc_html_e( 'Guests Only', 'pix-gallery-ratings' ); ?>
+						</span>
+					<?php elseif ( $cache_enabled ) : ?>
 						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#edfaef;color:#007017;border:1px solid #b8e6bf;">
 							<?php esc_html_e( 'Active', 'pix-gallery-ratings' ); ?>
 						</span>
 					<?php else : ?>
-						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#f0f0f1;color:#50575e;border:1px solid #c3c4c7;">
+						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#fcf0f1;color:#b32d2e;border:1px solid #f1b6b8;">
 							<?php esc_html_e( 'Disabled', 'pix-gallery-ratings' ); ?>
 						</span>
 					<?php endif; ?>
@@ -446,15 +444,38 @@ function pix_ratings_render_admin_overview_page(): void {
 						</strong>
 					</li>
 					<li>
+						<?php esc_html_e( 'Hit rate:', 'pix-gallery-ratings' ); ?>
+						<strong>
+							<?php
+							printf(
+								/* translators: 1: Percentage, 2: Total lookups */
+								esc_html__( '%1$s%% (%2$s lookups)', 'pix-gallery-ratings' ),
+								esc_html( number_format( $cache_hit_pct, 1 ) ),
+								esc_html( number_format_i18n( $cache_lookups ) )
+							);
+							?>
+						</strong>
+					</li>
+					<li>
 						<?php esc_html_e( 'Cache generation:', 'pix-gallery-ratings' ); ?>
 						<strong>#<?php echo esc_html( (string) $cache_gen ); ?></strong>
 					</li>
 				</ul>
-				<?php if ( '' !== $purge_url ) : ?>
-					<a class="button button-secondary" href="<?php echo esc_url( $purge_url ); ?>">
-						<?php esc_html_e( 'Purge Pix Cache', 'pix-gallery-ratings' ); ?>
+				<div style="display:flex;flex-wrap:wrap;gap:8px;">
+					<a class="button button-primary" href="<?php echo esc_url( $cache_page_url ); ?>">
+						<?php esc_html_e( 'Cache Dashboard', 'pix-gallery-ratings' ); ?>
 					</a>
-				<?php endif; ?>
+					<?php if ( '' !== $purge_url ) : ?>
+						<a class="button button-secondary" href="<?php echo esc_url( $purge_url ); ?>">
+							<?php esc_html_e( 'Purge Cache', 'pix-gallery-ratings' ); ?>
+						</a>
+					<?php endif; ?>
+					<?php if ( '' !== $toggle_url && empty( $cache_cfg['enabled_locked'] ) ) : ?>
+						<a class="button" href="<?php echo esc_url( $toggle_url ); ?>">
+							<?php echo $cache_enabled ? esc_html__( 'Disable', 'pix-gallery-ratings' ) : esc_html__( 'Enable', 'pix-gallery-ratings' ); ?>
+						</a>
+					<?php endif; ?>
+				</div>
 			</div>
 		</div>
 	</div>
@@ -722,39 +743,13 @@ function pix_render_settings_page(): void {
 					</td>
 				</tr>
 				<tr>
-					<th scope="row">
-						<label for="pix_enable_fragment_cache"><?php esc_html_e( 'Fragment & REST Cache', 'pix-gallery-ratings' ); ?></label>
-					</th>
+					<th scope="row"><?php esc_html_e( 'Cache & Performance', 'pix-gallery-ratings' ); ?></th>
 					<td>
-						<?php
-						$cache_const_defined = defined( 'PIX_ENABLE_FRAGMENT_CACHE' );
-						$cache_opt_enabled   = $cache_const_defined
-							? (bool) PIX_ENABLE_FRAGMENT_CACHE
-							: ( '0' !== (string) get_option( 'pix_enable_fragment_cache', '1' ) );
-						$cache_persistent    = function_exists( 'pix_is_persistent_object_cache' ) && pix_is_persistent_object_cache();
-						?>
-						<label>
-							<input
-								type="checkbox"
-								name="pix_enable_fragment_cache"
-								id="pix_enable_fragment_cache"
-								value="1"
-								<?php checked( $cache_opt_enabled ); ?>
-								<?php disabled( $cache_const_defined ); ?>
-							/>
-							<?php esc_html_e( 'Enable preference-aware viewer-bucket caching for gallery grids, filter terms, and REST endpoints', 'pix-gallery-ratings' ); ?>
-						</label>
+						<a class="button button-secondary" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-cache' ) ); ?>">
+							<?php esc_html_e( 'Open Cache & Performance Dashboard →', 'pix-gallery-ratings' ); ?>
+						</a>
 						<p class="description">
-							<?php
-							echo esc_html(
-								$cache_persistent
-									? __( 'Persistent object cache detected (Redis / Memcached). Entries auto-invalidate atomically on uploads, edits, approvals, taxonomy changes, and trash actions.', 'pix-gallery-ratings' )
-									: __( 'No persistent object cache detected; running safely with in-request memory + browser ETag / 304 revalidation (never bloats wp_options).', 'pix-gallery-ratings' )
-							);
-							if ( $cache_const_defined ) {
-								echo ' ' . esc_html__( '(Overridden by PIX_ENABLE_FRAGMENT_CACHE in wp-config.php.)', 'pix-gallery-ratings' );
-							}
-							?>
+							<?php esc_html_e( 'Enable/disable caching, configure TTL, audience, channels, ETag/304, client storage, hover prefetch, and view live hit-rate & Redis telemetry.', 'pix-gallery-ratings' ); ?>
 						</p>
 					</td>
 				</tr>

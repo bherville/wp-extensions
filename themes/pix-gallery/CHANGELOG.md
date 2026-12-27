@@ -1,5 +1,15 @@
 # pix-gallery
 
+## 1.13.0
+
+### Minor Changes
+
+- Add granular **Cache Configuration, Live Statistics & Standalone Dashboard Fallback** (`inc/cache.php`, `inc/cache-dashboard.php`, `assets/css/cache-admin.css`, `assets/js/cache-admin.js`):
+  - Honors master enable/disable switch, Audience (`all` / `guests`), Entry TTL (`60–86400s`), per-channel toggles (`gallery`, `slideshow`, `terms`, `queries`), Weak `ETag`/304 toggle, `X-Pix-Cache` debug header toggle, `sessionStorage` cache toggle + max views (`5–50`), and hover/focus prefetch toggle + delay (`40–500 ms`).
+  - Records per-channel hits/misses/writes and gallery/slideshow render timings in memory (flushed on `shutdown` with zero per-call SQL overhead).
+  - Provides a full standalone **Pix Gallery → Cache & Performance** dashboard, `pix-gallery/v1/cache/{stats,purge,reset-stats,toggle}` REST routes, and status-aware **Pix Cache** WP Admin Bar dropdown when running without `pix-gallery-ratings`.
+  - Upgrades fallback **Pix Gallery → Overview** Cache card with live hit rate, **Cache Dashboard**, **Purge Cache**, and **Disable / Enable** actions.
+
 ## 1.12.0
 
 ### Minor Changes

@@ -70,7 +70,7 @@ function pix_is_review_queue_page(): bool {
 function pix_get_pending_review_count(): int {
 	if ( function_exists( 'pix_cache_get' ) ) {
 		$found  = false;
-		$cached = pix_cache_get( 'pending_review_count', $found );
+		$cached = pix_cache_get( 'pending_review_count', $found, 'post_meta' );
 		if ( $found && is_int( $cached ) ) {
 			return $cached;
 		}
@@ -80,7 +80,7 @@ function pix_get_pending_review_count(): int {
 	$pending = ( is_object( $counts ) && isset( $counts->pending ) ) ? (int) $counts->pending : 0;
 
 	if ( function_exists( 'pix_cache_set' ) ) {
-		pix_cache_set( 'pending_review_count', $pending, 300 );
+		pix_cache_set( 'pending_review_count', $pending, 300, 'post_meta' );
 	}
 
 	return $pending;

@@ -137,6 +137,13 @@
 		var isRestricted = Boolean(cfg.isRestricted);
 		var defaultAiFilter = String(cfg.defaultAiFilter || 'all');
 		var cacheEnabled = cfg.cacheEnabled !== false;
+		var clientStorageEnabled = cacheEnabled && cfg.clientStorageEnabled !== false;
+		var hoverPrefetchEnabled = cacheEnabled && cfg.hoverPrefetchEnabled !== false;
+		var parsedLimit = parseInt(cfg.clientCacheLimit, 10);
+		var effectiveLimit = isNaN(parsedLimit) ? SESSION_CACHE_LIMIT : Math.max(5, Math.min(50, parsedLimit));
+		var memCacheLimit = Math.max(CACHE_LIMIT, effectiveLimit);
+		var parsedDelay = parseInt(cfg.prefetchDelayMs, 10);
+		var prefetchDelayMs = isNaN(parsedDelay) ? PREFETCH_DELAY_MS : Math.max(40, Math.min(500, parsedDelay));
 		var cacheScope = String(cfg.cacheGeneration || '0') + ':' + String(cfg.viewerBucket || 'anon');
 		var cache = new Map();
 		var activeController = null;
@@ -145,7 +152,7 @@
 		var searchTimer = 0;
 
 		function restoreSessionCache() {
-			if (!cacheEnabled) {
+			if (!clientStorageEnabled) {
 				try {
 					window.sessionStorage.removeItem(STORAGE_KEY);
 				} catch (e) {
@@ -174,7 +181,7 @@
 		}
 
 		function persistSessionCache() {
-			if (!cacheEnabled) {
+			if (!clientStorageEnabled) {
 				return;
 			}
 			try {
@@ -182,8 +189,8 @@
 				cache.forEach(function (value, key) {
 					entries.push([key, value]);
 				});
-				if (entries.length > SESSION_CACHE_LIMIT) {
-					entries = entries.slice(entries.length - SESSION_CACHE_LIMIT);
+				if (entries.length > effectiveLimit) {
+					entries = entries.slice(entries.length - effectiveLimit);
 				}
 				window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
 					scope: cacheScope,
@@ -220,7 +227,7 @@
 			}
 			if (cache.has(key)) {
 				cache.delete(key);
-			} else if (cache.size >= CACHE_LIMIT) {
+			} else if (cache.size >= memCacheLimit) {
 				var firstKey = cache.keys().next().value;
 				cache.delete(firstKey);
 			}
@@ -706,7 +713,7 @@
 		}
 
 		function canPrefetch() {
-			if (!cacheEnabled || activeController) {
+			if (!hoverPrefetchEnabled || activeController) {
 				return false;
 			}
 			if (navigator.connection && navigator.connection.saveData) {
@@ -754,7 +761,7 @@
 					.catch(function () {
 						delete prefetchInFlight[key];
 					});
-			}, PREFETCH_DELAY_MS);
+			}, prefetchDelayMs);
 		}
 
 		function cancelPrefetch() {

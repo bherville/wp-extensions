@@ -984,14 +984,18 @@ function pix_theme_get_gallery_view_bundle( array $filters, ?WP_Query $existing_
 		'paged'    => max( 1, absint( $filters['paged'] ?? 1 ) ),
 	);
 
+	$t0         = microtime( true );
 	$bucket     = function_exists( 'pix_theme_get_viewer_cache_bucket' ) ? pix_theme_get_viewer_cache_bucket() : 'default';
 	$filter_key = sha1( (string) wp_json_encode( $canonical ) );
 	$cache_key  = 'gallery_bundle:' . $bucket . ':' . $filter_key;
 
 	if ( function_exists( 'pix_theme_cache_get' ) ) {
 		$hit    = false;
-		$cached = pix_theme_cache_get( $cache_key, $hit );
+		$cached = pix_theme_cache_get( $cache_key, $hit, 'gallery' );
 		if ( $hit && is_array( $cached ) ) {
+			if ( function_exists( 'pix_theme_record_cache_timing' ) ) {
+				pix_theme_record_cache_timing( true, ( microtime( true ) - $t0 ) * 1000 );
+			}
 			$cached['_cacheHit'] = true;
 			return $cached;
 		}
@@ -1077,7 +1081,10 @@ function pix_theme_get_gallery_view_bundle( array $filters, ?WP_Query $existing_
 	);
 
 	if ( function_exists( 'pix_theme_cache_set' ) ) {
-		pix_theme_cache_set( $cache_key, $bundle );
+		pix_theme_cache_set( $cache_key, $bundle, null, 'gallery' );
+	}
+	if ( function_exists( 'pix_theme_record_cache_timing' ) ) {
+		pix_theme_record_cache_timing( false, ( microtime( true ) - $t0 ) * 1000 );
 	}
 
 	$bundle['_cacheHit'] = false;
