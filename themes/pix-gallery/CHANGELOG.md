@@ -1,5 +1,14 @@
 # pix-gallery
 
+## 1.13.1
+
+### Patch Changes
+
+- Fix stale cache after Bulk Edit or taxonomy edits:
+  - Hook `set_object_terms`, `deleted_term_relationships`, and `added_post_meta`/`updated_post_meta`/`deleted_post_meta` (`_thumbnail_id`, `pix_gen_*`) in standalone `inc/cache.php`.
+  - Explicitly call `pix_theme_bump_cache_generation()` in `pix_theme_rest_bulk_update()` and return `cacheGeneration` on `/bulk/update` and `/gallery` REST responses.
+  - Use `fetchOpts.cache = 'no-cache'` on forced refreshes and update `cacheScope` from `data.cacheGeneration` in `gallery-filters.js` so `sessionStorage` stays aligned after Bulk Edit or Trash.
+
 ## 1.13.0
 
 ### Minor Changes

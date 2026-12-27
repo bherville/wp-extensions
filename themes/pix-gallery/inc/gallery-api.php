@@ -1129,12 +1129,13 @@ function pix_theme_rest_get_gallery( WP_REST_Request $request ): WP_REST_Respons
 		'paged'    => max( 1, (int) $request->get_param( 'paged' ) ),
 	);
 
-	$bundle    = pix_theme_get_gallery_view_bundle( $filters );
-	$cache_hit = ! empty( $bundle['_cacheHit'] );
+	$bundle                    = pix_theme_get_gallery_view_bundle( $filters );
+	$cache_hit                 = ! empty( $bundle['_cacheHit'] );
+	$gen                       = function_exists( 'pix_theme_get_cache_generation' ) ? pix_theme_get_cache_generation() : 1;
+	$bundle['cacheGeneration'] = $gen;
 	unset( $bundle['_cacheHit'] );
 
 	if ( function_exists( 'pix_theme_send_private_etag_rest_response' ) ) {
-		$gen       = function_exists( 'pix_theme_get_cache_generation' ) ? pix_theme_get_cache_generation() : 1;
 		$bucket    = function_exists( 'pix_theme_get_viewer_cache_bucket' ) ? pix_theme_get_viewer_cache_bucket() : 'default';
 		$etag_seed = $gen . ':' . $bucket . ':' . (string) wp_json_encode( $bundle['filters'] );
 		return pix_theme_send_private_etag_rest_response( $request, $bundle, $etag_seed, $cache_hit );

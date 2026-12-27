@@ -828,6 +828,71 @@ add_action( 'edited_term', 'pix_cache_on_term_change', 10, 3 );
 add_action( 'delete_term', 'pix_cache_on_term_change', 10, 3 );
 
 /**
+ * Invalidate Pix cache when taxonomy term assignments change on a post (e.g., Bulk Edit, Review Queue).
+ *
+ * wp_set_object_terms() / wp_set_post_categories() / wp_set_post_tags() fire set_object_terms
+ * without necessarily firing clean_post_cache.
+ *
+ * @param int               $object_id  Post ID.
+ * @param array<int, mixed> $terms      New terms.
+ * @param array<int, mixed> $tt_ids     New term taxonomy IDs.
+ * @param string            $taxonomy   Taxonomy slug.
+ * @param bool              $append     Whether terms were appended.
+ * @param array<int, mixed> $old_tt_ids Previous term taxonomy IDs.
+ */
+function pix_cache_on_set_object_terms( int $object_id, array $terms, array $tt_ids, string $taxonomy, bool $append, array $old_tt_ids ): void {
+	if ( ! in_array( $taxonomy, array( 'age_rating', 'ai_origin', 'pix_series', 'category', 'post_tag' ), true ) ) {
+		return;
+	}
+
+	$new_ids = array_map( 'intval', $tt_ids );
+	$old_ids = array_map( 'intval', $old_tt_ids );
+	sort( $new_ids );
+	sort( $old_ids );
+	if ( $new_ids === $old_ids ) {
+		return;
+	}
+
+	/* translators: 1: Post ID, 2: Taxonomy slug */
+	pix_bump_cache_generation( false, sprintf( __( 'Terms updated on post #%1$d (%2$s)', 'pix-gallery-ratings' ), $object_id, $taxonomy ) );
+}
+add_action( 'set_object_terms', 'pix_cache_on_set_object_terms', 10, 6 );
+
+/**
+ * Invalidate Pix cache when taxonomy term relationships are deleted from a post.
+ *
+ * @param int               $object_id Post ID.
+ * @param array<int, mixed> $tt_ids    Deleted term taxonomy IDs.
+ * @param string            $taxonomy  Taxonomy slug.
+ */
+function pix_cache_on_deleted_term_relationships( int $object_id, array $tt_ids, string $taxonomy ): void {
+	if ( empty( $tt_ids ) || ! in_array( $taxonomy, array( 'age_rating', 'ai_origin', 'pix_series', 'category', 'post_tag' ), true ) ) {
+		return;
+	}
+
+	/* translators: 1: Post ID, 2: Taxonomy slug */
+	pix_bump_cache_generation( false, sprintf( __( 'Terms removed from post #%1$d (%2$s)', 'pix-gallery-ratings' ), $object_id, $taxonomy ) );
+}
+add_action( 'deleted_term_relationships', 'pix_cache_on_deleted_term_relationships', 10, 3 );
+
+/**
+ * Invalidate Pix cache when featured image or generation metadata changes on a post.
+ *
+ * @param int|mixed $meta_id   Meta row ID.
+ * @param int       $object_id Post ID.
+ * @param string    $meta_key  Meta key.
+ */
+function pix_cache_on_post_meta_change( $meta_id, int $object_id, string $meta_key ): void {
+	if ( '_thumbnail_id' === $meta_key || str_starts_with( $meta_key, 'pix_gen_' ) ) {
+		/* translators: 1: Post ID, 2: Meta key */
+		pix_bump_cache_generation( false, sprintf( __( 'Artwork #%1$d metadata updated (%2$s)', 'pix-gallery-ratings' ), $object_id, $meta_key ) );
+	}
+}
+add_action( 'added_post_meta', 'pix_cache_on_post_meta_change', 10, 3 );
+add_action( 'updated_post_meta', 'pix_cache_on_post_meta_change', 10, 3 );
+add_action( 'deleted_post_meta', 'pix_cache_on_post_meta_change', 10, 3 );
+
+/**
  * Invalidate Pix cache when relevant site options change.
  *
  * @param string $option Option name.

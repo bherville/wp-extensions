@@ -532,12 +532,24 @@ function pix_theme_rest_bulk_update( WP_REST_Request $request ): WP_REST_Respons
 		$updated[] = $post_id;
 	}
 
+	if ( ! empty( $updated ) && function_exists( 'pix_theme_bump_cache_generation' ) ) {
+		pix_theme_bump_cache_generation(
+			false,
+			sprintf(
+				/* translators: %d: Number of artworks updated */
+				__( 'Bulk updated %d artwork(s)', 'pix-gallery' ),
+				count( $updated )
+			)
+		);
+	}
+
 	$response = new WP_REST_Response(
 		array(
-			'updated'        => $updated,
-			'movedToPending' => $moved_to_pending,
-			'failed'         => $failed,
-			'pendingCount'   => pix_theme_bulk_get_pending_count(),
+			'updated'         => $updated,
+			'movedToPending'  => $moved_to_pending,
+			'failed'          => $failed,
+			'pendingCount'    => pix_theme_bulk_get_pending_count(),
+			'cacheGeneration' => function_exists( 'pix_theme_get_cache_generation' ) ? pix_theme_get_cache_generation() : 1,
 		),
 		200
 	);

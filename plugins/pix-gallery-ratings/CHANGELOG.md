@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.12.1
+
+### Patch Changes
+
+- Fix stale cache after Bulk Edit or taxonomy edits: hook `set_object_terms`, `deleted_term_relationships`, and `added_post_meta`/`updated_post_meta`/`deleted_post_meta` (`_thumbnail_id`, `pix_gen_*`) in `includes/cache.php` so `wp_set_object_terms()`, `wp_set_post_categories()`, and `wp_set_post_tags()` immediately bump `pix_cache_generation`.
+
 ## 1.12.0
 
 ### Minor Changes

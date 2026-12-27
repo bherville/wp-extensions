@@ -1087,6 +1087,49 @@ function pix_theme_register_standalone_cache_hooks(): void {
 	add_action( 'delete_term', $term_change, 10, 3 );
 
 	add_action(
+		'set_object_terms',
+		static function ( int $object_id, array $terms, array $tt_ids, string $taxonomy, bool $append, array $old_tt_ids ): void {
+			if ( ! in_array( $taxonomy, array( 'age_rating', 'ai_origin', 'pix_series', 'category', 'post_tag' ), true ) ) {
+				return;
+			}
+			$new_ids = array_map( 'intval', $tt_ids );
+			$old_ids = array_map( 'intval', $old_tt_ids );
+			sort( $new_ids );
+			sort( $old_ids );
+			if ( $new_ids === $old_ids ) {
+				return;
+			}
+			/* translators: 1: Post ID, 2: Taxonomy slug */
+			pix_theme_bump_cache_generation( false, sprintf( __( 'Terms updated on post #%1$d (%2$s)', 'pix-gallery' ), $object_id, $taxonomy ) );
+		},
+		10,
+		6
+	);
+
+	add_action(
+		'deleted_term_relationships',
+		static function ( int $object_id, array $tt_ids, string $taxonomy ): void {
+			if ( empty( $tt_ids ) || ! in_array( $taxonomy, array( 'age_rating', 'ai_origin', 'pix_series', 'category', 'post_tag' ), true ) ) {
+				return;
+			}
+			/* translators: 1: Post ID, 2: Taxonomy slug */
+			pix_theme_bump_cache_generation( false, sprintf( __( 'Terms removed from post #%1$d (%2$s)', 'pix-gallery' ), $object_id, $taxonomy ) );
+		},
+		10,
+		3
+	);
+
+	$meta_change = static function ( $meta_id, int $object_id, string $meta_key ): void {
+		if ( '_thumbnail_id' === $meta_key || str_starts_with( $meta_key, 'pix_gen_' ) ) {
+			/* translators: 1: Post ID, 2: Meta key */
+			pix_theme_bump_cache_generation( false, sprintf( __( 'Artwork #%1$d metadata updated (%2$s)', 'pix-gallery' ), $object_id, $meta_key ) );
+		}
+	};
+	add_action( 'added_post_meta', $meta_change, 10, 3 );
+	add_action( 'updated_post_meta', $meta_change, 10, 3 );
+	add_action( 'deleted_post_meta', $meta_change, 10, 3 );
+
+	add_action(
 		'updated_option',
 		static function ( string $option ): void {
 			$ignored = array( 'pix_cache_generation', 'pix_cache_stats_snapshot', 'pix_cache_track_stats' );

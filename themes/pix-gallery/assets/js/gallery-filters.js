@@ -555,6 +555,9 @@
 				credentials: 'same-origin',
 				headers: headers
 			};
+			if (opts.skipCache) {
+				fetchOpts.cache = 'no-cache';
+			}
 			if (activeController) {
 				fetchOpts.signal = activeController.signal;
 			}
@@ -571,6 +574,9 @@
 				.then(function (data) {
 					activeController = null;
 					setLoading(false);
+					if (data && data.cacheGeneration) {
+						cacheScope = String(data.cacheGeneration) + ':' + String(cfg.viewerBucket || 'anon');
+					}
 					setCache(key, data);
 					applyResponse(data, opts);
 				})
