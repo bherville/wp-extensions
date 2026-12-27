@@ -1,5 +1,13 @@
 # pix-gallery
 
+## 1.15.0
+
+### Minor Changes
+
+- **Standalone WordPress Main Dashboard Widgets Fallback** (`inc/dashboard-widgets.php`, `assets/css/dashboard-widgets.css`, `assets/js/dashboard-widgets.js`):
+  - Add **Pix Gallery Overview** (Published/Pending/Drafts KPIs, 4 recent artworks with thumbnails, and theme quick links) and **Pix Cache & Performance** (hit rate, generation, backend telemetry, and zero-reload **Purge Cache**) when running without `pix-gallery-ratings`.
+  - Automatically defers to the plugin's widgets when `pix-gallery-ratings` is active (`PIX_DASHBOARD_WIDGETS_REGISTERED`).
+
 ## 1.14.0
 
 ### Minor Changes

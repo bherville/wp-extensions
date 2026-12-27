@@ -1,5 +1,15 @@
 # pix-gallery-ratings
 
+## 1.14.0
+
+### Minor Changes
+
+- **WordPress Main Dashboard Widgets** (`includes/dashboard-widgets.php`, `assets/pix-dashboard-widgets.css`, `assets/pix-dashboard-widgets.js`):
+  - Add **Pix Gallery Overview** widget (Published, Pending Review, Drafts, and total Bookmarks KPIs, proportional age-rating bar & chips, AI origin chips, and quick links; cached per generation).
+  - Add **Pix Review Queue** widget for approvers (5 oldest pending artworks with explicit-rating blur protection matching user preferences and one-click REST **Approve**).
+  - Add **Pix Cache & Performance** widget for cache managers (status pill, cache generation, hit rate bar, latency & time saved, Redis/backend telemetry, cached WebP conversion status, and zero-reload **Purge Cache**).
+  - Scope CSS/JS strictly to `wp-admin/index.php` and coordinate with the theme via `PIX_DASHBOARD_WIDGETS_REGISTERED` so widgets never duplicate.
+
 ## 1.13.0
 
 ### Minor Changes

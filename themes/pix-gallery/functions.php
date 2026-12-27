@@ -7,11 +7,12 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.14.0' );
+define( 'PIX_THEME_VERSION', '1.15.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 require_once get_template_directory() . '/inc/cache.php';
 require_once get_template_directory() . '/inc/cache-dashboard.php';
+require_once get_template_directory() . '/inc/dashboard-widgets.php';
 require_once get_template_directory() . '/inc/gallery-api.php';
 require_once get_template_directory() . '/inc/admin-menu.php';
 require_once get_template_directory() . '/inc/slideshow.php';
