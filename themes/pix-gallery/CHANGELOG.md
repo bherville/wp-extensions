@@ -1,5 +1,11 @@
 # pix-gallery
 
+## 1.15.1
+
+### Patch Changes
+
+- Fix Redis telemetry key names (`connected`, `engine`, `used_memory_human`, `maxmemory_human`) in the standalone **Pix Cache & Performance** dashboard widget fallback.
+
 ## 1.15.0
 
 ### Minor Changes

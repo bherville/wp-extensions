@@ -230,12 +230,13 @@ function pix_theme_render_dashboard_cache_widget(): void {
 		$pill_text  = __( 'Disabled', 'pix-gallery' );
 	}
 
-	if ( ! empty( $oc['redis_connected'] ) ) {
-		$mem_used    = (string) ( $oc['memory_used_human'] ?? '' );
-		$mem_max     = (string) ( $oc['memory_max_human'] ?? '' );
-		$backend_str = 'Redis' . ( '' !== $mem_used ? ' · ' . $mem_used . ( '' !== $mem_max ? ' / ' . $mem_max : '' ) : '' );
+	if ( ! empty( $oc['connected'] ) ) {
+		$mem_used    = (string) ( $oc['used_memory_human'] ?? '' );
+		$mem_max     = (string) ( $oc['maxmemory_human'] ?? '' );
+		$engine      = ! empty( $oc['engine'] ) ? (string) $oc['engine'] : 'Redis';
+		$backend_str = $engine . ( '' !== $mem_used ? ' · ' . $mem_used . ( '' !== $mem_max ? ' / ' . $mem_max : '' ) : '' );
 	} elseif ( ! empty( $oc['persistent'] ) ) {
-		$backend_str = ! empty( $oc['dropin_name'] ) ? (string) $oc['dropin_name'] : __( 'Persistent Object Cache', 'pix-gallery' );
+		$backend_str = ! empty( $oc['engine'] ) ? (string) $oc['engine'] : __( 'Persistent Object Cache', 'pix-gallery' );
 	} else {
 		$backend_str = __( 'In-Request + Browser ETag', 'pix-gallery' );
 	}

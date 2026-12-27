@@ -531,11 +531,11 @@ function pix_render_dashboard_cache_widget(): void {
 		$pill_text  = __( 'Disabled', 'pix-gallery-ratings' );
 	}
 
-	if ( ! empty( $oc['redis_connected'] ) ) {
-		$mem_used    = (string) ( $oc['memory_used_human'] ?? '' );
-		$mem_max     = (string) ( $oc['memory_max_human'] ?? '' );
+	if ( ! empty( $oc['connected'] ) ) {
+		$mem_used    = (string) ( $oc['used_memory_human'] ?? '' );
+		$mem_max     = (string) ( $oc['maxmemory_human'] ?? '' );
 		$db_keys     = isset( $oc['db_keys'] ) ? (int) $oc['db_keys'] : null;
-		$backend_str = 'Redis';
+		$backend_str = ! empty( $oc['engine'] ) ? (string) $oc['engine'] : 'Redis';
 		if ( '' !== $mem_used ) {
 			$backend_str .= ' · ' . $mem_used . ( '' !== $mem_max ? ' / ' . $mem_max : '' );
 		}
@@ -543,7 +543,7 @@ function pix_render_dashboard_cache_widget(): void {
 			$backend_str .= sprintf( ' · %s keys', number_format_i18n( $db_keys ) );
 		}
 	} elseif ( ! empty( $oc['persistent'] ) ) {
-		$backend_str = ! empty( $oc['dropin_name'] ) ? (string) $oc['dropin_name'] : __( 'Persistent Object Cache', 'pix-gallery-ratings' );
+		$backend_str = ! empty( $oc['engine'] ) ? (string) $oc['engine'] : __( 'Persistent Object Cache', 'pix-gallery-ratings' );
 	} else {
 		$backend_str = __( 'In-Request + Browser ETag', 'pix-gallery-ratings' );
 	}
