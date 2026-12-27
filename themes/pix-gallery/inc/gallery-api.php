@@ -1062,3 +1062,104 @@ function pix_theme_rest_get_gallery( WP_REST_Request $request ): WP_REST_Respons
 
 	return $response;
 }
+
+/**
+ * Determine whether the current user is an admin or approver allowed to move artworks to Trash.
+ */
+function pix_theme_current_user_can_trash_artwork( ?int $post_id = null ): bool {
+	if ( ! is_user_logged_in() ) {
+		return false;
+	}
+
+	$is_admin_or_approver = current_user_can( 'manage_options' )
+		|| current_user_can( 'pix_approve_artworks' )
+		|| ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() );
+
+	if ( ! $is_admin_or_approver ) {
+		return false;
+	}
+
+	if ( null !== $post_id && $post_id > 0 ) {
+		return current_user_can( 'delete_post', $post_id );
+	}
+
+	return current_user_can( 'delete_others_posts' ) || current_user_can( 'delete_posts' );
+}
+
+/**
+ * Register REST route: POST /wp-json/pix-gallery/v1/artwork/trash.
+ */
+function pix_theme_register_trash_rest_route(): void {
+	register_rest_route(
+		'pix-gallery/v1',
+		'/artwork/trash',
+		array(
+			'methods'             => WP_REST_Server::CREATABLE,
+			'permission_callback' => static function (): bool {
+				return pix_theme_current_user_can_trash_artwork();
+			},
+			'args'                => array(
+				'post_id' => array(
+					'required'          => true,
+					'type'              => 'integer',
+					'sanitize_callback' => 'absint',
+					'validate_callback' => static function ( $val ): bool {
+						return absint( $val ) > 0;
+					},
+				),
+			),
+			'callback'            => 'pix_theme_rest_trash_artwork',
+		)
+	);
+}
+add_action( 'rest_api_init', 'pix_theme_register_trash_rest_route' );
+
+/**
+ * Move a single artwork post to WordPress Trash (reversible).
+ *
+ * @return WP_REST_Response|WP_Error
+ */
+function pix_theme_rest_trash_artwork( WP_REST_Request $request ) {
+	$post_id = absint( $request->get_param( 'post_id' ) );
+	$post    = get_post( $post_id );
+
+	if ( ! $post instanceof WP_Post || 'post' !== $post->post_type ) {
+		return new WP_Error(
+			'pix_artwork_not_found',
+			__( 'Artwork not found.', 'pix-gallery' ),
+			array( 'status' => 404 )
+		);
+	}
+
+	if ( ! pix_theme_current_user_can_trash_artwork( $post_id ) ) {
+		return new WP_Error(
+			'pix_forbidden',
+			__( 'You do not have permission to move this artwork to Trash.', 'pix-gallery' ),
+			array( 'status' => 403 )
+		);
+	}
+
+	if ( 'trash' !== $post->post_status ) {
+		$trashed = wp_trash_post( $post_id );
+		if ( ! $trashed ) {
+			return new WP_Error(
+				'pix_trash_failed',
+				__( 'Failed to move artwork to Trash.', 'pix-gallery' ),
+				array( 'status' => 500 )
+			);
+		}
+	}
+
+	$response = new WP_REST_Response(
+		array(
+			'trashed'  => true,
+			'postId'   => $post_id,
+			'title'    => wp_strip_all_tags( $post->post_title ),
+			'trashUrl' => esc_url_raw( admin_url( 'edit.php?post_status=trash&post_type=post' ) ),
+		),
+		200
+	);
+	$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, private' );
+
+	return $response;
+}

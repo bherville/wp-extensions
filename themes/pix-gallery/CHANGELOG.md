@@ -1,5 +1,15 @@
 # pix-gallery
 
+## 1.8.0
+
+### Minor Changes
+
+- Add a **Move to Trash** button directly in all front-end artwork viewers for admins and approvers (`pix_approve_artworks` / `manage_options` + `delete_post` capability):
+  - **Slideshow View:** top-bar Trash icon (and **`Delete`** shortcut) with an in-viewer confirmation overlay that pauses autoplay, prevents accidental deletion, removes all slides for the trashed post, advances to the next slide, and syncs the underlying gallery grid and cache (`pix:artwork-trashed`).
+  - **Lightbox Viewer:** **Trash** toolbar button with matching confirmation overlay when viewing single artworks (stays hidden in Review Queue lightboxes).
+  - **Single Artwork Page:** **Move to Trash** sidebar button redirecting cleanly to the next/previous artwork or gallery home.
+- Backed by `POST /wp-json/pix-gallery/v1/artwork/trash` (reversible WordPress `wp_trash_post()`).
+
 ## 1.7.0
 
 ### Minor Changes

@@ -749,6 +749,20 @@
 			navigate(restored, { skipPush: true, scroll: false });
 		});
 
+		// Sync UI and invalidate cache when an artwork is trashed from the slideshow viewer.
+		window.addEventListener('pix:artwork-trashed', function (event) {
+			clearCache();
+			var postId = event && event.detail ? parseInt(event.detail.postId, 10) : 0;
+			if (postId > 0) {
+				var card = elResults.querySelector('#post-' + postId);
+				if (card && card.parentNode) {
+					card.parentNode.removeChild(card);
+				}
+				totalPosts = Math.max(0, totalPosts - 1);
+				syncFilterBarUI();
+			}
+		});
+
 		// Replace initial history entry with canonical filter state so popstate back to page 1 works cleanly.
 		seedLabelsFromDom();
 		syncFilterBarUI();

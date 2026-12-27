@@ -473,6 +473,7 @@ function pix_theme_render_slideshow_modal(): void {
 	}
 
 	$show_bookmark = is_user_logged_in() && function_exists( 'pix_render_bookmark_button' );
+	$can_trash     = function_exists( 'pix_theme_current_user_can_trash_artwork' ) && pix_theme_current_user_can_trash_artwork();
 	?>
 	<div class="pix-slideshow" id="pix-slideshow" role="dialog" aria-modal="true" aria-label="<?php esc_attr_e( 'Artwork slideshow', 'pix-gallery' ); ?>" hidden>
 		<div class="pix-ss-topbar" data-pix-ss-hud>
@@ -520,6 +521,17 @@ function pix_theme_render_slideshow_modal(): void {
 						<line x1="3" y1="21" x2="10" y2="14"></line>
 					</svg>
 				</button>
+				<?php if ( $can_trash ) : ?>
+					<button type="button" class="pix-ss-btn pix-ss-btn-danger" data-pix-ss-trash aria-label="<?php esc_attr_e( 'Move artwork to Trash', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'Move artwork to Trash (Delete)', 'pix-gallery' ); ?>">
+						<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+							<polyline points="3 6 5 6 21 6"></polyline>
+							<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+							<path d="M10 11v6"></path>
+							<path d="M14 11v6"></path>
+							<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+						</svg>
+					</button>
+				<?php endif; ?>
 				<button type="button" class="pix-ss-btn pix-ss-close" data-pix-ss-close aria-label="<?php esc_attr_e( 'Close slideshow (Esc)', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'Close slideshow (Esc)', 'pix-gallery' ); ?>">&times;</button>
 			</div>
 		</div>
@@ -629,6 +641,19 @@ function pix_theme_render_slideshow_modal(): void {
 				</div>
 			</div>
 		</div>
+
+		<?php if ( $can_trash ) : ?>
+			<div class="pix-ss-confirm" data-pix-ss-confirm role="alertdialog" aria-modal="true" aria-labelledby="pix-ss-confirm-title" hidden>
+				<div class="pix-ss-confirm-card">
+					<h3 id="pix-ss-confirm-title"><?php esc_html_e( 'Move artwork to Trash?', 'pix-gallery' ); ?></h3>
+					<p class="pix-ss-confirm-desc" data-pix-ss-confirm-desc></p>
+					<div class="pix-ss-confirm-actions">
+						<button type="button" class="pix-ss-btn pix-ss-btn-text" data-pix-ss-confirm-cancel><?php esc_html_e( 'Cancel', 'pix-gallery' ); ?></button>
+						<button type="button" class="pix-ss-btn pix-ss-btn-text pix-ss-btn-danger-solid" data-pix-ss-confirm-ok><?php esc_html_e( 'Move to Trash', 'pix-gallery' ); ?></button>
+					</div>
+				</div>
+			</div>
+		<?php endif; ?>
 
 		<div class="pix-ss-toast" data-pix-ss-toast role="status" aria-live="polite" hidden></div>
 	</div>

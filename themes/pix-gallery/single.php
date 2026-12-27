@@ -18,6 +18,17 @@ while ( have_posts() ) :
 	$should_blur = function_exists( 'pix_should_blur_post' ) && pix_should_blur_post( $post_id );
 	$tags        = get_the_tags( $post_id );
 	$has_thumb   = has_post_thumbnail( $post_id );
+	$can_trash   = function_exists( 'pix_theme_current_user_can_trash_artwork' ) && pix_theme_current_user_can_trash_artwork( $post_id );
+	$trash_redir = home_url( '/' );
+	if ( $can_trash ) {
+		$next_post = get_next_post();
+		$prev_post = get_previous_post();
+		if ( $next_post instanceof WP_Post ) {
+			$trash_redir = (string) get_permalink( $next_post );
+		} elseif ( $prev_post instanceof WP_Post ) {
+			$trash_redir = (string) get_permalink( $prev_post );
+		}
+	}
 
 	if ( ! $can_view && function_exists( 'pix_render_restricted_notice' ) ) {
 		echo pix_render_restricted_notice( $rating['slug'], 'post' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
@@ -26,7 +37,15 @@ while ( have_posts() ) :
 	?>
 	<div class="pix-single-layout">
 		<div class="pix-stage-column">
-			<article id="post-<?php echo esc_attr( (string) $post_id ); ?>" <?php post_class( 'pix-stage-card' ); ?>>
+			<article
+				id="post-<?php echo esc_attr( (string) $post_id ); ?>"
+				<?php post_class( 'pix-stage-card' ); ?>
+				<?php if ( $can_trash ) : ?>
+					data-pix-single-post-id="<?php echo esc_attr( (string) $post_id ); ?>"
+					data-pix-single-title="<?php echo esc_attr( wp_strip_all_tags( get_the_title( $post_id ) ) ); ?>"
+					data-pix-single-trash-redirect="<?php echo esc_url( $trash_redir ); ?>"
+				<?php endif; ?>
+			>
 				<?php if ( $has_thumb ) : ?>
 					<div class="pix-stage-canvas">
 						<?php
@@ -157,6 +176,28 @@ while ( have_posts() ) :
 				echo pix_render_bookmark_button( $post_id, 'stage' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
 
+			if ( $can_trash ) :
+				?>
+				<button
+					type="button"
+					class="pix-trash-stage-btn"
+					data-pix-single-trash
+					data-post-id="<?php echo esc_attr( (string) $post_id ); ?>"
+					data-post-title="<?php echo esc_attr( wp_strip_all_tags( get_the_title( $post_id ) ) ); ?>"
+					data-redirect-url="<?php echo esc_url( $trash_redir ); ?>"
+				>
+					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<polyline points="3 6 5 6 21 6"></polyline>
+						<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+						<path d="M10 11v6"></path>
+						<path d="M14 11v6"></path>
+						<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+					</svg>
+					<span><?php esc_html_e( 'Move to Trash', 'pix-gallery' ); ?></span>
+				</button>
+			<?php endif; ?>
+
+			<?php
 			$pix_dims = pix_theme_get_artwork_dimensions( $post_id );
 			if ( null !== $pix_dims ) :
 				$pix_full_link = (string) get_the_post_thumbnail_url( $post_id, 'full' );

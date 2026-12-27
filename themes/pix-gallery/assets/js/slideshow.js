@@ -100,6 +100,11 @@
 		var elInfoToggle = root.querySelector('[data-pix-ss-info-toggle]');
 		var elHudToggle = root.querySelector('[data-pix-ss-hud-toggle]');
 		var elFullscreen = root.querySelector('[data-pix-ss-fullscreen]');
+		var elTrashBtn = root.querySelector('[data-pix-ss-trash]');
+		var elConfirm = root.querySelector('[data-pix-ss-confirm]');
+		var elConfirmDesc = root.querySelector('[data-pix-ss-confirm-desc]');
+		var elConfirmCancel = root.querySelector('[data-pix-ss-confirm-cancel]');
+		var elConfirmOk = root.querySelector('[data-pix-ss-confirm-ok]');
 		var elClose = root.querySelector('[data-pix-ss-close]');
 		var elStage = root.querySelector('[data-pix-ss-stage]');
 		var elFrame = root.querySelector('[data-pix-ss-frame]');
@@ -152,6 +157,10 @@
 		var sessionMaMode = defaultMaMode;
 		var revealedKeys = Object.create(null);
 		var isBookmarkPending = false;
+		var isConfirmOpen = false;
+		var wasPlayingBeforeConfirm = false;
+		var pendingTrashSlide = null;
+		var isTrashing = false;
 
 		// Pagination state.
 		var initialOffset = Math.max(0, parseInt(ctx.initialOffset, 10) || 0);
@@ -1117,6 +1126,118 @@
 				});
 		}
 
+		function openTrashConfirm() {
+			var slide = getCurrentSlide();
+			if (!slide || !cfg.canTrash || !cfg.trashUrl || isTrashing || !elConfirm) {
+				return;
+			}
+			wasPlayingBeforeConfirm = isPlaying;
+			setPlaying(false);
+			pendingTrashSlide = slide;
+			if (elConfirmDesc) {
+				var t = slide.title || 'Untitled';
+				elConfirmDesc.textContent = '“' + t + '” will be moved to WordPress Trash. You can restore it later from WP Admin.';
+			}
+			isConfirmOpen = true;
+			elConfirm.hidden = false;
+			if (elConfirmOk) {
+				elConfirmOk.disabled = false;
+				elConfirmOk.textContent = 'Move to Trash';
+				elConfirmOk.focus();
+			}
+			if (elConfirmCancel) {
+				elConfirmCancel.disabled = false;
+			}
+		}
+
+		function closeTrashConfirm(resumePlay) {
+			if (elConfirm) {
+				elConfirm.hidden = true;
+			}
+			isConfirmOpen = false;
+			pendingTrashSlide = null;
+			if (resumePlay && wasPlayingBeforeConfirm && isOpen && order.length) {
+				setPlaying(true);
+			}
+		}
+
+		function confirmTrash() {
+			if (!pendingTrashSlide || isTrashing || !cfg.trashUrl) {
+				return;
+			}
+			var target = pendingTrashSlide;
+			var targetPostId = target.postId;
+			var prevPos = orderPos;
+			isTrashing = true;
+			if (elConfirmOk) {
+				elConfirmOk.disabled = true;
+				elConfirmOk.textContent = 'Moving…';
+			}
+			if (elConfirmCancel) {
+				elConfirmCancel.disabled = true;
+			}
+
+			var headers = { 'Content-Type': 'application/json' };
+			if (cfg.nonce) {
+				headers['X-WP-Nonce'] = cfg.nonce;
+			}
+
+			fetch(cfg.trashUrl, {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: headers,
+				body: JSON.stringify({ post_id: targetPostId })
+			})
+				.then(function (resp) {
+					if (!resp.ok) {
+						throw new Error('HTTP ' + resp.status);
+					}
+					return resp.json();
+				})
+				.then(function () {
+					isTrashing = false;
+					slides = slides.filter(function (s) {
+						if (s.postId === targetPostId) {
+							delete seenKeys[slideKey(s)];
+							return false;
+						}
+						return true;
+					});
+					totalPosts = Math.max(0, totalPosts - 1);
+					nextOffset = Math.max(0, nextOffset - 1);
+
+					order = [];
+					orderPos = prevPos;
+					rebuildOrder(isShuffle);
+					if (order.length && orderPos >= order.length) {
+						orderPos = order.length - 1;
+					}
+
+					var shouldResume = wasPlayingBeforeConfirm;
+					closeTrashConfirm(false);
+
+					window.dispatchEvent(new CustomEvent('pix:artwork-trashed', { detail: { postId: targetPostId } }));
+					showToast('Moved to Trash', 1800);
+
+					if (order.length) {
+						resetProgress();
+						renderSlide();
+						if (shouldResume) {
+							setPlaying(true);
+						}
+					} else if (hasMoreAfter || hasMoreBefore) {
+						fetchNextBatch(false);
+					} else {
+						closeSlideshow();
+					}
+				})
+				.catch(function () {
+					isTrashing = false;
+					closeTrashConfirm(true);
+					showToast('Could not move artwork to Trash', 2200);
+				});
+		}
+
 		function openSlideshow() {
 			if (!slides.length || isOpen) {
 				return;
@@ -1163,6 +1284,7 @@
 			if (!isOpen) {
 				return;
 			}
+			closeTrashConfirm(false);
 			isOpen = false;
 			setPlaying(false);
 			clearHudTimers();
@@ -1206,6 +1328,27 @@
 		});
 
 		// Controls.
+		if (elTrashBtn) {
+			elTrashBtn.addEventListener('click', function (e) {
+				e.stopPropagation();
+				openTrashConfirm();
+			});
+		}
+		if (elConfirmCancel) {
+			elConfirmCancel.addEventListener('click', function () {
+				closeTrashConfirm(true);
+			});
+		}
+		if (elConfirmOk) {
+			elConfirmOk.addEventListener('click', confirmTrash);
+		}
+		if (elConfirm) {
+			elConfirm.addEventListener('click', function (e) {
+				if (e.target === elConfirm && !isTrashing) {
+					closeTrashConfirm(true);
+				}
+			});
+		}
 		if (elClose) {
 			elClose.addEventListener('click', closeSlideshow);
 		}
@@ -1387,12 +1530,29 @@
 			}
 
 			var key = event.key;
+			if (isConfirmOpen) {
+				if (key === 'Escape') {
+					event.preventDefault();
+					if (!isTrashing) {
+						closeTrashConfirm(true);
+					}
+				} else if (key === 'Enter') {
+					event.preventDefault();
+					confirmTrash();
+				}
+				return;
+			}
 			if (key === 'Escape') {
 				event.preventDefault();
 				if (getFullscreenElement()) {
 					exitFullscreenSafe();
 				} else {
 					closeSlideshow();
+				}
+			} else if (key === 'Delete') {
+				if (cfg.canTrash) {
+					event.preventDefault();
+					openTrashConfirm();
 				}
 			} else if (key === ' ') {
 				event.preventDefault();

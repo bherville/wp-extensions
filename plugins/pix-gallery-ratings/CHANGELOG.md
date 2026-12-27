@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.8.2
+
+### Patch Changes
+
+- Suppress Jetpack SEO JSON-LD (`Automattic\Jetpack\SEO\Schema_Builder::emit`) on restricted/explicit posts so raw artwork image URLs and descriptions never leak into guest HTML or page caches.
+
 ## 1.8.1
 
 ### Patch Changes

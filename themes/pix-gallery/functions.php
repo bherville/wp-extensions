@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.7.0' );
+define( 'PIX_THEME_VERSION', '1.8.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 require_once get_template_directory() . '/inc/gallery-api.php';
@@ -65,6 +65,17 @@ function pix_theme_enqueue_assets(): void {
 		true
 	);
 
+	wp_localize_script(
+		'pix-gallery-theme',
+		'pixThemeConfig',
+		array(
+			'canTrash' => function_exists( 'pix_theme_current_user_can_trash_artwork' ) && pix_theme_current_user_can_trash_artwork(),
+			'trashUrl' => esc_url_raw( rest_url( 'pix-gallery/v1/artwork/trash' ) ),
+			'nonce'    => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+			'homeUrl'  => esc_url_raw( home_url( '/' ) ),
+		)
+	);
+
 	if ( function_exists( 'pix_theme_is_gallery_listing_view' ) && pix_theme_is_gallery_listing_view() ) {
 		global $wp_query;
 		$filters    = pix_theme_get_current_filter_state();
@@ -117,7 +128,9 @@ function pix_theme_enqueue_assets(): void {
 				'restUrl'       => esc_url_raw( rest_url( 'pix-gallery/v1/slideshow' ) ),
 				'nonce'         => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
 				'isLoggedIn'    => is_user_logged_in(),
-				'bookmarkUrl'   => esc_url_raw( rest_url( 'pix/v1/bookmarks/toggle' ) ),
+				'bookmarkUrl'     => esc_url_raw( rest_url( 'pix/v1/bookmarks/toggle' ) ),
+				'canTrash'        => function_exists( 'pix_theme_current_user_can_trash_artwork' ) && pix_theme_current_user_can_trash_artwork(),
+				'trashUrl'        => esc_url_raw( rest_url( 'pix-gallery/v1/artwork/trash' ) ),
 				'maMode'          => $prefs['ma_mode'],
 				'canViewExplicit' => pix_theme_user_can_view_explicit(),
 				'context'         => pix_theme_get_slideshow_context(),

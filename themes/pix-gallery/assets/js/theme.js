@@ -106,6 +106,59 @@
 			}
 		});
 
+		var themeCfg = window.pixThemeConfig || {};
+
+		function trashPost(postId) {
+			if (!themeCfg.canTrash || !themeCfg.trashUrl || !postId) {
+				return Promise.reject(new Error('Trash unavailable'));
+			}
+			var headers = { 'Content-Type': 'application/json' };
+			if (themeCfg.nonce) {
+				headers['X-WP-Nonce'] = themeCfg.nonce;
+			}
+			return fetch(themeCfg.trashUrl, {
+				method: 'POST',
+				credentials: 'same-origin',
+				headers: headers,
+				body: JSON.stringify({ post_id: postId })
+			}).then(function (resp) {
+				if (!resp.ok) {
+					throw new Error('HTTP ' + resp.status);
+				}
+				return resp.json();
+			});
+		}
+
+		// Single-artwork sidebar Move to Trash button.
+		var singleTrashBtn = document.querySelector('[data-pix-single-trash]');
+		if (singleTrashBtn) {
+			singleTrashBtn.addEventListener('click', function () {
+				var postId = parseInt(singleTrashBtn.getAttribute('data-post-id'), 10);
+				var title = singleTrashBtn.getAttribute('data-post-title') || 'this artwork';
+				var redirectUrl = singleTrashBtn.getAttribute('data-redirect-url') || themeCfg.homeUrl || '/';
+				if (!postId || !window.confirm('Move "' + title + '" to Trash? You can restore it later from WordPress Trash.')) {
+					return;
+				}
+				var labelSpan = singleTrashBtn.querySelector('span');
+				var origLabel = labelSpan ? labelSpan.textContent : 'Move to Trash';
+				singleTrashBtn.disabled = true;
+				if (labelSpan) {
+					labelSpan.textContent = 'Moving…';
+				}
+				trashPost(postId)
+					.then(function () {
+						window.location.href = redirectUrl;
+					})
+					.catch(function () {
+						singleTrashBtn.disabled = false;
+						if (labelSpan) {
+							labelSpan.textContent = origLabel;
+						}
+						window.alert('Could not move artwork to Trash.');
+					});
+			});
+		}
+
 		// Lightbox setup on single artwork pages.
 		var lightbox = document.getElementById('pix-lightbox');
 		var lbImg = document.getElementById('pix-lightbox-img');
@@ -113,6 +166,11 @@
 		var lbStage = lightbox ? lightbox.querySelector('[data-pix-lightbox-stage]') : null;
 		var lbZoom = lightbox ? lightbox.querySelector('[data-pix-lightbox-zoom]') : null;
 		var lbOpen = lightbox ? lightbox.querySelector('[data-pix-lightbox-open]') : null;
+		var lbTrash = lightbox ? lightbox.querySelector('[data-pix-lightbox-trash]') : null;
+		var lbConfirm = lightbox ? lightbox.querySelector('[data-pix-lb-confirm]') : null;
+		var lbConfirmDesc = lightbox ? lightbox.querySelector('[data-pix-lb-confirm-desc]') : null;
+		var lbConfirmCancel = lightbox ? lightbox.querySelector('[data-pix-lb-confirm-cancel]') : null;
+		var lbConfirmOk = lightbox ? lightbox.querySelector('[data-pix-lb-confirm-ok]') : null;
 		var lbClose = lightbox ? lightbox.querySelector('[data-pix-lightbox-close]') : null;
 		var lbPrev = lightbox ? lightbox.querySelector('[data-pix-lightbox-prev]') : null;
 		var lbNext = lightbox ? lightbox.querySelector('[data-pix-lightbox-next]') : null;
@@ -120,6 +178,10 @@
 		if (!lightbox || !lbImg) {
 			return;
 		}
+
+		var singleArticle = document.querySelector('[data-pix-single-post-id]');
+		var isLbConfirmOpen = false;
+		var isLbTrashing = false;
 
 		var stageImages = Array.prototype.slice.call(
 			document.querySelectorAll('.pix-stage-img, .pix-stage-content img')
@@ -179,14 +241,76 @@
 			}
 		}
 
+		function closeLbConfirm() {
+			if (lbConfirm) {
+				lbConfirm.hidden = true;
+			}
+			isLbConfirmOpen = false;
+		}
+
+		function openLbConfirm() {
+			if (!singleArticle || !lbConfirm || !themeCfg.canTrash || isLbTrashing) {
+				return;
+			}
+			var title = singleArticle.getAttribute('data-pix-single-title') || 'Untitled';
+			if (lbConfirmDesc) {
+				lbConfirmDesc.textContent = '“' + title + '” will be moved to WordPress Trash. You can restore it later from WP Admin.';
+			}
+			if (lbConfirmOk) {
+				lbConfirmOk.disabled = false;
+				lbConfirmOk.textContent = 'Move to Trash';
+			}
+			if (lbConfirmCancel) {
+				lbConfirmCancel.disabled = false;
+			}
+			isLbConfirmOpen = true;
+			lbConfirm.hidden = false;
+			if (lbConfirmOk) {
+				lbConfirmOk.focus();
+			}
+		}
+
+		function confirmLbTrash() {
+			if (!singleArticle || isLbTrashing) {
+				return;
+			}
+			var postId = parseInt(singleArticle.getAttribute('data-pix-single-post-id'), 10);
+			var redirectUrl = singleArticle.getAttribute('data-pix-single-trash-redirect') || themeCfg.homeUrl || '/';
+			if (!postId) {
+				return;
+			}
+			isLbTrashing = true;
+			if (lbConfirmOk) {
+				lbConfirmOk.disabled = true;
+				lbConfirmOk.textContent = 'Moving…';
+			}
+			if (lbConfirmCancel) {
+				lbConfirmCancel.disabled = true;
+			}
+			trashPost(postId)
+				.then(function () {
+					window.location.href = redirectUrl;
+				})
+				.catch(function () {
+					isLbTrashing = false;
+					closeLbConfirm();
+					window.alert('Could not move artwork to Trash.');
+				});
+		}
+
 		function openLightbox(index, items) {
 			customItems = Array.isArray(items) && items.length ? items : null;
+			if (lbTrash) {
+				lbTrash.hidden = !(!customItems && singleArticle && themeCfg.canTrash);
+			}
+			closeLbConfirm();
 			showImage(index || 0);
 			lightbox.hidden = false;
 			document.body.style.overflow = 'hidden';
 		}
 
 		function closeLightbox() {
+			closeLbConfirm();
 			setZoom(false);
 			lightbox.hidden = true;
 			lbImg.setAttribute('src', '');
@@ -227,6 +351,26 @@
 			});
 		}
 
+		if (lbTrash) {
+			lbTrash.addEventListener('click', function (e) {
+				e.stopPropagation();
+				openLbConfirm();
+			});
+		}
+		if (lbConfirmCancel) {
+			lbConfirmCancel.addEventListener('click', closeLbConfirm);
+		}
+		if (lbConfirmOk) {
+			lbConfirmOk.addEventListener('click', confirmLbTrash);
+		}
+		if (lbConfirm) {
+			lbConfirm.addEventListener('click', function (e) {
+				if (e.target === lbConfirm && !isLbTrashing) {
+					closeLbConfirm();
+				}
+			});
+		}
+
 		if (lbClose) {
 			lbClose.addEventListener('click', closeLightbox);
 		}
@@ -251,6 +395,18 @@
 
 		document.addEventListener('keydown', function (event) {
 			if (lightbox.hidden) {
+				return;
+			}
+			if (isLbConfirmOpen) {
+				if (event.key === 'Escape') {
+					event.preventDefault();
+					if (!isLbTrashing) {
+						closeLbConfirm();
+					}
+				} else if (event.key === 'Enter') {
+					event.preventDefault();
+					confirmLbTrash();
+				}
 				return;
 			}
 			var items = getCurrentItems();

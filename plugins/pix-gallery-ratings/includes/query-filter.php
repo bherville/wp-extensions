@@ -514,6 +514,26 @@ function pix_guard_open_graph_tags( array $tags ): array {
 add_filter( 'jetpack_open_graph_tags', 'pix_guard_open_graph_tags', 20 );
 
 /**
+ * Suppress Jetpack SEO JSON-LD (@graph Article schema) on restricted/explicit posts
+ * so raw image URLs and descriptions never leak into guest HTML or page caches.
+ */
+function pix_guard_jetpack_schema_builder(): void {
+	if ( ! is_singular( 'post' ) ) {
+		return;
+	}
+
+	$post_id = get_queried_object_id();
+	if ( ! pix_is_post_preview_restricted( $post_id ) ) {
+		return;
+	}
+
+	if ( class_exists( 'Automattic\Jetpack\SEO\Schema_Builder' ) ) {
+		remove_action( 'wp_head', array( 'Automattic\Jetpack\SEO\Schema_Builder', 'emit' ), 5 );
+	}
+}
+add_action( 'wp_head', 'pix_guard_jetpack_schema_builder', 1 );
+
+/**
  * Suppress OpenGraph / Twitter Card preview images in Yoast SEO and Rank Math for restricted posts.
  */
 function pix_guard_seo_plugin_og_image( string $image ): string {
