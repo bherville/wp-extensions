@@ -3,7 +3,7 @@ Theme Name: Pix Gallery
 Theme URI: https://github.com/bherville/wp-extensions
 Author: Bherville
 Description: A fast, dense, Pixiv-inspired WordPress gallery theme built for AI and digital artwork with age-rating badges, AI origin filters, dark mode, blur-overlay support, and a built-in lightbox.
-Version: 1.8.0
+Version: 1.9.0
 Requires at least: 6.2
 Requires PHP: 8.0
 Update URI: https://github.com/bherville/wp-extensions
@@ -2638,5 +2638,396 @@ a {
 	}
 	.pix-gallery-results {
 		transition: none;
+	}
+}
+
+/* Admin/Approver Bulk Edit Mode */
+.pix-bulk-mode-trigger {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	height: 32px;
+	padding: 0 13px;
+	border: 1px solid var(--pix-border);
+	border-radius: 999px;
+	background: var(--pix-surface-alt);
+	color: var(--pix-ink);
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pix-bulk-mode-trigger:hover,
+.pix-bulk-mode-trigger:focus-visible {
+	border-color: var(--pix-accent);
+	color: var(--pix-accent);
+	outline: none;
+}
+
+.pix-bulk-mode-trigger.is-active {
+	background: var(--pix-accent);
+	border-color: var(--pix-accent);
+	color: #fff;
+}
+
+.pix-bulk-toolbar {
+	position: sticky;
+	top: calc(var(--pix-header-h) + 8px);
+	z-index: 90;
+	margin-bottom: 16px;
+	padding: 10px 14px;
+	border-radius: var(--pix-radius);
+	border: 1px solid var(--pix-accent);
+	background: var(--pix-surface);
+	box-shadow: 0 10px 28px rgba(0, 0, 0, 0.16);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+@media (min-width: 783px) {
+	body.admin-bar .pix-bulk-toolbar {
+		top: calc(var(--pix-header-h) + 40px);
+	}
+}
+
+.pix-bulk-toolbar[hidden] {
+	display: none;
+}
+
+.pix-bulk-bar-row {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	justify-content: space-between;
+	gap: 8px 12px;
+}
+
+.pix-bulk-left {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 10px;
+}
+
+.pix-bulk-select-all {
+	display: inline-flex;
+	align-items: center;
+	gap: 6px;
+	font-size: 13px;
+	font-weight: 700;
+	color: var(--pix-ink);
+	cursor: pointer;
+}
+
+.pix-bulk-select-all input {
+	margin: 0;
+	width: 16px;
+	height: 16px;
+	accent-color: var(--pix-accent);
+	cursor: pointer;
+}
+
+.pix-bulk-count {
+	padding: 3px 10px;
+	border-radius: 999px;
+	background: rgba(0, 150, 250, 0.14);
+	color: var(--pix-accent);
+	font-size: 12px;
+	font-weight: 700;
+	font-variant-numeric: tabular-nums;
+}
+
+.pix-bulk-link-btn {
+	border: 0;
+	background: transparent;
+	color: var(--pix-muted);
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 700;
+	cursor: pointer;
+	padding: 2px 4px;
+}
+
+.pix-bulk-link-btn:hover {
+	color: var(--pix-accent);
+	text-decoration: underline;
+}
+
+.pix-bulk-actions {
+	display: inline-flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 6px;
+}
+
+.pix-bulk-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 5px;
+	height: 32px;
+	padding: 0 12px;
+	border-radius: 999px;
+	border: 1px solid var(--pix-border);
+	background: var(--pix-surface-alt);
+	color: var(--pix-ink);
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1;
+	cursor: pointer;
+	white-space: nowrap;
+	transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pix-bulk-btn:hover:not(:disabled),
+.pix-bulk-btn:focus-visible:not(:disabled) {
+	border-color: var(--pix-accent);
+	color: var(--pix-accent);
+	outline: none;
+}
+
+.pix-bulk-btn.is-active,
+.pix-bulk-btn-primary {
+	background: var(--pix-accent);
+	border-color: var(--pix-accent);
+	color: #fff;
+}
+
+.pix-bulk-btn-primary:hover:not(:disabled),
+.pix-bulk-btn-primary:focus-visible:not(:disabled) {
+	background: var(--pix-accent-hover);
+	border-color: var(--pix-accent-hover);
+	color: #fff;
+}
+
+.pix-bulk-btn-ai {
+	border-color: rgba(124, 58, 237, 0.45);
+	background: rgba(124, 58, 237, 0.12);
+	color: #7c3aed;
+}
+
+[data-theme="dark"] .pix-bulk-btn-ai {
+	color: #c4b5fd;
+}
+
+.pix-bulk-btn-ai:hover:not(:disabled),
+.pix-bulk-btn-ai:focus-visible:not(:disabled) {
+	background: #7c3aed;
+	border-color: #7c3aed;
+	color: #fff;
+}
+
+.pix-bulk-btn-danger {
+	border-color: rgba(225, 29, 72, 0.42);
+	background: rgba(225, 29, 72, 0.1);
+	color: #e11d48;
+}
+
+.pix-bulk-btn-danger:hover:not(:disabled),
+.pix-bulk-btn-danger:focus-visible:not(:disabled) {
+	background: #e11d48;
+	border-color: #e11d48;
+	color: #fff;
+}
+
+.pix-bulk-btn-ghost {
+	background: transparent;
+}
+
+.pix-bulk-btn:disabled {
+	opacity: 0.48;
+	cursor: not-allowed;
+}
+
+.pix-bulk-progress {
+	padding: 7px 12px;
+	border-radius: 8px;
+	background: rgba(0, 150, 250, 0.1);
+	color: var(--pix-accent);
+	font-size: 12px;
+	font-weight: 700;
+}
+
+.pix-bulk-progress[hidden] {
+	display: none;
+}
+
+.pix-bulk-drawer {
+	padding-top: 12px;
+	border-top: 1px solid var(--pix-border);
+	display: flex;
+	flex-direction: column;
+	gap: 12px;
+}
+
+.pix-bulk-drawer[hidden] {
+	display: none;
+}
+
+.pix-bulk-drawer-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(210px, 1fr));
+	gap: 12px;
+}
+
+.pix-bulk-field {
+	display: flex;
+	flex-direction: column;
+	gap: 5px;
+}
+
+.pix-bulk-field-wide {
+	grid-column: 1 / -1;
+}
+
+.pix-bulk-field label {
+	font-size: 11px;
+	font-weight: 800;
+	letter-spacing: 0.04em;
+	text-transform: uppercase;
+	color: var(--pix-muted);
+}
+
+.pix-bulk-input {
+	height: 34px;
+	padding: 0 10px;
+	border-radius: 8px;
+	border: 1px solid var(--pix-border);
+	background: var(--pix-surface-alt);
+	color: var(--pix-ink);
+	font-family: inherit;
+	font-size: 13px;
+}
+
+.pix-bulk-input:focus {
+	outline: none;
+	border-color: var(--pix-accent);
+}
+
+.pix-bulk-inline-row {
+	display: flex;
+	gap: 6px;
+}
+
+.pix-bulk-inline-row .pix-bulk-input {
+	flex: 1;
+	min-width: 0;
+}
+
+.pix-bulk-cat-head {
+	display: flex;
+	align-items: center;
+	gap: 10px;
+}
+
+.pix-bulk-cat-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.pix-bulk-drawer-footer {
+	display: flex;
+	justify-content: flex-end;
+	gap: 8px;
+}
+
+/* Card selection checkbox in Bulk Edit mode */
+.pix-card-select-btn {
+	display: none;
+	position: absolute;
+	top: 8px;
+	right: 8px;
+	z-index: 12;
+	width: 28px;
+	height: 28px;
+	padding: 0;
+	border-radius: 50%;
+	border: 2px solid rgba(255, 255, 255, 0.9);
+	background: rgba(17, 18, 21, 0.65);
+	color: transparent;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	box-shadow: 0 2px 8px rgba(0, 0, 0, 0.35);
+	transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.pix-gallery-app.is-bulk-mode .pix-card-select-btn {
+	display: inline-flex;
+}
+
+.pix-gallery-app.is-bulk-mode .pix-card-count {
+	right: 42px;
+}
+
+.pix-gallery-app.is-bulk-mode .pix-card {
+	cursor: pointer;
+}
+
+.pix-gallery-app.is-bulk-mode .pix-card.is-selected {
+	border-color: var(--pix-accent);
+	box-shadow: 0 0 0 2px var(--pix-accent);
+}
+
+.pix-gallery-app.is-bulk-mode .pix-card.is-selected .pix-card-select-btn {
+	background: var(--pix-accent);
+	border-color: var(--pix-accent);
+	color: #fff;
+}
+
+.pix-bulk-toast {
+	position: fixed;
+	bottom: 24px;
+	left: 50%;
+	transform: translateX(-50%) translateY(8px);
+	z-index: 100080;
+	padding: 10px 18px;
+	border-radius: 999px;
+	border: 1px solid var(--pix-border);
+	background: rgba(17, 19, 25, 0.94);
+	color: #fff;
+	font-size: 13px;
+	font-weight: 700;
+	box-shadow: 0 12px 30px rgba(0, 0, 0, 0.4);
+	opacity: 0;
+	pointer-events: none;
+	transition: opacity 0.2s ease, transform 0.2s ease;
+}
+
+.pix-bulk-toast.is-visible {
+	opacity: 1;
+	transform: translateX(-50%) translateY(0);
+}
+
+.pix-bulk-toast.is-success {
+	border-color: #16a34a;
+}
+
+.pix-bulk-toast.is-error {
+	border-color: #e11d48;
+}
+
+.pix-bulk-toast[hidden] {
+	display: none;
+}
+
+@media (max-width: 720px) {
+	.pix-bulk-toolbar {
+		padding: 10px;
+	}
+	.pix-bulk-actions {
+		width: 100%;
+	}
+	.pix-bulk-btn {
+		height: 30px;
+		padding: 0 10px;
+		font-size: 11px;
 	}
 }

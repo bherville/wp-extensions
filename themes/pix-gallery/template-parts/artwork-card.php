@@ -16,11 +16,33 @@ $img_count   = function_exists( 'pix_count_post_images' ) ? pix_count_post_image
 $should_blur = function_exists( 'pix_should_blur_post' ) && pix_should_blur_post( $post_id );
 $badges_html = function_exists( 'pix_render_badges' ) ? pix_render_badges( $post_id, true ) : '';
 $tags        = get_the_tags( $post_id );
+$rating_slug = function_exists( 'pix_get_post_rating' ) ? (string) ( pix_get_post_rating( $post_id )['slug'] ?? 'g' ) : 'g';
+$can_bulk    = function_exists( 'pix_theme_current_user_can_bulk_manage' ) && pix_theme_current_user_can_bulk_manage();
 ?>
-<article id="post-<?php echo esc_attr( (string) $post_id ); ?>" <?php post_class( 'pix-card' ); ?>>
+<article
+	id="post-<?php echo esc_attr( (string) $post_id ); ?>"
+	<?php post_class( 'pix-card' ); ?>
+	data-pix-post-id="<?php echo esc_attr( (string) $post_id ); ?>"
+	data-pix-rating="<?php echo esc_attr( $rating_slug ); ?>"
+	data-pix-title="<?php echo esc_attr( wp_strip_all_tags( $title ) ); ?>"
+>
 	<div class="pix-card-media">
 		<?php if ( '' !== $badges_html ) : ?>
 			<div class="pix-card-badges"><?php echo $badges_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
+		<?php endif; ?>
+
+		<?php if ( $can_bulk ) : ?>
+			<button
+				type="button"
+				class="pix-card-select-btn"
+				data-pix-card-select
+				aria-pressed="false"
+				aria-label="<?php esc_attr_e( 'Select artwork for bulk edit', 'pix-gallery' ); ?>"
+			>
+				<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="3" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+					<polyline points="20 6 9 17 4 12"></polyline>
+				</svg>
+			</button>
 		<?php endif; ?>
 
 		<?php if ( $img_count > 1 ) : ?>

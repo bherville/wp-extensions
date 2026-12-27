@@ -26,6 +26,12 @@ $pix_filters    = function_exists( 'pix_theme_get_current_filter_state' )
 
 	<?php get_template_part( 'template-parts/filter-bar' ); ?>
 
+	<?php
+	if ( function_exists( 'pix_theme_render_bulk_edit_ui' ) ) {
+		pix_theme_render_bulk_edit_ui();
+	}
+	?>
+
 	<div class="pix-gallery-results" data-pix-gallery-results aria-live="polite">
 		<?php echo pix_theme_render_gallery_results_html( $wp_query, $pix_filters, $pix_restricted ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
 	</div>

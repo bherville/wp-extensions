@@ -1,5 +1,16 @@
 # pix-gallery
 
+## 1.9.0
+
+### Minor Changes
+
+- Add admin/approver-only **Bulk Edit Mode** (`inc/bulk-edit.php`, `assets/js/bulk-edit.js`) right inside the main filtered gallery view (`pix_theme_current_user_can_bulk_manage()`):
+  - Multi-card selection via click, **`Shift+Click`** range select, and **Select All** (prunes invisible selections automatically when filters or page change).
+  - Sticky bulk toolbar with collapsible metadata drawer: **Age Rating**, **AI Origin** (set or clear), **Series** (keep/set/clear), **Categories** (keep/add/replace), **Add Tags**, and **Remove Tags**.
+  - **Send to AI Agent** sequential bulk reclassification (with configurable warning confirmation modal and live progress strip).
+  - **Move to Pending** (syncs header pending counter badge) and **Trash** (with confirmation modal).
+  - Seamlessly clears filter cache and refreshes the active filtered grid and Slideshow View after every operation (`pix:gallery-refresh`).
+
 ## 1.8.0
 
 ### Minor Changes

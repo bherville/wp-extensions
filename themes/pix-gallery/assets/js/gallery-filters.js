@@ -443,6 +443,8 @@
 			if (opts.scroll) {
 				scrollToFilterBar();
 			}
+
+			window.dispatchEvent(new CustomEvent('pix:gallery-rendered'));
 		}
 
 		function navigate(nextState, opts) {
@@ -761,6 +763,12 @@
 				totalPosts = Math.max(0, totalPosts - 1);
 				syncFilterBarUI();
 			}
+		});
+
+		// Refresh current filtered view cleanly after Bulk Edit updates/trashes/reclassifies artworks.
+		window.addEventListener('pix:gallery-refresh', function () {
+			clearCache();
+			navigate(state, { skipPush: true, skipCache: true, scroll: false });
 		});
 
 		// Replace initial history entry with canonical filter state so popstate back to page 1 works cleanly.

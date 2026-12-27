@@ -216,6 +216,25 @@ $pix_origin_form_val = implode(
 					<span><?php esc_html_e( 'Slideshow', 'pix-gallery' ); ?></span>
 				</button>
 			<?php endif; ?>
+
+			<?php if ( function_exists( 'pix_theme_current_user_can_bulk_manage' ) && pix_theme_current_user_can_bulk_manage() ) : ?>
+				<button
+					type="button"
+					class="pix-bulk-mode-trigger"
+					data-pix-bulk-toggle
+					aria-pressed="false"
+					title="<?php esc_attr_e( 'Toggle Bulk Edit mode for managing artworks', 'pix-gallery' ); ?>"
+				>
+					<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<path d="m3 17 2 2 4-4"></path>
+						<path d="m3 7 2 2 4-4"></path>
+						<path d="M13 6h8"></path>
+						<path d="M13 12h8"></path>
+						<path d="M13 18h8"></path>
+					</svg>
+					<span><?php esc_html_e( 'Bulk Edit', 'pix-gallery' ); ?></span>
+				</button>
+			<?php endif; ?>
 		</div>
 	</div>
 
