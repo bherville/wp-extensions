@@ -317,7 +317,7 @@
 
 		function handleApplyMetadata() {
 			var ids = getSelectedIds();
-			if (!ids.length || isBusy) {
+			if (!ids.length || isBusy || opts.canEdit === false) {
 				return;
 			}
 
@@ -394,7 +394,7 @@
 
 		function handleMoveToPending() {
 			var ids = getSelectedIds();
-			if (!ids.length || isBusy) {
+			if (!ids.length || isBusy || opts.canUnapprove === false) {
 				return;
 			}
 			openModal({
@@ -428,7 +428,7 @@
 
 		function handleBulkTrash() {
 			var ids = getSelectedIds();
-			if (!ids.length || isBusy) {
+			if (!ids.length || isBusy || opts.canTrash === false) {
 				return;
 			}
 			openModal({
@@ -520,7 +520,7 @@
 
 		function handleBulkAi() {
 			var items = getSelectedItems();
-			if (!items.length || isBusy || !opts.aiAvailable) {
+			if (!items.length || isBusy || !opts.aiAvailable || opts.canAi === false) {
 				return;
 			}
 			var warnSlugs = Array.isArray(opts.aiWarnSlugs) ? opts.aiWarnSlugs : ['ma', 'ma-scat'];

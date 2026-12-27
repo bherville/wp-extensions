@@ -1,5 +1,15 @@
 # pix-gallery
 
+## 1.10.0
+
+### Minor Changes
+
+- Honor granular capabilities from `pix-gallery-ratings` (`pix_edit_published_artworks`, `pix_unapprove_artworks`, `pix_trash_published_artworks`, `pix_use_ai_reclassify`, `pix_manage_roles`) with clean `function_exists()` fallbacks when the plugin is inactive:
+  - **Bulk Edit Mode** shows whenever the user holds *any* bulk-eligible capability and conditionally renders and enforces **Edit Fields**, **Send to AI Agent** (now supports reclassifying published posts), **Move to Pending**, and **Trash** strictly by their individual capability.
+  - **Trash Buttons** in Slideshow, Lightbox, Single Artwork page, and Bulk Edit check `pix_current_user_can_trash_published()`.
+  - Add subtle **Roles & Permissions** shield icon in the header and **Roles** link in the footer for users with `pix_manage_roles` / `manage_options`.
+  - Render `[pix_role_manager]` pages full-width (matching `/review/`).
+
 ## 1.9.0
 
 ### Minor Changes

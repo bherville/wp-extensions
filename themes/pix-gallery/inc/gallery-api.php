@@ -1064,18 +1064,24 @@ function pix_theme_rest_get_gallery( WP_REST_Request $request ): WP_REST_Respons
 }
 
 /**
- * Determine whether the current user is an admin or approver allowed to move artworks to Trash.
+ * Determine whether the current user is allowed to move published artworks to Trash.
  */
 function pix_theme_current_user_can_trash_artwork( ?int $post_id = null ): bool {
 	if ( ! is_user_logged_in() ) {
 		return false;
 	}
 
-	$is_admin_or_approver = current_user_can( 'manage_options' )
-		|| current_user_can( 'pix_approve_artworks' )
-		|| ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() );
+	if ( function_exists( 'pix_current_user_can_trash_published' ) ) {
+		if ( ! pix_current_user_can_trash_published() ) {
+			return false;
+		}
+		if ( null !== $post_id && $post_id > 0 ) {
+			return current_user_can( 'delete_post', $post_id );
+		}
+		return true;
+	}
 
-	if ( ! $is_admin_or_approver ) {
+	if ( ! ( current_user_can( 'manage_options' ) || current_user_can( 'delete_others_posts' ) ) ) {
 		return false;
 	}
 
@@ -1083,7 +1089,7 @@ function pix_theme_current_user_can_trash_artwork( ?int $post_id = null ): bool 
 		return current_user_can( 'delete_post', $post_id );
 	}
 
-	return current_user_can( 'delete_others_posts' ) || current_user_can( 'delete_posts' );
+	return true;
 }
 
 /**

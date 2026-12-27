@@ -1,5 +1,19 @@
 # pix-gallery-ratings
 
+## 1.9.0
+
+### Minor Changes
+
+- Add **Granular Roles, Permissions & Front-end Role Manager** (`includes/roles-manager.php`, `assets/pix-roles.css`, `assets/pix-roles.js`):
+  - **6 built-in Pix capabilities**: `pix_approve_artworks`, `pix_edit_published_artworks`, `pix_unapprove_artworks`, `pix_trash_published_artworks`, `pix_use_ai_reclassify`, and `pix_manage_roles`.
+  - **3 default Pix roles**: **Artwork Reviewer (`pix_reviewer`)**, **Gallery Moderator (`pix_moderator`)**, and **Gallery Curator (`pix_curator`)**, seeded idempotently via `pix_roles_seeded_version` so plugin upgrades never overwrite administrator customizations.
+  - **Front-end `/roles/` Role Manager (`[pix_role_manager]`)** with Light/Dark/System styling, `nocache_headers()`, and `noindex, nofollow`:
+    - **Roles & Permissions tab**: grouped capability toggles, companion WP core cap auto-sync & missing-cap warnings, custom role creation (with clone-from template), renaming, safe deletion (with user reassignment), and **Reset Pix Defaults**.
+    - **Custom Permissions tab**: create/delete custom WordPress capability slugs (`pix_custom_capabilities` option) assignable to any role.
+    - **Users tab**: live search, role filter, pagination, direct role assignment with self-lockout and last-admin protection.
+  - Gate **Send to AI Agent** in Review Queue behind `pix_use_ai_reclassify` and allow `pix_apply_review_edits()` / `pix_reclassify_post_with_ai()` to opt into editing non-pending posts for Bulk Edit.
+  - Add **Role Manager Page** selector and shortcut link under **Settings → Pix Ratings**.
+
 ## 1.8.2
 
 ### Patch Changes

@@ -32,6 +32,14 @@ defined( 'ABSPATH' ) || exit;
 					<?php
 				endif;
 			endif;
+			if ( function_exists( 'pix_current_user_can_manage_roles' ) && pix_current_user_can_manage_roles() ) :
+				$pix_footer_roles_url = pix_theme_get_roles_url();
+				if ( '' !== $pix_footer_roles_url ) :
+					?>
+					<a href="<?php echo esc_url( $pix_footer_roles_url ); ?>"><?php esc_html_e( 'Roles', 'pix-gallery' ); ?></a>
+					<?php
+				endif;
+			endif;
 			$pix_footer_bookmarks_url = pix_theme_get_bookmarks_url();
 			if ( '' !== $pix_footer_bookmarks_url ) :
 				?>

@@ -125,7 +125,11 @@ function pix_user_can_choose_ai_agent( int $user_id ): bool {
 		return false;
 	}
 
-	return user_can( $user_id, 'pix_approve_artworks' ) || user_can( $user_id, 'manage_options' );
+	if ( function_exists( 'pix_current_user_can_use_ai' ) ) {
+		return pix_current_user_can_use_ai( $user_id );
+	}
+
+	return user_can( $user_id, 'pix_use_ai_reclassify' ) || user_can( $user_id, 'manage_options' );
 }
 
 /**
@@ -483,11 +487,14 @@ function pix_sanitize_ai_tags( array $raw_tags ): array {
 }
 
 /**
- * Reclassify a pending artwork post using the resolved WordPress AI Client provider.
+ * Reclassify a pending (or optionally published) artwork post using the resolved WordPress AI Client provider.
  *
+ * @param int         $post_id           Post ID.
+ * @param string|null $provider_override Optional provider ID override.
+ * @param bool        $allow_non_pending Allow reclassifying already-published artworks (e.g., from Bulk Edit).
  * @return array{item: array<string, mixed>, provider_id: string, provider_label: string}|WP_Error
  */
-function pix_reclassify_post_with_ai( int $post_id, ?string $provider_override = null ) {
+function pix_reclassify_post_with_ai( int $post_id, ?string $provider_override = null, bool $allow_non_pending = false ) {
 	$effective = pix_get_effective_ai_agent( get_current_user_id(), $provider_override );
 	if ( ! $effective['available'] ) {
 		return new WP_Error(
@@ -506,7 +513,7 @@ function pix_reclassify_post_with_ai( int $post_id, ?string $provider_override =
 		);
 	}
 
-	if ( 'pending' !== $post->post_status ) {
+	if ( ! $allow_non_pending && 'pending' !== $post->post_status ) {
 		return new WP_Error(
 			'pix_not_pending',
 			__( 'Only pending review artworks can be reclassified here.', 'pix-gallery-ratings' ),
@@ -799,7 +806,7 @@ function pix_reclassify_post_with_ai( int $post_id, ?string $provider_override =
 		);
 	}
 
-	$apply = pix_apply_review_edits( $post_id, $edits );
+	$apply = pix_apply_review_edits( $post_id, $edits, $allow_non_pending );
 	if ( is_wp_error( $apply ) ) {
 		return $apply;
 	}
@@ -839,7 +846,10 @@ function pix_register_ai_reclassify_route(): void {
 		'/review/reclassify',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_current_user_can_approve',
+			'permission_callback' => static function (): bool {
+				return pix_current_user_can_approve()
+					&& ( function_exists( 'pix_current_user_can_use_ai' ) ? pix_current_user_can_use_ai() : current_user_can( 'manage_options' ) );
+			},
 			'args'                => array(
 				'post_ids'         => array(
 					'required'          => true,

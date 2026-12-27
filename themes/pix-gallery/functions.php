@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.9.0' );
+define( 'PIX_THEME_VERSION', '1.10.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 require_once get_template_directory() . '/inc/gallery-api.php';
@@ -212,6 +212,17 @@ function pix_theme_get_bookmarks_url(): string {
 function pix_theme_get_review_url(): string {
 	if ( function_exists( 'pix_get_review_page_url' ) ) {
 		return pix_get_review_page_url();
+	}
+
+	return '';
+}
+
+/**
+ * Helper to fetch the front-end Role Manager page URL safely even if the plugin is inactive.
+ */
+function pix_theme_get_roles_url(): string {
+	if ( function_exists( 'pix_get_roles_page_url' ) ) {
+		return pix_get_roles_page_url();
 	}
 
 	return '';

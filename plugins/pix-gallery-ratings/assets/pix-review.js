@@ -571,7 +571,8 @@
 				el('option', { value: 'desc', text: 'Newest First', selected: state.filters.order === 'desc' })
 			]);
 
-			var availableProviders = Array.isArray(cfg.aiProviders) ? cfg.aiProviders : [];
+			var canUseAi = cfg.canUseAi !== false;
+			var availableProviders = (canUseAi && Array.isArray(cfg.aiProviders)) ? cfg.aiProviders : [];
 			var providerSelect = availableProviders.length >= 2
 				? el('select', {
 					className: 'pix-review-select',
@@ -763,8 +764,9 @@
 				onClick: function () { handleSaveDraft(); }
 			});
 
+			var canUseAi = cfg.canUseAi !== false;
 			var activeLabel = getActiveProviderLabel();
-			var aiBtn = el('button', {
+			var aiBtn = canUseAi ? el('button', {
 				type: 'button',
 				className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
 				disabled: state.busy || !cfg.aiAvailable,
@@ -775,7 +777,7 @@
 				onClick: function () {
 					requestAiReclassify([item]);
 				}
-			});
+			}) : null;
 
 			var approveBtn = el('button', {
 				type: 'button',
@@ -1127,7 +1129,7 @@
 					})
 				]),
 				el('div', { className: 'pix-review-bulk-right' }, [
-					el('button', {
+					cfg.canUseAi !== false ? el('button', {
 						type: 'button',
 						className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
 						disabled: !selectedList.length || state.busy || !cfg.aiAvailable,
@@ -1136,7 +1138,7 @@
 							: 'Install and configure an AI provider in Settings → Connectors to enable',
 						text: '✨ Send to AI Agent (' + selectedList.length + ')',
 						onClick: function () { requestAiReclassify(selectedItems); }
-					}),
+					}) : null,
 					el('button', {
 						type: 'button',
 						className: 'pix-review-btn pix-review-btn-approve pix-review-btn-sm',
@@ -1227,7 +1229,7 @@
 								render();
 							}
 						}),
-						el('button', {
+						cfg.canUseAi !== false ? el('button', {
 							type: 'button',
 							className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
 							disabled: state.busy || !cfg.aiAvailable,
@@ -1236,7 +1238,7 @@
 								: 'Configure an AI provider in Settings → Connectors to enable',
 							text: '✨ AI Agent',
 							onClick: function () { requestAiReclassify([item]); }
-						}),
+						}) : null,
 						el('button', {
 							type: 'button',
 							className: 'pix-review-btn pix-review-btn-approve pix-review-btn-sm',

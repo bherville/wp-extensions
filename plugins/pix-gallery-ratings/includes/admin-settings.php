@@ -115,6 +115,16 @@ function pix_register_settings(): void {
 
 	register_setting(
 		'pix_ratings_settings_group',
+		'pix_roles_page_id',
+		array(
+			'type'              => 'integer',
+			'default'           => 0,
+			'sanitize_callback' => 'absint',
+		)
+	);
+
+	register_setting(
+		'pix_ratings_settings_group',
 		'pix_default_ai_agent',
 		array(
 			'type'              => 'string',
@@ -162,6 +172,8 @@ function pix_render_settings_page(): void {
 	$prefs_page_id     = absint( get_option( 'pix_preferences_page_id', 0 ) );
 	$bookmarks_page_id = absint( get_option( 'pix_bookmarks_page_id', 0 ) );
 	$review_page_id    = absint( get_option( 'pix_review_page_id', 0 ) );
+	$roles_page_id     = absint( get_option( 'pix_roles_page_id', 0 ) );
+	$roles_url         = function_exists( 'pix_get_roles_page_url' ) ? pix_get_roles_page_url() : '';
 	$default_ai_agent  = pix_get_site_default_ai_agent();
 	$ai_warn_min       = pix_get_ai_warn_min_rating();
 	$ai_providers      = pix_get_registered_ai_providers();
@@ -313,7 +325,33 @@ function pix_render_settings_page(): void {
 						);
 						?>
 						<p class="description">
-							<?php esc_html_e( 'Page containing the [pix_review_queue] shortcode (falls back to slug "review"). Assign the "Artwork Reviewer" role to grant approval access.', 'pix-gallery-ratings' ); ?>
+							<?php esc_html_e( 'Page containing the [pix_review_queue] shortcode (falls back to slug "review"). Assign the "Artwork Reviewer" or "Gallery Moderator" role in the Role Manager to grant access.', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_roles_page_id"><?php esc_html_e( 'Role Manager Page', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<?php
+						wp_dropdown_pages(
+							array(
+								'name'              => 'pix_roles_page_id',
+								'id'                => 'pix_roles_page_id',
+								'selected'          => $roles_page_id,
+								'show_option_none'  => __( '— Auto-detect by slug —', 'pix-gallery-ratings' ),
+								'option_none_value' => '0',
+							)
+						);
+						if ( '' !== $roles_url ) :
+							?>
+							<a class="button button-secondary" style="margin-left:8px;" href="<?php echo esc_url( $roles_url ); ?>">
+								<?php esc_html_e( 'Open Role Manager →', 'pix-gallery-ratings' ); ?>
+							</a>
+						<?php endif; ?>
+						<p class="description">
+							<?php esc_html_e( 'Page containing the [pix_role_manager] shortcode (falls back to slug "roles"). Manage Pix roles, custom roles, custom permissions, and user assignments.', 'pix-gallery-ratings' ); ?>
 						</p>
 					</td>
 				</tr>
@@ -386,7 +424,8 @@ function pix_render_settings_page(): void {
 		<ul>
 			<li><code>[pix_content_preferences]</code> &mdash; <?php esc_html_e( 'Front-end user rating & MA display preferences panel.', 'pix-gallery-ratings' ); ?></li>
 			<li><code>[pix_bookmarks]</code> &mdash; <?php esc_html_e( 'Signed-in user saved artworks grid.', 'pix-gallery-ratings' ); ?></li>
-			<li><code>[pix_review_queue]</code> &mdash; <?php esc_html_e( 'Pending artwork approval wizard & bulk grid (requires Artwork Reviewer, Editor, or Administrator role).', 'pix-gallery-ratings' ); ?></li>
+			<li><code>[pix_review_queue]</code> &mdash; <?php esc_html_e( 'Pending artwork approval wizard & bulk grid (requires Artwork Reviewer, Gallery Moderator, Editor, or Administrator role).', 'pix-gallery-ratings' ); ?></li>
+			<li><code>[pix_role_manager]</code> &mdash; <?php esc_html_e( 'Front-end role, permission, custom capability, and user role management UI (requires Role Manager or Administrator access).', 'pix-gallery-ratings' ); ?></li>
 		</ul>
 	</div>
 	<?php

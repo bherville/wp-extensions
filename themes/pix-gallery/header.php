@@ -103,6 +103,18 @@ $pix_search_val = get_search_query();
 
 			<?php if ( is_user_logged_in() ) : ?>
 				<?php
+				if ( function_exists( 'pix_current_user_can_manage_roles' ) && pix_current_user_can_manage_roles() ) :
+					$pix_roles_url = pix_theme_get_roles_url();
+					if ( '' !== $pix_roles_url ) :
+						?>
+						<a class="pix-icon-link" href="<?php echo esc_url( $pix_roles_url ); ?>" title="<?php esc_attr_e( 'Roles & Permissions', 'pix-gallery' ); ?>" aria-label="<?php esc_attr_e( 'Roles & Permissions', 'pix-gallery' ); ?>">
+							<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M12 22s8-4 8-10V5l-8-3-8 3v7c0 6 8 10 8 10z"></path>
+							</svg>
+						</a>
+						<?php
+					endif;
+				endif;
 				if ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() ) :
 					$pix_review_url = pix_theme_get_review_url();
 					if ( '' !== $pix_review_url ) :

@@ -8,40 +8,11 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Create or update the Artwork Reviewer role and grant pix_approve_artworks to admins/editors.
+ * Backward-compatible wrapper delegating to pix_sync_roles_and_caps().
  */
 function pix_sync_reviewer_role_and_caps(): void {
-	$reviewer_caps = array(
-		'read'                 => true,
-		'edit_posts'           => true,
-		'edit_others_posts'    => true,
-		'publish_posts'        => true,
-		'delete_posts'         => true,
-		'delete_others_posts'  => true,
-		'read_private_posts'   => true,
-		'pix_approve_artworks' => true,
-	);
-
-	$reviewer = get_role( 'pix_reviewer' );
-	if ( ! $reviewer instanceof WP_Role ) {
-		add_role(
-			'pix_reviewer',
-			__( 'Artwork Reviewer', 'pix-gallery-ratings' ),
-			$reviewer_caps
-		);
-	} else {
-		foreach ( $reviewer_caps as $cap => $grant ) {
-			if ( $grant ) {
-				$reviewer->add_cap( $cap );
-			}
-		}
-	}
-
-	foreach ( array( 'administrator', 'editor' ) as $role_slug ) {
-		$role = get_role( $role_slug );
-		if ( $role instanceof WP_Role ) {
-			$role->add_cap( 'pix_approve_artworks' );
-		}
+	if ( function_exists( 'pix_sync_roles_and_caps' ) ) {
+		pix_sync_roles_and_caps();
 	}
 }
 
@@ -443,13 +414,14 @@ function pix_query_review_queue( array $params = array() ): array {
 }
 
 /**
- * Apply quick inline edits to a pending artwork post without modifying post_content.
+ * Apply quick inline edits to a pending (or optionally published) artwork post without modifying post_content.
  *
- * @param int                  $post_id Post ID.
- * @param array<string, mixed> $edits   Edit payload.
+ * @param int                  $post_id           Post ID.
+ * @param array<string, mixed> $edits             Edit payload.
+ * @param bool                 $allow_non_pending Whether to allow editing non-pending posts (e.g., Bulk Edit AI reclassify).
  * @return true|WP_Error
  */
-function pix_apply_review_edits( int $post_id, array $edits ) {
+function pix_apply_review_edits( int $post_id, array $edits, bool $allow_non_pending = false ) {
 	$post = get_post( $post_id );
 	if ( ! $post instanceof WP_Post || 'post' !== $post->post_type ) {
 		return new WP_Error(
@@ -459,7 +431,7 @@ function pix_apply_review_edits( int $post_id, array $edits ) {
 		);
 	}
 
-	if ( 'pending' !== $post->post_status ) {
+	if ( ! $allow_non_pending && 'pending' !== $post->post_status ) {
 		return new WP_Error(
 			'pix_not_pending',
 			__( 'Only pending review artworks can be edited here.', 'pix-gallery-ratings' ),

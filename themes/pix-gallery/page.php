@@ -11,7 +11,8 @@ get_header();
 
 while ( have_posts() ) :
 	the_post();
-	if ( function_exists( 'pix_is_review_queue_page' ) && pix_is_review_queue_page() ) :
+	if ( ( function_exists( 'pix_is_review_queue_page' ) && pix_is_review_queue_page() )
+		|| ( function_exists( 'pix_is_role_manager_page' ) && pix_is_role_manager_page() ) ) :
 		?>
 		<div class="pix-review-page-wrap">
 			<?php the_content(); ?>

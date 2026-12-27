@@ -9,24 +9,61 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Determine whether the current user can see and use Bulk Edit mode on the main gallery.
+ * Determine whether the current user can edit metadata fields on published artworks in Bulk Edit.
  */
-function pix_theme_current_user_can_bulk_manage(): bool {
+function pix_theme_current_user_can_bulk_edit_fields(): bool {
 	if ( ! is_user_logged_in() ) {
 		return false;
 	}
+	if ( function_exists( 'pix_current_user_can_edit_published' ) ) {
+		return pix_current_user_can_edit_published();
+	}
+	return current_user_can( 'manage_options' ) || current_user_can( 'edit_others_posts' );
+}
 
-	$is_admin_or_approver = current_user_can( 'manage_options' )
-		|| current_user_can( 'pix_approve_artworks' )
-		|| ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() );
-
-	if ( ! $is_admin_or_approver ) {
+/**
+ * Determine whether the current user can move published artworks back to Pending in Bulk Edit.
+ */
+function pix_theme_current_user_can_bulk_unapprove(): bool {
+	if ( ! is_user_logged_in() ) {
 		return false;
 	}
+	if ( function_exists( 'pix_current_user_can_unapprove' ) ) {
+		return pix_current_user_can_unapprove();
+	}
+	return current_user_can( 'manage_options' ) || current_user_can( 'edit_others_posts' );
+}
 
-	return current_user_can( 'edit_others_posts' )
-		|| current_user_can( 'delete_others_posts' )
-		|| current_user_can( 'edit_posts' );
+/**
+ * Determine whether the current user can move published artworks to Trash in Bulk Edit.
+ */
+function pix_theme_current_user_can_bulk_trash(): bool {
+	return function_exists( 'pix_theme_current_user_can_trash_artwork' )
+		? pix_theme_current_user_can_trash_artwork()
+		: ( is_user_logged_in() && ( current_user_can( 'manage_options' ) || current_user_can( 'delete_others_posts' ) ) );
+}
+
+/**
+ * Determine whether the current user can run AI Agent reclassification in Bulk Edit.
+ */
+function pix_theme_current_user_can_bulk_ai(): bool {
+	if ( ! is_user_logged_in() ) {
+		return false;
+	}
+	$can_ai = function_exists( 'pix_current_user_can_use_ai' )
+		? pix_current_user_can_use_ai()
+		: current_user_can( 'manage_options' );
+	return $can_ai && pix_theme_current_user_can_bulk_edit_fields();
+}
+
+/**
+ * Determine whether the current user can see and use Bulk Edit mode on the main gallery.
+ */
+function pix_theme_current_user_can_bulk_manage(): bool {
+	return pix_theme_current_user_can_bulk_edit_fields()
+		|| pix_theme_current_user_can_bulk_unapprove()
+		|| pix_theme_current_user_can_bulk_trash()
+		|| pix_theme_current_user_can_bulk_ai();
 }
 
 /**
@@ -133,12 +170,21 @@ function pix_theme_get_bulk_edit_options(): array {
 		$ai_warn = pix_get_ai_warn_rating_slugs();
 	}
 
+	$can_edit      = pix_theme_current_user_can_bulk_edit_fields();
+	$can_unapprove = pix_theme_current_user_can_bulk_unapprove();
+	$can_trash     = pix_theme_current_user_can_bulk_trash();
+	$can_ai        = pix_theme_current_user_can_bulk_ai();
+
 	return array(
 		'ratings'      => $ratings,
 		'origins'      => $origins,
 		'categories'   => $categories,
 		'series'       => $series,
-		'aiAvailable'  => $ai_available,
+		'canEdit'      => $can_edit,
+		'canUnapprove' => $can_unapprove,
+		'canTrash'     => $can_trash,
+		'canAi'        => $can_ai,
+		'aiAvailable'  => $ai_available && $can_ai,
 		'aiProvider'   => $ai_provider,
 		'aiProviders'  => $ai_providers,
 		'aiWarnSlugs'  => $ai_warn,
@@ -175,7 +221,9 @@ function pix_theme_register_bulk_edit_routes(): void {
 		'/bulk/update',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_theme_current_user_can_bulk_manage',
+			'permission_callback' => static function (): bool {
+				return pix_theme_current_user_can_bulk_edit_fields() || pix_theme_current_user_can_bulk_unapprove();
+			},
 			'callback'            => 'pix_theme_rest_bulk_update',
 			'args'                => array(
 				'post_ids'        => array(
@@ -250,7 +298,7 @@ function pix_theme_register_bulk_edit_routes(): void {
 		'/bulk/trash',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_theme_current_user_can_bulk_manage',
+			'permission_callback' => 'pix_theme_current_user_can_bulk_trash',
 			'callback'            => 'pix_theme_rest_bulk_trash',
 			'args'                => array(
 				'post_ids' => array(
@@ -269,7 +317,7 @@ function pix_theme_register_bulk_edit_routes(): void {
 		'/bulk/reclassify',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_theme_current_user_can_bulk_manage',
+			'permission_callback' => 'pix_theme_current_user_can_bulk_ai',
 			'callback'            => 'pix_theme_rest_bulk_reclassify',
 			'args'                => array(
 				'post_id'          => array(
@@ -311,6 +359,33 @@ function pix_theme_rest_bulk_update( WP_REST_Request $request ): WP_REST_Respons
 	$series_mode     = (string) $request->get_param( 'series_mode' );
 	$series_raw      = (string) $request->get_param( 'series' );
 	$status          = (string) $request->get_param( 'status' );
+
+	$has_meta_changes = ( '' !== $rating )
+		|| ( '' !== $origin )
+		|| ( 'keep' !== $categories_mode )
+		|| ( '' !== trim( $tags_add_raw ) )
+		|| ( '' !== trim( $tags_rem_raw ) )
+		|| ( 'keep' !== $series_mode );
+
+	if ( $has_meta_changes && ! pix_theme_current_user_can_bulk_edit_fields() ) {
+		return new WP_REST_Response(
+			array(
+				'code'    => 'pix_forbidden_edit_published',
+				'message' => __( 'You do not have permission to edit published artwork metadata.', 'pix-gallery' ),
+			),
+			403
+		);
+	}
+
+	if ( 'pending' === $status && ! pix_theme_current_user_can_bulk_unapprove() ) {
+		return new WP_REST_Response(
+			array(
+				'code'    => 'pix_forbidden_unapprove',
+				'message' => __( 'You do not have permission to move published artworks back to Pending.', 'pix-gallery' ),
+			),
+			403
+		);
+	}
 
 	$levels      = function_exists( 'pix_get_rating_levels' ) ? pix_get_rating_levels() : array();
 	$origins     = function_exists( 'pix_get_ai_origins' ) ? pix_get_ai_origins() : array();
@@ -591,7 +666,7 @@ function pix_theme_rest_bulk_reclassify( WP_REST_Request $request ) {
 		}
 	}
 
-	$res = pix_reclassify_post_with_ai( $post_id, $provider_param );
+	$res = pix_reclassify_post_with_ai( $post_id, $provider_param, true );
 	if ( is_wp_error( $res ) ) {
 		return $res;
 	}
@@ -639,11 +714,13 @@ function pix_theme_render_bulk_edit_ui(): void {
 			</div>
 
 			<div class="pix-bulk-actions">
-				<button type="button" class="pix-bulk-btn" data-pix-bulk-drawer-toggle aria-expanded="false">
-					<?php esc_html_e( 'Edit Fields', 'pix-gallery' ); ?>
-				</button>
+				<?php if ( ! empty( $opts['canEdit'] ) ) : ?>
+					<button type="button" class="pix-bulk-btn" data-pix-bulk-drawer-toggle aria-expanded="false">
+						<?php esc_html_e( 'Edit Fields', 'pix-gallery' ); ?>
+					</button>
+				<?php endif; ?>
 
-				<?php if ( ! empty( $opts['aiAvailable'] ) ) : ?>
+				<?php if ( ! empty( $opts['canAi'] ) && ! empty( $opts['aiAvailable'] ) ) : ?>
 					<?php if ( count( $opts['aiProviders'] ) > 1 ) : ?>
 						<label class="screen-reader-text" for="pix-bulk-ai-provider"><?php esc_html_e( 'AI provider', 'pix-gallery' ); ?></label>
 						<select id="pix-bulk-ai-provider" class="pix-sort-select" data-pix-bulk-ai-provider>
@@ -660,13 +737,17 @@ function pix_theme_render_bulk_edit_ui(): void {
 					</button>
 				<?php endif; ?>
 
-				<button type="button" class="pix-bulk-btn" data-pix-bulk-pending disabled>
-					<?php esc_html_e( 'Move to Pending', 'pix-gallery' ); ?>
-				</button>
+				<?php if ( ! empty( $opts['canUnapprove'] ) ) : ?>
+					<button type="button" class="pix-bulk-btn" data-pix-bulk-pending disabled>
+						<?php esc_html_e( 'Move to Pending', 'pix-gallery' ); ?>
+					</button>
+				<?php endif; ?>
 
-				<button type="button" class="pix-bulk-btn pix-bulk-btn-danger" data-pix-bulk-trash disabled>
-					<?php esc_html_e( 'Trash', 'pix-gallery' ); ?>
-				</button>
+				<?php if ( ! empty( $opts['canTrash'] ) ) : ?>
+					<button type="button" class="pix-bulk-btn pix-bulk-btn-danger" data-pix-bulk-trash disabled>
+						<?php esc_html_e( 'Trash', 'pix-gallery' ); ?>
+					</button>
+				<?php endif; ?>
 
 				<button type="button" class="pix-bulk-btn pix-bulk-btn-ghost" data-pix-bulk-exit>
 					<?php esc_html_e( 'Done', 'pix-gallery' ); ?>
@@ -676,6 +757,7 @@ function pix_theme_render_bulk_edit_ui(): void {
 
 		<div class="pix-bulk-progress" data-pix-bulk-progress hidden role="status" aria-live="polite"></div>
 
+		<?php if ( ! empty( $opts['canEdit'] ) ) : ?>
 		<div class="pix-bulk-drawer" data-pix-bulk-drawer hidden>
 			<div class="pix-bulk-drawer-grid">
 				<?php if ( ! empty( $opts['ratings'] ) ) : ?>
@@ -788,6 +870,7 @@ function pix_theme_render_bulk_edit_ui(): void {
 				</button>
 			</div>
 		</div>
+		<?php endif; ?>
 	</div>
 
 	<div class="pix-ss-confirm" data-pix-bulk-modal role="alertdialog" aria-modal="true" aria-labelledby="pix-bulk-modal-title" hidden>
