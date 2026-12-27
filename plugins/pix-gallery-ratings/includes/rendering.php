@@ -55,16 +55,28 @@ function pix_get_artwork_image_url( int $post_id, string $size = 'large' ): stri
  * Count distinct artwork images in a post (featured image + content images).
  */
 function pix_count_post_images( int $post_id ): int {
+	$post      = get_post( $post_id );
+	$thumb_id  = (int) get_post_thumbnail_id( $post_id );
+	$modified  = ( $post instanceof WP_Post ) ? (string) $post->post_modified_gmt : '0';
+	$cache_key = 'img_count:' . $post_id . ':' . $modified . ':' . $thumb_id;
+
+	if ( function_exists( 'pix_cache_get' ) ) {
+		$hit    = false;
+		$cached = pix_cache_get( $cache_key, $hit );
+		if ( $hit && is_int( $cached ) ) {
+			return $cached;
+		}
+	}
+
 	$urls = array();
 
-	if ( has_post_thumbnail( $post_id ) ) {
+	if ( $thumb_id > 0 ) {
 		$thumb_url = get_the_post_thumbnail_url( $post_id, 'full' );
 		if ( $thumb_url ) {
 			$urls[ $thumb_url ] = true;
 		}
 	}
 
-	$post = get_post( $post_id );
 	if ( $post instanceof WP_Post && '' !== $post->post_content ) {
 		if ( preg_match_all( '/<img[^>]+src=["\']([^"\']+)["\']/i', $post->post_content, $matches ) ) {
 			foreach ( $matches[1] as $src ) {
@@ -73,7 +85,12 @@ function pix_count_post_images( int $post_id ): int {
 		}
 	}
 
-	return count( $urls );
+	$count = count( $urls );
+	if ( function_exists( 'pix_cache_set' ) ) {
+		pix_cache_set( $cache_key, $count );
+	}
+
+	return $count;
 }
 
 /**
@@ -136,7 +153,7 @@ function pix_get_preferences_page_url(): string {
 /**
  * Render a clean restricted-content notice card for disallowed posts or rating archives.
  */
-function pix_render_restricted_notice( string $rating_slug = 'ma', string $context = 'post' ): string {
+function pix_render_restricted_notice( string $rating_slug = 'ma', string $context = 'post', string $return_url = '' ): string {
 	$levels = pix_get_rating_levels();
 	$rating = $levels[ $rating_slug ] ?? $levels['ma'];
 	$prefs  = pix_get_effective_prefs();
@@ -159,8 +176,11 @@ function pix_render_restricted_notice( string $rating_slug = 'ma', string $conte
 			__( 'Guests can currently view artwork rated up to %s. Sign in to manage your content rating preferences.', 'pix-gallery-ratings' ),
 			$levels[ $prefs['max_rating'] ]['label']
 		);
-		$cta_url   = wp_login_url( is_singular() ? get_permalink() : home_url( add_query_arg( array() ) ) );
-		$cta_label = __( 'Sign In', 'pix-gallery-ratings' );
+		$redirect_to = '' !== $return_url
+			? $return_url
+			: ( is_singular() ? get_permalink() : home_url( add_query_arg( array() ) ) );
+		$cta_url     = wp_login_url( $redirect_to );
+		$cta_label   = __( 'Sign In', 'pix-gallery-ratings' );
 	} else {
 		$message = __( 'Update your content preferences to enable this age rating or choose blurred-by-default viewing for MA artwork.', 'pix-gallery-ratings' );
 		$cta_url   = pix_get_preferences_page_url();

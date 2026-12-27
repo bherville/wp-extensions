@@ -1,5 +1,16 @@
 # pix-gallery
 
+## 1.12.0
+
+### Minor Changes
+
+- Add **Preference-Aware Viewer-Bucket Caching, Weak ETag/304 & Client Prefetch** (`inc/cache.php`):
+  - Caches gallery view bundles (HTML grid, archive header, labels, pagination, and initial slideshow payload), slideshow REST batches, filter-bar term lists, per-post extracted slide metadata, and related-artwork IDs using `pix_gallery` object cache group (delegates to `pix-gallery-ratings` or runs standalone with a single bounded transient fallback for filter terms on MySQL-only hosts).
+  - Emits `Cache-Control: private, no-cache, must-revalidate`, `Vary: Cookie`, and weak `ETag` (`304 Not Modified`) on `/pix-gallery/v1/gallery` and `/pix-gallery/v1/slideshow` (overriding WordPress core's `rest_send_nocache_headers` for logged-in users).
+  - Defers card bookmark state when paired with `pix-gallery-ratings >= 1.11.0` so users sharing rating preferences share cached grids (`pixBookmarks` hydrates buttons client-side and syncs live with Slideshow View via `pix:bookmark-changed`).
+  - Persists the filter cache in `sessionStorage` scoped by `(cacheGeneration, viewerBucket)` and adds `90 ms` hover/focus intent prefetch on filter chips and pagination links (skipped under `Save-Data`).
+  - Adds a **Cache & Performance** card and **Purge Pix Cache** button to the fallback **Overview** page.
+
 ## 1.11.0
 
 ### Minor Changes

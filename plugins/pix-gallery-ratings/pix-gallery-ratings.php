@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.10.0
+ * Version:           1.11.0
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,13 +13,14 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.10.0' );
+define( 'PIX_RATINGS_VERSION', '1.11.0' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
 
 require_once PIX_RATINGS_DIR . 'includes/taxonomies.php';
 require_once PIX_RATINGS_DIR . 'includes/user-preferences.php';
+require_once PIX_RATINGS_DIR . 'includes/cache.php';
 require_once PIX_RATINGS_DIR . 'includes/query-filter.php';
 require_once PIX_RATINGS_DIR . 'includes/rendering.php';
 require_once PIX_RATINGS_DIR . 'includes/admin-settings.php';
@@ -91,6 +92,12 @@ function pix_ratings_activate(): void {
 	}
 	if ( false === get_option( 'pix_blur_radius' ) ) {
 		add_option( 'pix_blur_radius', 24 );
+	}
+	if ( false === get_option( 'pix_enable_fragment_cache' ) ) {
+		add_option( 'pix_enable_fragment_cache', '1' );
+	}
+	if ( false === get_option( 'pix_cache_generation' ) ) {
+		add_option( 'pix_cache_generation', 1, '', true );
 	}
 
 	pix_sync_roles_and_caps();
@@ -164,10 +171,11 @@ function pix_ratings_enqueue_assets(): void {
 		'pix-ratings',
 		'pixRatingsData',
 		array(
-			'toggleUrl'  => esc_url_raw( rest_url( 'pix/v1/bookmarks/toggle' ) ),
-			'nonce'      => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
-			'isLoggedIn' => is_user_logged_in(),
-			'loginUrl'   => wp_login_url( is_singular() ? get_permalink() : home_url( '/' ) ),
+			'toggleUrl'     => esc_url_raw( rest_url( 'pix/v1/bookmarks/toggle' ) ),
+			'nonce'         => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+			'isLoggedIn'    => is_user_logged_in(),
+			'loginUrl'      => wp_login_url( is_singular() ? get_permalink() : home_url( '/' ) ),
+			'bookmarkedIds' => is_user_logged_in() ? pix_get_user_bookmarks() : array(),
 		)
 	);
 

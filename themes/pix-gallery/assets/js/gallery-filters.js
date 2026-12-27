@@ -3,6 +3,9 @@
 	'use strict';
 
 	var CACHE_LIMIT = 25;
+	var SESSION_CACHE_LIMIT = 20;
+	var STORAGE_KEY = 'pix_gallery_filter_cache_v1';
+	var PREFETCH_DELAY_MS = 90;
 	var SEARCH_DEBOUNCE_MS = 300;
 	var MULTI_KEYS = ['origin', 'rating', 'category', 'series', 'tag'];
 
@@ -133,9 +136,63 @@
 		var totalPosts = Math.max(0, parseInt(cfg.totalPosts, 10) || 0);
 		var isRestricted = Boolean(cfg.isRestricted);
 		var defaultAiFilter = String(cfg.defaultAiFilter || 'all');
+		var cacheEnabled = cfg.cacheEnabled !== false;
+		var cacheScope = String(cfg.cacheGeneration || '0') + ':' + String(cfg.viewerBucket || 'anon');
 		var cache = new Map();
 		var activeController = null;
+		var prefetchTimer = 0;
+		var prefetchInFlight = Object.create(null);
 		var searchTimer = 0;
+
+		function restoreSessionCache() {
+			if (!cacheEnabled) {
+				try {
+					window.sessionStorage.removeItem(STORAGE_KEY);
+				} catch (e) {
+					// Ignore storage errors.
+				}
+				return;
+			}
+			try {
+				var raw = window.sessionStorage.getItem(STORAGE_KEY);
+				if (!raw) {
+					return;
+				}
+				var parsed = JSON.parse(raw);
+				if (!parsed || parsed.scope !== cacheScope || !Array.isArray(parsed.entries)) {
+					window.sessionStorage.removeItem(STORAGE_KEY);
+					return;
+				}
+				parsed.entries.forEach(function (pair) {
+					if (Array.isArray(pair) && pair.length === 2 && typeof pair[0] === 'string' && pair[1]) {
+						cache.set(pair[0], pair[1]);
+					}
+				});
+			} catch (e) {
+				// Ignore malformed or restricted sessionStorage.
+			}
+		}
+
+		function persistSessionCache() {
+			if (!cacheEnabled) {
+				return;
+			}
+			try {
+				var entries = [];
+				cache.forEach(function (value, key) {
+					entries.push([key, value]);
+				});
+				if (entries.length > SESSION_CACHE_LIMIT) {
+					entries = entries.slice(entries.length - SESSION_CACHE_LIMIT);
+				}
+				window.sessionStorage.setItem(STORAGE_KEY, JSON.stringify({
+					scope: cacheScope,
+					entries: entries
+				}));
+			} catch (e) {
+				// Ignore quota errors in private browsing.
+			}
+		}
 
 		function seedLabelsFromDom() {
 			elFilterBar.querySelectorAll('[data-filter-type][data-filter-value][data-filter-label]').forEach(function (el) {
@@ -150,9 +207,17 @@
 
 		function clearCache() {
 			cache.clear();
+			try {
+				window.sessionStorage.removeItem(STORAGE_KEY);
+			} catch (e) {
+				// Ignore storage errors.
+			}
 		}
 
 		function setCache(key, data) {
+			if (!cacheEnabled) {
+				return;
+			}
 			if (cache.has(key)) {
 				cache.delete(key);
 			} else if (cache.size >= CACHE_LIMIT) {
@@ -160,6 +225,7 @@
 				cache.delete(firstKey);
 			}
 			cache.set(key, data);
+			persistSessionCache();
 		}
 
 		function formatCount(n) {
@@ -421,6 +487,9 @@
 			}
 			if (typeof data.gridHtml === 'string') {
 				elResults.innerHTML = data.gridHtml;
+				if (window.pixBookmarks && typeof window.pixBookmarks.hydrate === 'function') {
+					window.pixBookmarks.hydrate(elResults);
+				}
 				animateCards();
 			}
 
@@ -610,15 +679,115 @@
 			return copy;
 		}
 
+		function computeNextStateForChip(chip) {
+			var type = chip.getAttribute('data-filter-type');
+			var val = chip.getAttribute('data-filter-value') || '';
+			var next = cloneState(state);
+			next.paged = 1;
+
+			if (type === 'origin' && val === 'all') {
+				next.origin = defaultAiFilter !== 'all' ? ['all'] : [];
+			} else if (val === '') {
+				next[type] = [];
+			} else if (MULTI_KEYS.indexOf(type) !== -1) {
+				next[type] = toggleGroupValue(next[type], val, type === 'origin');
+			}
+			return next;
+		}
+
+		function computeNextStateForPage(pageLink) {
+			var nextPage = Math.max(1, parseInt(pageLink.getAttribute('data-pix-page'), 10) || 1);
+			if (nextPage === state.paged) {
+				return null;
+			}
+			var nextPaged = cloneState(state);
+			nextPaged.paged = nextPage;
+			return nextPaged;
+		}
+
+		function canPrefetch() {
+			if (!cacheEnabled || activeController) {
+				return false;
+			}
+			if (navigator.connection && navigator.connection.saveData) {
+				return false;
+			}
+			return true;
+		}
+
+		function schedulePrefetch(nextState) {
+			window.clearTimeout(prefetchTimer);
+			if (!nextState || !canPrefetch()) {
+				return;
+			}
+			var normalized = normalizeState(nextState);
+			var key = stateCacheKey(normalized);
+			if (key === stateCacheKey(state) || cache.has(key) || prefetchInFlight[key]) {
+				return;
+			}
+			prefetchTimer = window.setTimeout(function () {
+				if (!canPrefetch() || cache.has(key) || prefetchInFlight[key]) {
+					return;
+				}
+				prefetchInFlight[key] = true;
+				var headers = {};
+				if (cfg.nonce) {
+					headers['X-WP-Nonce'] = cfg.nonce;
+				}
+				fetch(buildRestUrl(normalized), {
+					method: 'GET',
+					credentials: 'same-origin',
+					headers: headers
+				})
+					.then(function (resp) {
+						if (!resp.ok) {
+							return null;
+						}
+						return resp.json();
+					})
+					.then(function (data) {
+						delete prefetchInFlight[key];
+						if (data && typeof data.gridHtml === 'string') {
+							setCache(key, data);
+						}
+					})
+					.catch(function () {
+						delete prefetchInFlight[key];
+					});
+			}, PREFETCH_DELAY_MS);
+		}
+
+		function cancelPrefetch() {
+			window.clearTimeout(prefetchTimer);
+			prefetchTimer = 0;
+		}
+
+		// Delegated hover/focus intent prefetch on filter chips and pagination links.
+		function handlePrefetchIntent(e) {
+			var chip = e.target.closest('[data-filter-type]');
+			if (chip && elFilterBar.contains(chip)) {
+				schedulePrefetch(computeNextStateForChip(chip));
+				return;
+			}
+			var pageLink = e.target.closest('[data-pix-page]');
+			if (pageLink && elResults.contains(pageLink)) {
+				schedulePrefetch(computeNextStateForPage(pageLink));
+			}
+		}
+
+		app.addEventListener('mouseover', handlePrefetchIntent);
+		app.addEventListener('focusin', handlePrefetchIntent);
+		app.addEventListener('mouseout', cancelPrefetch);
+		app.addEventListener('focusout', cancelPrefetch);
+
 		// Delegated click handler inside the gallery app.
 		app.addEventListener('click', function (e) {
 			if (isModifiedClick(e)) {
 				return;
 			}
 
-			// Invalidate cached responses whenever user toggles a bookmark.
+			// Bookmarks hydrate client-side; keep cached gallery responses intact.
 			if (e.target.closest('.pix-bookmark-btn')) {
-				clearCache();
 				return;
 			}
 
@@ -642,23 +811,14 @@
 			var chip = e.target.closest('[data-filter-type]');
 			if (chip) {
 				e.preventDefault();
+				cancelPrefetch();
 				var type = chip.getAttribute('data-filter-type');
 				var val = chip.getAttribute('data-filter-value') || '';
 				var label = chip.getAttribute('data-filter-label') || '';
-				var next = cloneState(state);
-				next.paged = 1;
-
-				if (type === 'origin' && val === 'all') {
-					next.origin = defaultAiFilter !== 'all' ? ['all'] : [];
-				} else if (val === '') {
-					next[type] = [];
-				} else if (MULTI_KEYS.indexOf(type) !== -1) {
-					next[type] = toggleGroupValue(next[type], val, type === 'origin');
-					if (label) {
-						labels[type][val] = label;
-					}
+				var next = computeNextStateForChip(chip);
+				if (val && MULTI_KEYS.indexOf(type) !== -1 && label) {
+					labels[type][val] = label;
 				}
-
 				navigate(next, { scroll: false });
 				return;
 			}
@@ -681,12 +841,11 @@
 			var pageLink = e.target.closest('[data-pix-page]');
 			if (pageLink && elResults.contains(pageLink)) {
 				e.preventDefault();
-				var nextPage = Math.max(1, parseInt(pageLink.getAttribute('data-pix-page'), 10) || 1);
-				if (nextPage === state.paged) {
+				cancelPrefetch();
+				var nextPaged = computeNextStateForPage(pageLink);
+				if (!nextPaged) {
 					return;
 				}
-				var nextPaged = cloneState(state);
-				nextPaged.paged = nextPage;
 				navigate(nextPaged, { scroll: true });
 			}
 		});
@@ -772,6 +931,7 @@
 		});
 
 		// Replace initial history entry with canonical filter state so popstate back to page 1 works cleanly.
+		restoreSessionCache();
 		seedLabelsFromDom();
 		syncFilterBarUI();
 		if (window.history && typeof window.history.replaceState === 'function') {

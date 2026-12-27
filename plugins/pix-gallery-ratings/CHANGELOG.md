@@ -1,5 +1,17 @@
 # pix-gallery-ratings
 
+## 1.11.0
+
+### Minor Changes
+
+- Add **Preference-Aware Fragment & REST Cache Engine** (`includes/cache.php`):
+  - Generation-scoped `wp_cache_*` layer (`pix_gallery` group) backed by Redis/Memcached when persistent object cache is active, with zero `wp_options` bloat on MySQL-only hosts.
+  - Server-verified viewer-bucket key (`auth`, `allowed_ratings`, `ma_mode`, `ai_filter`, `can_bulk`, `posts_per_page`) so users with identical preferences share cached grids/REST responses with zero cross-tier leakage.
+  - Automatic single-bump-per-request atomic invalidation on post, status, trash, taxonomy, and `pix_*` option changes.
+  - Manual **Purge Pix Cache** admin action (`admin-post.php?action=pix_purge_cache`), confirmation notice, WP Admin Bar shortcut, **Cache & Performance** card on **Pix Gallery → Overview**, and `pix_enable_fragment_cache` setting (overridable via `PIX_ENABLE_FRAGMENT_CACHE`).
+- Memoize `pix_get_effective_prefs()` per request (reset on user switch and preference save), cache `pix_count_post_images()` and `pix_get_pending_review_count()`, and allow `pix_render_restricted_notice()` to accept an explicit return URL.
+- Decouple per-user bookmark state from shared card HTML via `pix_render_bookmark_button( ..., $defer_user_state )`, `pixRatingsData.bookmarkedIds`, and `window.pixBookmarks` client-side hydration (`pix:bookmark-changed`).
+
 ## 1.10.0
 
 ### Minor Changes

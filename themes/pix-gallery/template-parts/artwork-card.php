@@ -102,7 +102,8 @@ $can_bulk    = function_exists( 'pix_theme_current_user_can_bulk_manage' ) && pi
 
 		<?php
 		if ( function_exists( 'pix_render_bookmark_button' ) ) {
-			echo pix_render_bookmark_button( $post_id, 'card' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
+			$defer_bm = function_exists( 'pix_theme_can_defer_card_bookmarks' ) && pix_theme_can_defer_card_bookmarks();
+			echo pix_render_bookmark_button( $post_id, 'card', $defer_bm ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 		}
 		?>
 	</div>

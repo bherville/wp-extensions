@@ -69,8 +69,11 @@ function pix_get_bookmarks_page_url(): string {
 
 /**
  * Render a bookmark toggle button (card corner icon or single-artwork sidebar pill).
+ *
+ * When $defer_user_state is true, renders neutral logged-in markup without reading user meta
+ * so shared cached gallery grids can be hydrated client-side via window.pixBookmarks.
  */
-function pix_render_bookmark_button( int $post_id, string $context = 'stage' ): string {
+function pix_render_bookmark_button( int $post_id, string $context = 'stage', bool $defer_user_state = false ): string {
 	$context = ( 'card' === $context ) ? 'card' : 'stage';
 
 	if ( ! is_user_logged_in() ) {
@@ -90,7 +93,7 @@ function pix_render_bookmark_button( int $post_id, string $context = 'stage' ): 
 		);
 	}
 
-	$bookmarked = pix_is_post_bookmarked( $post_id );
+	$bookmarked = $defer_user_state ? false : pix_is_post_bookmarked( $post_id );
 	$state_cls  = $bookmarked ? ' is-bookmarked' : '';
 	$pressed    = $bookmarked ? 'true' : 'false';
 	$label_text = $bookmarked ? __( 'Saved', 'pix-gallery-ratings' ) : __( 'Bookmark', 'pix-gallery-ratings' );

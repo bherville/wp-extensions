@@ -7,9 +7,10 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.11.0' );
+define( 'PIX_THEME_VERSION', '1.12.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
+require_once get_template_directory() . '/inc/cache.php';
 require_once get_template_directory() . '/inc/gallery-api.php';
 require_once get_template_directory() . '/inc/admin-menu.php';
 require_once get_template_directory() . '/inc/slideshow.php';
@@ -79,13 +80,10 @@ function pix_theme_enqueue_assets(): void {
 		)
 	);
 
+	$listing_bundle = null;
 	if ( function_exists( 'pix_theme_is_gallery_listing_view' ) && pix_theme_is_gallery_listing_view() ) {
-		global $wp_query;
-		$filters    = pix_theme_get_current_filter_state();
-		$prefs      = pix_theme_get_prefs();
-		$restricted = function_exists( 'pix_get_restricted_requested_rating' )
-			? pix_get_restricted_requested_rating()
-			: null;
+		$listing_bundle = pix_theme_get_current_page_gallery_bundle();
+		$prefs          = pix_theme_get_prefs();
 
 		wp_enqueue_script(
 			'pix-gallery-filters',
@@ -104,17 +102,26 @@ function pix_theme_enqueue_assets(): void {
 				'homeUrl'         => esc_url_raw( home_url( '/' ) ),
 				'siteName'        => wp_strip_all_tags( get_bloginfo( 'name' ) ),
 				'defaultAiFilter' => $prefs['ai_filter'],
-				'initialState'    => $filters,
-				'labels'          => pix_theme_get_filter_display_labels( $filters ),
-				'totalPosts'      => ( $wp_query instanceof WP_Query ) ? (int) $wp_query->found_posts : 0,
-				'totalPages'      => ( $wp_query instanceof WP_Query ) ? (int) $wp_query->max_num_pages : 0,
-				'isRestricted'    => null !== $restricted,
+				'initialState'    => $listing_bundle['filters'],
+				'labels'          => $listing_bundle['labels'],
+				'totalPosts'      => (int) $listing_bundle['totalPosts'],
+				'totalPages'      => (int) $listing_bundle['totalPages'],
+				'isRestricted'    => (bool) $listing_bundle['isRestricted'],
+				'cacheEnabled'    => function_exists( 'pix_theme_is_cache_enabled' ) && pix_theme_is_cache_enabled(),
+				'cacheGeneration' => function_exists( 'pix_theme_get_cache_generation' ) ? pix_theme_get_cache_generation() : 1,
+				'viewerBucket'    => function_exists( 'pix_theme_get_viewer_cache_bucket' ) ? pix_theme_get_viewer_cache_bucket() : 'default',
 			)
 		);
 	}
 
 	if ( function_exists( 'pix_theme_should_enable_slideshow' ) && pix_theme_should_enable_slideshow() ) {
-		$prefs = pix_theme_get_prefs();
+		$prefs   = pix_theme_get_prefs();
+		$ss_data = ( is_array( $listing_bundle ) && isset( $listing_bundle['slideshow'] ) && is_array( $listing_bundle['slideshow'] ) )
+			? $listing_bundle['slideshow']
+			: array(
+				'context'       => pix_theme_get_slideshow_context(),
+				'initialSlides' => pix_theme_get_initial_slideshow_slides(),
+			);
 
 		wp_enqueue_script(
 			'pix-gallery-slideshow',
@@ -128,17 +135,17 @@ function pix_theme_enqueue_assets(): void {
 			'pix-gallery-slideshow',
 			'pixSlideshowConfig',
 			array(
-				'restUrl'       => esc_url_raw( rest_url( 'pix-gallery/v1/slideshow' ) ),
-				'nonce'         => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
-				'isLoggedIn'    => is_user_logged_in(),
+				'restUrl'         => esc_url_raw( rest_url( 'pix-gallery/v1/slideshow' ) ),
+				'nonce'           => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+				'isLoggedIn'      => is_user_logged_in(),
 				'bookmarkUrl'     => esc_url_raw( rest_url( 'pix/v1/bookmarks/toggle' ) ),
 				'canTrash'        => function_exists( 'pix_theme_current_user_can_trash_artwork' ) && pix_theme_current_user_can_trash_artwork(),
 				'trashUrl'        => esc_url_raw( rest_url( 'pix-gallery/v1/artwork/trash' ) ),
 				'maMode'          => $prefs['ma_mode'],
 				'canViewExplicit' => pix_theme_user_can_view_explicit(),
 				'defaultInterval' => function_exists( 'pix_theme_get_slideshow_default_interval' ) ? pix_theme_get_slideshow_default_interval() : 5,
-				'context'         => pix_theme_get_slideshow_context(),
-				'initialSlides'   => pix_theme_get_initial_slideshow_slides(),
+				'context'         => $ss_data['context'],
+				'initialSlides'   => $ss_data['initialSlides'],
 			)
 		);
 	}
@@ -386,73 +393,95 @@ add_action( 'wp_head', 'pix_theme_output_seo_and_schema', 5 );
  * Query related artworks sharing tags or categories with fallback to recent allowed posts.
  */
 function pix_theme_get_related_artworks_query( int $post_id, int $limit = 5 ): WP_Query {
-	$matched_ids = array();
-	$tag_ids     = wp_get_post_tags( $post_id, array( 'fields' => 'ids' ) );
-	if ( is_wp_error( $tag_ids ) ) {
-		$tag_ids = array();
-	}
+	$prefs   = pix_theme_get_prefs();
+	$allowed = is_array( $prefs['allowed_ratings'] ) ? $prefs['allowed_ratings'] : array();
+	sort( $allowed );
 
-	$cat_ids = array();
-	foreach ( get_the_category( $post_id ) as $cat ) {
-		if ( 'uncategorized' !== $cat->slug ) {
-			$cat_ids[] = (int) $cat->term_id;
+	$cache_key   = 'related:' . $post_id . ':' . $limit . ':' . implode( ',', $allowed );
+	$matched_ids = null;
+
+	if ( function_exists( 'pix_theme_cache_get' ) ) {
+		$hit    = false;
+		$cached = pix_theme_cache_get( $cache_key, $hit );
+		if ( $hit && is_array( $cached ) ) {
+			$matched_ids = array_map( 'intval', $cached );
 		}
 	}
 
-	$or_tax = array();
-	if ( ! empty( $tag_ids ) ) {
-		$or_tax[] = array(
-			'taxonomy' => 'post_tag',
-			'field'    => 'term_id',
-			'terms'    => array_map( 'intval', $tag_ids ),
-			'operator' => 'IN',
-		);
-	}
-	if ( ! empty( $cat_ids ) ) {
-		$or_tax[] = array(
-			'taxonomy' => 'category',
-			'field'    => 'term_id',
-			'terms'    => $cat_ids,
-			'operator' => 'IN',
-		);
+	if ( null === $matched_ids ) {
+		$matched_ids = array();
+		$tag_ids     = wp_get_post_tags( $post_id, array( 'fields' => 'ids' ) );
+		if ( is_wp_error( $tag_ids ) ) {
+			$tag_ids = array();
+		}
+
+		$cat_ids = array();
+		foreach ( get_the_category( $post_id ) as $cat ) {
+			if ( 'uncategorized' !== $cat->slug ) {
+				$cat_ids[] = (int) $cat->term_id;
+			}
+		}
+
+		$or_tax = array();
+		if ( ! empty( $tag_ids ) ) {
+			$or_tax[] = array(
+				'taxonomy' => 'post_tag',
+				'field'    => 'term_id',
+				'terms'    => array_map( 'intval', $tag_ids ),
+				'operator' => 'IN',
+			);
+		}
+		if ( ! empty( $cat_ids ) ) {
+			$or_tax[] = array(
+				'taxonomy' => 'category',
+				'field'    => 'term_id',
+				'terms'    => $cat_ids,
+				'operator' => 'IN',
+			);
+		}
+
+		if ( ! empty( $or_tax ) ) {
+			$or_tax['relation'] = 'OR';
+			$related_q          = new WP_Query(
+				array(
+					'post_type'               => 'post',
+					'post_status'             => 'publish',
+					'fields'                  => 'ids',
+					'posts_per_page'          => $limit,
+					'post__not_in'            => array( $post_id ),
+					'ignore_sticky_posts'     => true,
+					'no_found_rows'           => true,
+					'pix_apply_rating_filter' => true,
+					'tax_query'               => $or_tax,
+				)
+			);
+			$matched_ids = array_map( 'intval', $related_q->posts );
+		}
+
+		$remaining = $limit - count( $matched_ids );
+		if ( $remaining > 0 ) {
+			$fallback_q = new WP_Query(
+				array(
+					'post_type'               => 'post',
+					'post_status'             => 'publish',
+					'fields'                  => 'ids',
+					'posts_per_page'          => $remaining,
+					'post__not_in'            => array_merge( array( $post_id ), $matched_ids ),
+					'ignore_sticky_posts'     => true,
+					'no_found_rows'           => true,
+					'pix_apply_rating_filter' => true,
+				)
+			);
+			$matched_ids = array_merge( $matched_ids, array_map( 'intval', $fallback_q->posts ) );
+		}
+
+		$matched_ids = array_slice( array_values( array_unique( $matched_ids ) ), 0, $limit );
+
+		if ( function_exists( 'pix_theme_cache_set' ) ) {
+			pix_theme_cache_set( $cache_key, $matched_ids );
+		}
 	}
 
-	if ( ! empty( $or_tax ) ) {
-		$or_tax['relation'] = 'OR';
-		$related_q          = new WP_Query(
-			array(
-				'post_type'               => 'post',
-				'post_status'             => 'publish',
-				'fields'                  => 'ids',
-				'posts_per_page'          => $limit,
-				'post__not_in'            => array( $post_id ),
-				'ignore_sticky_posts'     => true,
-				'no_found_rows'           => true,
-				'pix_apply_rating_filter' => true,
-				'tax_query'               => $or_tax,
-			)
-		);
-		$matched_ids = array_map( 'intval', $related_q->posts );
-	}
-
-	$remaining = $limit - count( $matched_ids );
-	if ( $remaining > 0 ) {
-		$fallback_q = new WP_Query(
-			array(
-				'post_type'               => 'post',
-				'post_status'             => 'publish',
-				'fields'                  => 'ids',
-				'posts_per_page'          => $remaining,
-				'post__not_in'            => array_merge( array( $post_id ), $matched_ids ),
-				'ignore_sticky_posts'     => true,
-				'no_found_rows'           => true,
-				'pix_apply_rating_filter' => true,
-			)
-		);
-		$matched_ids = array_merge( $matched_ids, array_map( 'intval', $fallback_q->posts ) );
-	}
-
-	$matched_ids = array_slice( array_values( array_unique( $matched_ids ) ), 0, $limit );
 	if ( empty( $matched_ids ) ) {
 		return new WP_Query( array( 'post__in' => array( 0 ) ) );
 	}

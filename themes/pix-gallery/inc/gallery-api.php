@@ -822,11 +822,12 @@ function pix_theme_render_archive_header_html( array $filters, int $total_posts 
 /**
  * Render the gallery results HTML (restricted notice, artwork grid + pagination, or empty state).
  *
- * @param array<string, mixed> $filters Canonical filter state.
+ * @param array<string, mixed> $filters       Canonical filter state.
+ * @param string               $canonical_url Canonical gallery URL for guest sign-in redirects.
  */
-function pix_theme_render_gallery_results_html( WP_Query $q, array $filters, ?string $restricted_rating ): string {
+function pix_theme_render_gallery_results_html( WP_Query $q, array $filters, ?string $restricted_rating, string $canonical_url = '' ): string {
 	if ( null !== $restricted_rating && function_exists( 'pix_render_restricted_notice' ) ) {
-		return pix_render_restricted_notice( $restricted_rating, 'archive' );
+		return pix_render_restricted_notice( $restricted_rating, 'archive', $canonical_url );
 	}
 
 	if ( ! $q->have_posts() ) {
@@ -961,33 +962,50 @@ function pix_theme_register_gallery_rest_route(): void {
 add_action( 'rest_api_init', 'pix_theme_register_gallery_rest_route' );
 
 /**
- * Handle GET /wp-json/pix-gallery/v1/gallery for zero-reload multi-select filtering and pagination.
+ * Compute (and cache per generation + viewer bucket) a full gallery listing bundle.
+ *
+ * @param array<string, mixed> $filters        Canonical filter state.
+ * @param WP_Query|null        $existing_query Optional already-executed main WP_Query to avoid re-querying on cache miss.
+ * @return array<string, mixed>
  */
-function pix_theme_rest_get_gallery( WP_REST_Request $request ): WP_REST_Response {
-	$filters = array(
-		'origin'   => pix_theme_parse_filter_list( $request->get_param( 'origin' ), true ),
-		'rating'   => pix_theme_parse_filter_list( $request->get_param( 'rating' ), true ),
-		'sort'     => (string) $request->get_param( 'sort' ),
-		'category' => pix_theme_parse_filter_list( $request->get_param( 'category' ), false ),
-		'tag'      => pix_theme_parse_filter_list( $request->get_param( 'tag' ), false ),
-		'series'   => pix_theme_parse_filter_list( $request->get_param( 'series' ), false ),
-		's'        => trim( (string) $request->get_param( 's' ) ),
-		'author'   => (int) $request->get_param( 'author' ),
-		'year'     => (int) $request->get_param( 'year' ),
-		'monthnum' => (int) $request->get_param( 'monthnum' ),
-		'day'      => (int) $request->get_param( 'day' ),
-		'paged'    => max( 1, (int) $request->get_param( 'paged' ) ),
+function pix_theme_get_gallery_view_bundle( array $filters, ?WP_Query $existing_query = null ): array {
+	$canonical = array(
+		'origin'   => pix_theme_parse_filter_list( $filters['origin'] ?? array(), true ),
+		'rating'   => pix_theme_parse_filter_list( $filters['rating'] ?? array(), true ),
+		'sort'     => in_array( sanitize_key( (string) ( $filters['sort'] ?? 'newest' ) ), array( 'newest', 'oldest', 'title' ), true ) ? sanitize_key( (string) ( $filters['sort'] ?? 'newest' ) ) : 'newest',
+		'category' => pix_theme_parse_filter_list( $filters['category'] ?? array(), false ),
+		'tag'      => pix_theme_parse_filter_list( $filters['tag'] ?? array(), false ),
+		'series'   => pix_theme_parse_filter_list( $filters['series'] ?? array(), false ),
+		's'        => trim( (string) ( $filters['s'] ?? '' ) ),
+		'author'   => absint( $filters['author'] ?? 0 ),
+		'year'     => absint( $filters['year'] ?? 0 ),
+		'monthnum' => absint( $filters['monthnum'] ?? 0 ),
+		'day'      => absint( $filters['day'] ?? 0 ),
+		'paged'    => max( 1, absint( $filters['paged'] ?? 1 ) ),
 	);
 
+	$bucket     = function_exists( 'pix_theme_get_viewer_cache_bucket' ) ? pix_theme_get_viewer_cache_bucket() : 'default';
+	$filter_key = sha1( (string) wp_json_encode( $canonical ) );
+	$cache_key  = 'gallery_bundle:' . $bucket . ':' . $filter_key;
+
+	if ( function_exists( 'pix_theme_cache_get' ) ) {
+		$hit    = false;
+		$cached = pix_theme_cache_get( $cache_key, $hit );
+		if ( $hit && is_array( $cached ) ) {
+			$cached['_cacheHit'] = true;
+			return $cached;
+		}
+	}
+
 	$restricted_rating = null;
-	if ( ! empty( $filters['rating'] ) && function_exists( 'pix_get_effective_prefs' ) ) {
+	if ( ! empty( $canonical['rating'] ) && function_exists( 'pix_get_effective_prefs' ) ) {
 		$prefs   = pix_get_effective_prefs();
 		$levels  = function_exists( 'pix_get_rating_levels' ) ? pix_get_rating_levels() : array();
 		$valid   = array();
 		$allowed = array();
 		$first_n = null;
 
-		foreach ( $filters['rating'] as $slug ) {
+		foreach ( $canonical['rating'] as $slug ) {
 			if ( ! isset( $levels[ $slug ] ) ) {
 				continue;
 			}
@@ -1006,23 +1024,27 @@ function pix_theme_rest_get_gallery( WP_REST_Request $request ): WP_REST_Respons
 		}
 	}
 
-	$per_page = max( 1, (int) get_option( 'posts_per_page', 10 ) );
-	$args     = pix_theme_build_gallery_query_args( $filters, $per_page, (int) $filters['paged'] );
-	$q        = new WP_Query( $args );
+	if ( $existing_query instanceof WP_Query ) {
+		$q = $existing_query;
+	} else {
+		$per_page = max( 1, (int) get_option( 'posts_per_page', 10 ) );
+		$args     = pix_theme_build_gallery_query_args( $canonical, $per_page, (int) $canonical['paged'] );
+		$q        = new WP_Query( $args );
+	}
 
-	$grid_html   = pix_theme_render_gallery_results_html( $q, $filters, $restricted_rating );
-	$header_html = pix_theme_render_archive_header_html( $filters, (int) $q->found_posts );
-	$labels      = pix_theme_get_filter_display_labels( $filters );
-	$url         = pix_theme_build_gallery_url( $filters, (int) $filters['paged'] );
+	$url         = pix_theme_build_gallery_url( $canonical, (int) $canonical['paged'] );
+	$grid_html   = pix_theme_render_gallery_results_html( $q, $canonical, $restricted_rating, $url );
+	$header_html = pix_theme_render_archive_header_html( $canonical, (int) $q->found_posts );
+	$labels      = pix_theme_get_filter_display_labels( $canonical );
 
 	$site_name = wp_strip_all_tags( get_bloginfo( 'name' ) );
-	$summary   = pix_theme_build_filter_summary( $filters );
+	$summary   = pix_theme_build_filter_summary( $canonical );
 	$doc_title = ( '' !== $summary && 'All Allowed' !== $summary && 'All Artworks' !== $summary )
 		? ( $summary . ' – ' . $site_name )
 		: $site_name;
 
 	$slides = array();
-	if ( null === $restricted_rating && function_exists( 'pix_theme_collect_post_slideshow_items' ) ) {
+	if ( null === $restricted_rating && function_exists( 'pix_theme_collect_post_slideshow_items' ) && is_array( $q->posts ) ) {
 		foreach ( $q->posts as $post ) {
 			if ( ! $post instanceof WP_Post ) {
 				continue;
@@ -1034,29 +1056,84 @@ function pix_theme_rest_get_gallery( WP_REST_Request $request ): WP_REST_Respons
 	}
 
 	$slideshow_ctx = function_exists( 'pix_theme_build_slideshow_context_from_query' )
-		? pix_theme_build_slideshow_context_from_query( $filters, $q )
+		? pix_theme_build_slideshow_context_from_query( $canonical, $q )
 		: array();
 
-	$response = new WP_REST_Response(
-		array(
-			'gridHtml'          => $grid_html,
-			'archiveHeaderHtml' => $header_html,
-			'totalPosts'        => (int) $q->found_posts,
-			'totalPages'        => (int) $q->max_num_pages,
-			'paged'             => (int) $filters['paged'],
-			'isRestricted'      => null !== $restricted_rating,
-			'filters'           => $filters,
-			'labels'            => $labels,
-			'url'               => $url,
-			'documentTitle'     => $doc_title,
-			'slideshow'         => array(
-				'context'       => $slideshow_ctx,
-				'initialSlides' => $slides,
-			),
+	$bundle = array(
+		'gridHtml'          => $grid_html,
+		'archiveHeaderHtml' => $header_html,
+		'totalPosts'        => (int) $q->found_posts,
+		'totalPages'        => (int) $q->max_num_pages,
+		'paged'             => (int) $canonical['paged'],
+		'isRestricted'      => null !== $restricted_rating,
+		'filters'           => $canonical,
+		'labels'            => $labels,
+		'url'               => $url,
+		'documentTitle'     => $doc_title,
+		'slideshow'         => array(
+			'context'       => $slideshow_ctx,
+			'initialSlides' => $slides,
 		),
-		200
 	);
 
+	if ( function_exists( 'pix_theme_cache_set' ) ) {
+		pix_theme_cache_set( $cache_key, $bundle );
+	}
+
+	$bundle['_cacheHit'] = false;
+
+	return $bundle;
+}
+
+/**
+ * Memoized bundle accessor for the current main gallery page (shared by wp_enqueue_scripts and index.php).
+ *
+ * @return array<string, mixed>
+ */
+function pix_theme_get_current_page_gallery_bundle(): array {
+	static $bundle = null;
+	if ( is_array( $bundle ) ) {
+		return $bundle;
+	}
+
+	global $wp_query;
+	$filters = pix_theme_get_current_filter_state();
+	$bundle  = pix_theme_get_gallery_view_bundle( $filters, ( $wp_query instanceof WP_Query ) ? $wp_query : null );
+
+	return $bundle;
+}
+
+/**
+ * Handle GET /wp-json/pix-gallery/v1/gallery for zero-reload multi-select filtering and pagination.
+ */
+function pix_theme_rest_get_gallery( WP_REST_Request $request ): WP_REST_Response {
+	$filters = array(
+		'origin'   => pix_theme_parse_filter_list( $request->get_param( 'origin' ), true ),
+		'rating'   => pix_theme_parse_filter_list( $request->get_param( 'rating' ), true ),
+		'sort'     => (string) $request->get_param( 'sort' ),
+		'category' => pix_theme_parse_filter_list( $request->get_param( 'category' ), false ),
+		'tag'      => pix_theme_parse_filter_list( $request->get_param( 'tag' ), false ),
+		'series'   => pix_theme_parse_filter_list( $request->get_param( 'series' ), false ),
+		's'        => trim( (string) $request->get_param( 's' ) ),
+		'author'   => (int) $request->get_param( 'author' ),
+		'year'     => (int) $request->get_param( 'year' ),
+		'monthnum' => (int) $request->get_param( 'monthnum' ),
+		'day'      => (int) $request->get_param( 'day' ),
+		'paged'    => max( 1, (int) $request->get_param( 'paged' ) ),
+	);
+
+	$bundle    = pix_theme_get_gallery_view_bundle( $filters );
+	$cache_hit = ! empty( $bundle['_cacheHit'] );
+	unset( $bundle['_cacheHit'] );
+
+	if ( function_exists( 'pix_theme_send_private_etag_rest_response' ) ) {
+		$gen       = function_exists( 'pix_theme_get_cache_generation' ) ? pix_theme_get_cache_generation() : 1;
+		$bucket    = function_exists( 'pix_theme_get_viewer_cache_bucket' ) ? pix_theme_get_viewer_cache_bucket() : 'default';
+		$etag_seed = $gen . ':' . $bucket . ':' . (string) wp_json_encode( $bundle['filters'] );
+		return pix_theme_send_private_etag_rest_response( $request, $bundle, $etag_seed, $cache_hit );
+	}
+
+	$response = new WP_REST_Response( $bundle, 200 );
 	$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, private' );
 	$response->header( 'Vary', 'Cookie' );
 

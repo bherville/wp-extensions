@@ -283,6 +283,18 @@ function pix_register_settings(): void {
 			},
 		)
 	);
+
+	register_setting(
+		'pix_ratings_settings_group',
+		'pix_enable_fragment_cache',
+		array(
+			'type'              => 'string',
+			'default'           => '1',
+			'sanitize_callback' => static function ( $value ): string {
+				return empty( $value ) ? '0' : '1';
+			},
+		)
+	);
 }
 add_action( 'admin_init', 'pix_register_settings' );
 
@@ -399,6 +411,50 @@ function pix_ratings_render_admin_overview_page(): void {
 						<a class="button" href="<?php echo esc_url( admin_url( 'customize.php' ) ); ?>"><?php esc_html_e( 'Customize Theme', 'pix-gallery-ratings' ); ?></a>
 					<?php endif; ?>
 				</div>
+			</div>
+
+			<?php
+			$cache_enabled    = function_exists( 'pix_is_cache_enabled' ) && pix_is_cache_enabled();
+			$cache_persistent = function_exists( 'pix_is_persistent_object_cache' ) && pix_is_persistent_object_cache();
+			$cache_gen        = function_exists( 'pix_get_cache_generation' ) ? pix_get_cache_generation() : 1;
+			$purge_url        = function_exists( 'pix_get_purge_cache_url' ) ? pix_get_purge_cache_url() : '';
+			?>
+			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
+				<h2 style="margin:0 0 6px;font-size:15px;">
+					<?php esc_html_e( 'Cache & Performance', 'pix-gallery-ratings' ); ?>
+					<?php if ( $cache_enabled ) : ?>
+						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#edfaef;color:#007017;border:1px solid #b8e6bf;">
+							<?php esc_html_e( 'Active', 'pix-gallery-ratings' ); ?>
+						</span>
+					<?php else : ?>
+						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#f0f0f1;color:#50575e;border:1px solid #c3c4c7;">
+							<?php esc_html_e( 'Disabled', 'pix-gallery-ratings' ); ?>
+						</span>
+					<?php endif; ?>
+				</h2>
+				<ul style="margin:8px 0 14px;padding-left:18px;color:#3c434a;line-height:1.8;">
+					<li>
+						<?php esc_html_e( 'Backend:', 'pix-gallery-ratings' ); ?>
+						<strong>
+							<?php
+							echo esc_html(
+								$cache_persistent
+									? __( 'Persistent Object Cache (Redis / Memcached)', 'pix-gallery-ratings' )
+									: __( 'In-Request + Browser ETag', 'pix-gallery-ratings' )
+							);
+							?>
+						</strong>
+					</li>
+					<li>
+						<?php esc_html_e( 'Cache generation:', 'pix-gallery-ratings' ); ?>
+						<strong>#<?php echo esc_html( (string) $cache_gen ); ?></strong>
+					</li>
+				</ul>
+				<?php if ( '' !== $purge_url ) : ?>
+					<a class="button button-secondary" href="<?php echo esc_url( $purge_url ); ?>">
+						<?php esc_html_e( 'Purge Pix Cache', 'pix-gallery-ratings' ); ?>
+					</a>
+				<?php endif; ?>
 			</div>
 		</div>
 	</div>
@@ -662,6 +718,43 @@ function pix_render_settings_page(): void {
 						</select>
 						<p class="description">
 							<?php esc_html_e( 'Show a confirmation popup (and require server confirmation) before sending artworks rated at or above this level to an external AI provider in the Review Queue.', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_enable_fragment_cache"><?php esc_html_e( 'Fragment & REST Cache', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<?php
+						$cache_const_defined = defined( 'PIX_ENABLE_FRAGMENT_CACHE' );
+						$cache_opt_enabled   = $cache_const_defined
+							? (bool) PIX_ENABLE_FRAGMENT_CACHE
+							: ( '0' !== (string) get_option( 'pix_enable_fragment_cache', '1' ) );
+						$cache_persistent    = function_exists( 'pix_is_persistent_object_cache' ) && pix_is_persistent_object_cache();
+						?>
+						<label>
+							<input
+								type="checkbox"
+								name="pix_enable_fragment_cache"
+								id="pix_enable_fragment_cache"
+								value="1"
+								<?php checked( $cache_opt_enabled ); ?>
+								<?php disabled( $cache_const_defined ); ?>
+							/>
+							<?php esc_html_e( 'Enable preference-aware viewer-bucket caching for gallery grids, filter terms, and REST endpoints', 'pix-gallery-ratings' ); ?>
+						</label>
+						<p class="description">
+							<?php
+							echo esc_html(
+								$cache_persistent
+									? __( 'Persistent object cache detected (Redis / Memcached). Entries auto-invalidate atomically on uploads, edits, approvals, taxonomy changes, and trash actions.', 'pix-gallery-ratings' )
+									: __( 'No persistent object cache detected; running safely with in-request memory + browser ETag / 304 revalidation (never bloats wp_options).', 'pix-gallery-ratings' )
+							);
+							if ( $cache_const_defined ) {
+								echo ' ' . esc_html__( '(Overridden by PIX_ENABLE_FRAGMENT_CACHE in wp-config.php.)', 'pix-gallery-ratings' );
+							}
+							?>
 						</p>
 					</td>
 				</tr>

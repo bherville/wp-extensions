@@ -109,6 +109,14 @@ function pix_normalize_rating_prefs( string $max_rating, string $ma_mode, string
 }
 
 /**
+ * Reset the in-request effective preferences memo cache.
+ */
+function pix_reset_prefs_memo(): void {
+	$GLOBALS['pix_effective_prefs_memo'] = array();
+}
+add_action( 'set_current_user', 'pix_reset_prefs_memo' );
+
+/**
  * Compute effective content preferences for a user (or current visitor when null).
  *
  * @return array{
@@ -122,13 +130,15 @@ function pix_normalize_rating_prefs( string $max_rating, string $ma_mode, string
  * }
  */
 function pix_get_effective_prefs( ?int $user_id = null ): array {
-	$levels = pix_get_rating_levels();
-	$modes  = pix_get_ma_modes();
-	$ai_opt = pix_get_ai_filter_modes();
-
-	if ( null === $user_id ) {
-		$user_id = get_current_user_id();
+	$resolved_uid = ( null === $user_id ) ? get_current_user_id() : max( 0, (int) $user_id );
+	if ( isset( $GLOBALS['pix_effective_prefs_memo'][ $resolved_uid ] ) ) {
+		return $GLOBALS['pix_effective_prefs_memo'][ $resolved_uid ];
 	}
+
+	$levels  = pix_get_rating_levels();
+	$modes   = pix_get_ma_modes();
+	$ai_opt  = pix_get_ai_filter_modes();
+	$user_id = $resolved_uid;
 
 	$is_logged_in = $user_id > 0;
 
@@ -181,7 +191,7 @@ function pix_get_effective_prefs( ?int $user_id = null ): array {
 		}
 	}
 
-	return array(
+	$result = array(
 		'is_logged_in'       => $is_logged_in,
 		'max_rating'         => $max_rating,
 		'max_level'          => $max_level,
@@ -190,6 +200,13 @@ function pix_get_effective_prefs( ?int $user_id = null ): array {
 		'allowed_ratings'    => $allowed_ratings,
 		'disallowed_ratings' => $disallowed_ratings,
 	);
+
+	if ( ! isset( $GLOBALS['pix_effective_prefs_memo'] ) || ! is_array( $GLOBALS['pix_effective_prefs_memo'] ) ) {
+		$GLOBALS['pix_effective_prefs_memo'] = array();
+	}
+	$GLOBALS['pix_effective_prefs_memo'][ $resolved_uid ] = $result;
+
+	return $result;
 }
 
 /**
@@ -295,6 +312,7 @@ function pix_save_user_preferences( int $user_id, string $max_rating, string $ma
 	update_user_meta( $user_id, 'pix_max_rating', $max_rating );
 	update_user_meta( $user_id, 'pix_ma_mode', $ma_mode );
 	update_user_meta( $user_id, 'pix_ai_filter', $ai_filter );
+	pix_reset_prefs_memo();
 }
 
 /**
@@ -491,6 +509,8 @@ function pix_save_profile_fields( int $user_id ): void {
 			update_user_meta( $user_id, 'pix_preferred_ai_agent', $preferred_agent );
 		}
 	}
+
+	pix_reset_prefs_memo();
 }
 add_action( 'personal_options_update', 'pix_save_profile_fields' );
 add_action( 'edit_user_profile_update', 'pix_save_profile_fields' );
@@ -537,6 +557,8 @@ function pix_handle_frontend_prefs_submission(): void {
 			update_user_meta( $user_id, 'pix_preferred_ai_agent', $preferred_agent );
 		}
 	}
+
+	pix_reset_prefs_memo();
 
 	$redirect_url = wp_get_referer();
 	if ( ! $redirect_url ) {

@@ -68,8 +68,22 @@ function pix_is_review_queue_page(): bool {
  * Count posts currently awaiting review (post_status = pending).
  */
 function pix_get_pending_review_count(): int {
-	$counts = wp_count_posts( 'post' );
-	return ( is_object( $counts ) && isset( $counts->pending ) ) ? (int) $counts->pending : 0;
+	if ( function_exists( 'pix_cache_get' ) ) {
+		$found  = false;
+		$cached = pix_cache_get( 'pending_review_count', $found );
+		if ( $found && is_int( $cached ) ) {
+			return $cached;
+		}
+	}
+
+	$counts  = wp_count_posts( 'post' );
+	$pending = ( is_object( $counts ) && isset( $counts->pending ) ) ? (int) $counts->pending : 0;
+
+	if ( function_exists( 'pix_cache_set' ) ) {
+		pix_cache_set( 'pending_review_count', $pending, 300 );
+	}
+
+	return $pending;
 }
 
 /**

@@ -76,29 +76,16 @@ $pix_toggle_url = static function ( string $group, string $slug ) use ( $pix_sta
 	return $pix_build_url( array( $group => $current ) );
 };
 
-$pix_popular_tags = get_tags(
-	array(
-		'orderby'    => 'count',
-		'order'      => 'DESC',
-		'number'     => 24,
-		'hide_empty' => true,
-	)
-);
-
-$pix_categories = array_values(
-	array_filter(
-		get_categories(
-			array(
-				'orderby'    => 'name',
-				'order'      => 'ASC',
-				'hide_empty' => false,
-			)
-		),
-		static function ( WP_Term $cat ): bool {
-			return 'uncategorized' !== $cat->slug;
-		}
-	)
-);
+$pix_cached_terms = function_exists( 'pix_theme_get_cached_filter_bar_terms' )
+	? pix_theme_get_cached_filter_bar_terms()
+	: array(
+		'categories' => array(),
+		'series'     => array(),
+		'tags'       => array(),
+	);
+$pix_popular_tags = $pix_cached_terms['tags'];
+$pix_categories   = $pix_cached_terms['categories'];
+$pix_series_terms = $pix_cached_terms['series'];
 
 $pix_origin_form_val = implode(
 	',',
@@ -255,68 +242,56 @@ $pix_origin_form_val = implode(
 					<?php esc_html_e( 'All', 'pix-gallery' ); ?>
 				</a>
 				<?php foreach ( $pix_categories as $cat ) : ?>
-					<?php $is_cur_cat = in_array( $cat->slug, $pix_active_cats, true ); ?>
+					<?php $is_cur_cat = in_array( $cat['slug'], $pix_active_cats, true ); ?>
 					<a
 						class="pix-chip <?php echo $is_cur_cat ? 'is-active' : ''; ?>"
-						href="<?php echo esc_url( $pix_toggle_url( 'category', $cat->slug ) ); ?>"
+						href="<?php echo esc_url( $pix_toggle_url( 'category', $cat['slug'] ) ); ?>"
 						data-filter-type="category"
-						data-filter-value="<?php echo esc_attr( $cat->slug ); ?>"
-						data-filter-label="<?php echo esc_attr( $cat->name ); ?>"
+						data-filter-value="<?php echo esc_attr( $cat['slug'] ); ?>"
+						data-filter-label="<?php echo esc_attr( $cat['name'] ); ?>"
 						aria-pressed="<?php echo $is_cur_cat ? 'true' : 'false'; ?>"
 					>
-						<?php echo esc_html( $cat->name ); ?>
+						<?php echo esc_html( $cat['name'] ); ?>
 					</a>
 				<?php endforeach; ?>
 			</div>
 		</nav>
 	<?php endif; ?>
 
-	<?php
-	$pix_series_terms = taxonomy_exists( 'pix_series' )
-		? get_terms(
-			array(
-				'taxonomy'   => 'pix_series',
-				'orderby'    => 'name',
-				'order'      => 'ASC',
-				'hide_empty' => true,
-			)
-		)
-		: array();
-	if ( ! empty( $pix_series_terms ) && ! is_wp_error( $pix_series_terms ) ) :
-		?>
+	<?php if ( ! empty( $pix_series_terms ) ) : ?>
 		<nav class="pix-filter-row" aria-label="<?php esc_attr_e( 'Series', 'pix-gallery' ); ?>">
 			<div class="pix-chip-group">
 				<span class="pix-chip-group-label"><?php esc_html_e( 'Series', 'pix-gallery' ); ?></span>
 				<?php foreach ( $pix_series_terms as $series_term ) : ?>
-					<?php $is_cur_series = in_array( $series_term->slug, $pix_active_series, true ); ?>
+					<?php $is_cur_series = in_array( $series_term['slug'], $pix_active_series, true ); ?>
 					<a
 						class="pix-chip <?php echo $is_cur_series ? 'is-active' : ''; ?>"
-						href="<?php echo esc_url( $pix_toggle_url( 'series', $series_term->slug ) ); ?>"
+						href="<?php echo esc_url( $pix_toggle_url( 'series', $series_term['slug'] ) ); ?>"
 						data-filter-type="series"
-						data-filter-value="<?php echo esc_attr( $series_term->slug ); ?>"
-						data-filter-label="<?php echo esc_attr( $series_term->name ); ?>"
+						data-filter-value="<?php echo esc_attr( $series_term['slug'] ); ?>"
+						data-filter-label="<?php echo esc_attr( $series_term['name'] ); ?>"
 						aria-pressed="<?php echo $is_cur_series ? 'true' : 'false'; ?>"
 					>
-						<?php echo esc_html( $series_term->name ); ?>
+						<?php echo esc_html( $series_term['name'] ); ?>
 					</a>
 				<?php endforeach; ?>
 			</div>
 		</nav>
 	<?php endif; ?>
 
-	<?php if ( ! empty( $pix_popular_tags ) && ! is_wp_error( $pix_popular_tags ) ) : ?>
+	<?php if ( ! empty( $pix_popular_tags ) ) : ?>
 		<nav class="pix-tag-ribbon" aria-label="<?php esc_attr_e( 'Popular tags', 'pix-gallery' ); ?>">
 			<?php foreach ( $pix_popular_tags as $tag ) : ?>
-				<?php $is_cur_tag = in_array( $tag->slug, $pix_active_tags, true ); ?>
+				<?php $is_cur_tag = in_array( $tag['slug'], $pix_active_tags, true ); ?>
 				<a
 					class="pix-tag-pill <?php echo $is_cur_tag ? 'is-active' : ''; ?>"
-					href="<?php echo esc_url( $pix_toggle_url( 'tag', $tag->slug ) ); ?>"
+					href="<?php echo esc_url( $pix_toggle_url( 'tag', $tag['slug'] ) ); ?>"
 					data-filter-type="tag"
-					data-filter-value="<?php echo esc_attr( $tag->slug ); ?>"
-					data-filter-label="<?php echo esc_attr( $tag->name ); ?>"
+					data-filter-value="<?php echo esc_attr( $tag['slug'] ); ?>"
+					data-filter-label="<?php echo esc_attr( $tag['name'] ); ?>"
 					aria-pressed="<?php echo $is_cur_tag ? 'true' : 'false'; ?>"
 				>
-					#<?php echo esc_html( $tag->name ); ?>
+					#<?php echo esc_html( $tag['name'] ); ?>
 				</a>
 			<?php endforeach; ?>
 		</nav>

@@ -187,6 +187,13 @@
 		var preloaded = Object.create(null);
 		var lastFocusedEl = null;
 
+		function resolveSlideBookmarked(slide) {
+			if (slide && window.pixBookmarks && typeof window.pixBookmarks.has === 'function') {
+				return window.pixBookmarks.has(slide.postId);
+			}
+			return Boolean(slide && slide.bookmarked);
+		}
+
 		function loadSlideshowPayload(payload) {
 			payload = payload || {};
 			ctx = payload.context || {};
@@ -213,6 +220,7 @@
 					var k = slideKey(item);
 					if (!seenKeys[k]) {
 						seenKeys[k] = true;
+						item.bookmarked = resolveSlideBookmarked(item);
 						slides.push(item);
 						order.push(slides.length - 1);
 					}
@@ -238,6 +246,26 @@
 		window.addEventListener('pix:gallery-updated', function (event) {
 			if (event && event.detail) {
 				loadSlideshowPayload(event.detail);
+			}
+		});
+
+		window.addEventListener('pix:bookmark-changed', function (event) {
+			if (!event || !event.detail) {
+				return;
+			}
+			var pid = parseInt(event.detail.postId, 10);
+			var saved = Boolean(event.detail.bookmarked);
+			if (!pid) {
+				return;
+			}
+			slides.forEach(function (s) {
+				if (s.postId === pid) {
+					s.bookmarked = saved;
+				}
+			});
+			var cur = getCurrentSlide();
+			if (cur && cur.postId === pid) {
+				updateBookmarkUI(saved);
 			}
 		});
 		if (elInterval) {
@@ -712,6 +740,7 @@
 				elFullres.href = slide.fullUrl || slide.src || '#';
 			}
 			renderBadges(slide);
+			slide.bookmarked = resolveSlideBookmarked(slide);
 			updateBookmarkUI(slide.bookmarked);
 			renderCounter();
 			applyBlurState(slide);
@@ -836,6 +865,7 @@
 					return;
 				}
 				seenKeys[k] = true;
+				item.bookmarked = resolveSlideBookmarked(item);
 				slides.push(item);
 				if (isSlideIncluded(item)) {
 					visibleAddedIndices.push(slides.length - 1);
@@ -1068,7 +1098,7 @@
 				return;
 			}
 			var postId = slide.postId;
-			var prev = Boolean(slide.bookmarked);
+			var prev = resolveSlideBookmarked(slide);
 			var next = !prev;
 
 			isBookmarkPending = true;
@@ -1078,7 +1108,11 @@
 				}
 			});
 			updateBookmarkUI(next);
-			syncPageBookmarkButtons(postId, next);
+			if (window.pixBookmarks && typeof window.pixBookmarks.set === 'function') {
+				window.pixBookmarks.set(postId, next);
+			} else {
+				syncPageBookmarkButtons(postId, next);
+			}
 
 			var headers = { 'Content-Type': 'application/json' };
 			if (cfg.nonce) {
@@ -1109,7 +1143,11 @@
 					if (current && current.postId === postId) {
 						updateBookmarkUI(confirmed);
 					}
-					syncPageBookmarkButtons(postId, confirmed);
+					if (window.pixBookmarks && typeof window.pixBookmarks.set === 'function') {
+						window.pixBookmarks.set(postId, confirmed);
+					} else {
+						syncPageBookmarkButtons(postId, confirmed);
+					}
 					showToast(confirmed ? 'Saved to Bookmarks' : 'Removed from Bookmarks', 1500);
 				})
 				.catch(function () {
@@ -1123,7 +1161,11 @@
 					if (current && current.postId === postId) {
 						updateBookmarkUI(prev);
 					}
-					syncPageBookmarkButtons(postId, prev);
+					if (window.pixBookmarks && typeof window.pixBookmarks.set === 'function') {
+						window.pixBookmarks.set(postId, prev);
+					} else {
+						syncPageBookmarkButtons(postId, prev);
+					}
 					showToast('Could not update bookmark', 1800);
 				});
 		}

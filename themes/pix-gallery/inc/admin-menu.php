@@ -249,6 +249,50 @@ function pix_theme_render_admin_overview_page(): void {
 					<a class="button" href="<?php echo esc_url( admin_url( 'options-reading.php' ) ); ?>"><?php esc_html_e( 'Reading Settings', 'pix-gallery' ); ?></a>
 				</div>
 			</div>
+
+			<?php
+			$cache_enabled    = function_exists( 'pix_theme_is_cache_enabled' ) && pix_theme_is_cache_enabled();
+			$cache_persistent = function_exists( 'pix_theme_is_persistent_object_cache' ) && pix_theme_is_persistent_object_cache();
+			$cache_gen        = function_exists( 'pix_theme_get_cache_generation' ) ? pix_theme_get_cache_generation() : 1;
+			$purge_url        = function_exists( 'pix_theme_get_purge_cache_url' ) ? pix_theme_get_purge_cache_url() : '';
+			?>
+			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
+				<h2 style="margin:0 0 6px;font-size:15px;">
+					<?php esc_html_e( 'Cache & Performance', 'pix-gallery' ); ?>
+					<?php if ( $cache_enabled ) : ?>
+						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#edfaef;color:#007017;border:1px solid #b8e6bf;">
+							<?php esc_html_e( 'Active', 'pix-gallery' ); ?>
+						</span>
+					<?php else : ?>
+						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#f0f0f1;color:#50575e;border:1px solid #c3c4c7;">
+							<?php esc_html_e( 'Disabled', 'pix-gallery' ); ?>
+						</span>
+					<?php endif; ?>
+				</h2>
+				<ul style="margin:8px 0 14px;padding-left:18px;color:#3c434a;line-height:1.8;">
+					<li>
+						<?php esc_html_e( 'Backend:', 'pix-gallery' ); ?>
+						<strong>
+							<?php
+							echo esc_html(
+								$cache_persistent
+									? __( 'Persistent Object Cache (Redis / Memcached)', 'pix-gallery' )
+									: __( 'In-Request + Browser ETag', 'pix-gallery' )
+							);
+							?>
+						</strong>
+					</li>
+					<li>
+						<?php esc_html_e( 'Cache generation:', 'pix-gallery' ); ?>
+						<strong>#<?php echo esc_html( (string) $cache_gen ); ?></strong>
+					</li>
+				</ul>
+				<?php if ( '' !== $purge_url ) : ?>
+					<a class="button button-secondary" href="<?php echo esc_url( $purge_url ); ?>">
+						<?php esc_html_e( 'Purge Pix Cache', 'pix-gallery' ); ?>
+					</a>
+				<?php endif; ?>
+			</div>
 		</div>
 	</div>
 	<?php

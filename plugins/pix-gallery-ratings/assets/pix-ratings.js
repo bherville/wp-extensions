@@ -117,6 +117,54 @@
 		}
 	}
 
+	var savedMap = Object.create(null);
+	if (window.pixRatingsData && Array.isArray(window.pixRatingsData.bookmarkedIds)) {
+		window.pixRatingsData.bookmarkedIds.forEach(function (rawId) {
+			var parsed = parseInt(rawId, 10);
+			if (parsed > 0) {
+				savedMap[String(parsed)] = true;
+			}
+		});
+	}
+
+	function hydrateBookmarks(root) {
+		var scope = root && typeof root.querySelectorAll === 'function' ? root : document;
+		var btns = scope.querySelectorAll('.pix-bookmark-btn[data-pix-bookmark-post]');
+		btns.forEach(function (btn) {
+			var pid = parseInt(btn.getAttribute('data-pix-bookmark-post'), 10);
+			if (pid > 0) {
+				setBookmarkButtonState(btn, Boolean(savedMap[String(pid)]));
+			}
+		});
+	}
+
+	window.pixBookmarks = {
+		has: function (postId) {
+			var pid = parseInt(postId, 10);
+			return pid > 0 ? Boolean(savedMap[String(pid)]) : false;
+		},
+		set: function (postId, isSaved) {
+			var pid = parseInt(postId, 10);
+			if (!pid) {
+				return;
+			}
+			var saved = Boolean(isSaved);
+			if (saved) {
+				savedMap[String(pid)] = true;
+			} else {
+				delete savedMap[String(pid)];
+			}
+			var matching = document.querySelectorAll('.pix-bookmark-btn[data-pix-bookmark-post="' + pid + '"]');
+			matching.forEach(function (el) {
+				setBookmarkButtonState(el, saved);
+			});
+			window.dispatchEvent(new CustomEvent('pix:bookmark-changed', {
+				detail: { postId: pid, bookmarked: saved }
+			}));
+		},
+		hydrate: hydrateBookmarks
+	};
+
 	function handleBookmarkToggle(btn) {
 		var cfg = window.pixRatingsData || {};
 		if (!cfg.isLoggedIn || !cfg.toggleUrl) {
@@ -134,14 +182,14 @@
 			return;
 		}
 
-		var wasSaved = btn.classList.contains('is-bookmarked');
+		var wasSaved = window.pixBookmarks.has(postId) || btn.classList.contains('is-bookmarked');
 		var nextSaved = !wasSaved;
 		var matching = document.querySelectorAll('.pix-bookmark-btn[data-pix-bookmark-post="' + postId + '"]');
 
 		matching.forEach(function (el) {
 			el.disabled = true;
-			setBookmarkButtonState(el, nextSaved);
 		});
+		window.pixBookmarks.set(postId, nextSaved);
 
 		fetch(cfg.toggleUrl, {
 			method: 'POST',
@@ -160,10 +208,11 @@
 			})
 			.then(function (data) {
 				var confirmed = Boolean(data && data.bookmarked);
+				matching = document.querySelectorAll('.pix-bookmark-btn[data-pix-bookmark-post="' + postId + '"]');
 				matching.forEach(function (el) {
 					el.disabled = false;
-					setBookmarkButtonState(el, confirmed);
 				});
+				window.pixBookmarks.set(postId, confirmed);
 
 				if (!confirmed) {
 					var bmPage = btn.closest('[data-pix-bookmarks-page="1"]');
@@ -187,10 +236,11 @@
 				}
 			})
 			.catch(function () {
+				matching = document.querySelectorAll('.pix-bookmark-btn[data-pix-bookmark-post="' + postId + '"]');
 				matching.forEach(function (el) {
 					el.disabled = false;
-					setBookmarkButtonState(el, wasSaved);
 				});
+				window.pixBookmarks.set(postId, wasSaved);
 			});
 	}
 
@@ -284,7 +334,14 @@
 		syncSelectedStyles();
 	}
 
+	hydrateBookmarks(document);
+
+	window.addEventListener('pix:gallery-rendered', function () {
+		hydrateBookmarks(document);
+	});
+
 	document.addEventListener('DOMContentLoaded', function () {
+		hydrateBookmarks(document);
 		document.querySelectorAll('[data-pix-prefs-form]').forEach(initPrefsForm);
 	});
 })();
