@@ -3,7 +3,7 @@ Theme Name: Pix Gallery
 Theme URI: https://github.com/bherville/wp-extensions
 Author: Bherville
 Description: A fast, dense, Pixiv-inspired WordPress gallery theme built for AI and digital artwork with age-rating badges, AI origin filters, dark mode, blur-overlay support, and a built-in lightbox.
-Version: 1.13.1
+Version: 1.14.0
 Requires at least: 6.2
 Requires PHP: 8.0
 Update URI: https://github.com/bherville/wp-extensions
@@ -3031,4 +3031,204 @@ a {
 		padding: 0 10px;
 		font-size: 11px;
 	}
+}
+
+/* ---- Load more pagination & Single Quick Edit Drawer ---- */
+.pix-load-more {
+	display: flex;
+	justify-content: center;
+	margin: 26px 0 8px;
+}
+
+.pix-load-more-btn {
+	min-width: 180px;
+}
+
+.pix-stage-mod-actions {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(120px, 1fr));
+	gap: 8px;
+}
+
+.pix-edit-stage-btn {
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	gap: 7px;
+	width: 100%;
+	padding: 9px 16px;
+	border-radius: 999px;
+	border: 1px solid var(--pix-border);
+	background: var(--pix-surface-alt);
+	color: var(--pix-ink);
+	font-family: inherit;
+	font-size: 13px;
+	font-weight: 700;
+	line-height: 1;
+	cursor: pointer;
+	transition: background 0.15s ease, border-color 0.15s ease, color 0.15s ease;
+}
+
+.pix-edit-stage-btn:hover,
+.pix-edit-stage-btn:focus-visible {
+	border-color: var(--pix-accent);
+	color: var(--pix-accent);
+	outline: none;
+}
+
+body.pix-qe-open {
+	overflow: hidden;
+}
+
+.pix-qe-overlay[hidden] {
+	display: none;
+}
+
+.pix-qe-overlay {
+	position: fixed;
+	inset: 0;
+	z-index: 100050;
+	background: rgba(10, 12, 18, 0.65);
+	backdrop-filter: blur(4px);
+	-webkit-backdrop-filter: blur(4px);
+	display: flex;
+	justify-content: flex-end;
+}
+
+.pix-qe-panel {
+	width: min(460px, 100vw);
+	height: 100%;
+	background: var(--pix-surface);
+	color: var(--pix-ink);
+	border-left: 1px solid var(--pix-border);
+	box-shadow: -12px 0 36px rgba(0, 0, 0, 0.35);
+	display: flex;
+	flex-direction: column;
+}
+
+.pix-qe-head {
+	display: flex;
+	align-items: center;
+	justify-content: space-between;
+	padding: 16px 20px;
+	border-bottom: 1px solid var(--pix-border);
+}
+
+.pix-qe-title {
+	margin: 0;
+	font-size: 16px;
+	font-weight: 700;
+}
+
+.pix-qe-close {
+	width: 32px;
+	height: 32px;
+	border-radius: 50%;
+	border: 1px solid var(--pix-border);
+	background: var(--pix-surface-alt);
+	color: var(--pix-ink);
+	font-size: 20px;
+	line-height: 1;
+	cursor: pointer;
+}
+
+.pix-qe-body {
+	flex: 1;
+	overflow-y: auto;
+	padding: 18px 20px;
+	display: flex;
+	flex-direction: column;
+	gap: 16px;
+}
+
+.pix-qe-field {
+	display: flex;
+	flex-direction: column;
+	gap: 6px;
+}
+
+.pix-qe-label {
+	font-size: 12px;
+	font-weight: 700;
+	text-transform: uppercase;
+	letter-spacing: 0.04em;
+	color: var(--pix-muted);
+}
+
+.pix-qe-input {
+	width: 100%;
+	box-sizing: border-box;
+	padding: 9px 12px;
+	border-radius: 8px;
+	border: 1px solid var(--pix-border);
+	background: var(--pix-surface-alt);
+	color: var(--pix-ink);
+	font-family: inherit;
+	font-size: 14px;
+}
+
+.pix-qe-input:focus {
+	outline: none;
+	border-color: var(--pix-accent);
+}
+
+.pix-qe-chips {
+	display: flex;
+	flex-wrap: wrap;
+	gap: 6px;
+}
+
+.pix-qe-chip {
+	padding: 6px 12px;
+	border-radius: 999px;
+	border: 1px solid var(--pix-border);
+	background: var(--pix-chip-bg);
+	color: var(--pix-chip-ink);
+	font-family: inherit;
+	font-size: 12px;
+	font-weight: 600;
+	cursor: pointer;
+	transition: background 0.14s ease, border-color 0.14s ease, color 0.14s ease;
+}
+
+.pix-qe-chip.is-active {
+	background: var(--pix-accent);
+	border-color: var(--pix-accent);
+	color: #fff;
+}
+
+.pix-qe-check {
+	display: flex;
+	align-items: center;
+	gap: 8px;
+	font-size: 13px;
+	font-weight: 600;
+	cursor: pointer;
+}
+
+.pix-qe-foot {
+	padding: 14px 20px;
+	border-top: 1px solid var(--pix-border);
+	background: var(--pix-surface);
+	display: flex;
+	flex-direction: column;
+	gap: 10px;
+}
+
+.pix-qe-status {
+	font-size: 12px;
+	color: var(--pix-muted);
+	min-height: 16px;
+}
+
+.pix-qe-status.is-error {
+	color: #e11d48;
+	font-weight: 600;
+}
+
+.pix-qe-actions {
+	display: flex;
+	flex-wrap: wrap;
+	justify-content: flex-end;
+	gap: 8px;
 }

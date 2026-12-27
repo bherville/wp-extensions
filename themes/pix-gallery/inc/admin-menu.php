@@ -18,6 +18,14 @@ function pix_theme_get_default_mode(): string {
 }
 
 /**
+ * Return the gallery pagination style: 'numbered', 'loadmore' (button) or 'infinite' (auto-load on scroll).
+ */
+function pix_theme_get_pagination_mode(): string {
+	$mode = sanitize_key( (string) get_option( 'pix_theme_pagination_mode', 'numbered' ) );
+	return in_array( $mode, array( 'numbered', 'loadmore', 'infinite' ), true ) ? $mode : 'numbered';
+}
+
+/**
  * Return whether the fullscreen Slideshow View is enabled site-wide.
  */
 function pix_theme_is_slideshow_enabled(): bool {
@@ -61,6 +69,19 @@ function pix_theme_register_settings(): void {
 			'sanitize_callback' => static function ( $value ): string {
 				$clean = sanitize_key( (string) $value );
 				return in_array( $clean, array( 'system', 'light', 'dark' ), true ) ? $clean : 'system';
+			},
+		)
+	);
+
+	register_setting(
+		'pix_theme_settings_group',
+		'pix_theme_pagination_mode',
+		array(
+			'type'              => 'string',
+			'default'           => 'numbered',
+			'sanitize_callback' => static function ( $value ): string {
+				$clean = sanitize_key( (string) $value );
+				return in_array( $clean, array( 'numbered', 'loadmore', 'infinite' ), true ) ? $clean : 'numbered';
 			},
 		)
 	);
@@ -371,6 +392,22 @@ function pix_theme_render_settings_page(): void {
 						</select>
 						<p class="description">
 							<?php esc_html_e( 'Initial theme appearance for visitors before they pick a mode in the header switcher.', 'pix-gallery' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_theme_pagination_mode"><?php esc_html_e( 'Gallery Pagination', 'pix-gallery' ); ?></label>
+					</th>
+					<td>
+						<?php $pix_pagination_mode = pix_theme_get_pagination_mode(); ?>
+						<select name="pix_theme_pagination_mode" id="pix_theme_pagination_mode">
+							<option value="numbered" <?php selected( $pix_pagination_mode, 'numbered' ); ?>><?php esc_html_e( 'Numbered pages', 'pix-gallery' ); ?></option>
+							<option value="loadmore" <?php selected( $pix_pagination_mode, 'loadmore' ); ?>><?php esc_html_e( '"Load more" button', 'pix-gallery' ); ?></option>
+							<option value="infinite" <?php selected( $pix_pagination_mode, 'infinite' ); ?>><?php esc_html_e( 'Infinite scroll', 'pix-gallery' ); ?></option>
+						</select>
+						<p class="description">
+							<?php esc_html_e( 'How additional artworks load on the gallery grid. Numbered links remain available to visitors without JavaScript.', 'pix-gallery' ); ?>
 						</p>
 					</td>
 				</tr>

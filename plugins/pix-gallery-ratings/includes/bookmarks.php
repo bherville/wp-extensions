@@ -193,6 +193,7 @@ function pix_rest_toggle_bookmark( WP_REST_Request $request ) {
 	}
 
 	update_user_meta( $user_id, 'pix_bookmarked_posts', $bookmarks );
+	pix_adjust_bookmark_count( $post_id, $now_bookmarked ? 1 : -1 );
 
 	return rest_ensure_response(
 		array(
@@ -202,6 +203,51 @@ function pix_rest_toggle_bookmark( WP_REST_Request $request ) {
 		)
 	);
 }
+
+/**
+ * Maintain a per-post bookmark counter used by the "Most bookmarked" sort.
+ */
+function pix_adjust_bookmark_count( int $post_id, int $delta ): void {
+	$current = max( 0, (int) get_post_meta( $post_id, 'pix_bookmark_count', true ) );
+	$next    = max( 0, $current + $delta );
+	update_post_meta( $post_id, 'pix_bookmark_count', $next );
+}
+
+/**
+ * One-time backfill of pix_bookmark_count from every user's saved bookmarks.
+ */
+function pix_maybe_rebuild_bookmark_counts(): void {
+	if ( '1' === (string) get_option( 'pix_bookmark_counts_built', '' ) ) {
+		return;
+	}
+
+	$counts  = array();
+	$user_ids = get_users(
+		array(
+			'meta_key'     => 'pix_bookmarked_posts',
+			'meta_compare' => 'EXISTS',
+			'fields'       => 'ID',
+			'number'       => 5000,
+		)
+	);
+
+	foreach ( $user_ids as $uid ) {
+		foreach ( pix_get_user_bookmarks( (int) $uid ) as $bookmarked_id ) {
+			$bookmarked_id            = (int) $bookmarked_id;
+			$counts[ $bookmarked_id ] = ( $counts[ $bookmarked_id ] ?? 0 ) + 1;
+		}
+	}
+
+	foreach ( $counts as $bookmarked_id => $count ) {
+		if ( 'post' === get_post_type( $bookmarked_id ) ) {
+			update_post_meta( $bookmarked_id, 'pix_bookmark_count', $count );
+		}
+	}
+
+	update_option( 'pix_bookmark_counts_built', '1', false );
+}
+add_action( 'admin_init', 'pix_maybe_rebuild_bookmark_counts' );
+add_action( 'rest_api_init', 'pix_maybe_rebuild_bookmark_counts' );
 
 /**
  * Shortcode [pix_bookmarks] rendering the signed-in user's saved artworks.

@@ -753,6 +753,7 @@ function pix_render_settings_page(): void {
 						</p>
 					</td>
 				</tr>
+				<?php do_action( 'pix_ratings_settings_rows' ); ?>
 			</table>
 			<?php submit_button(); ?>
 		</form>

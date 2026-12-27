@@ -54,7 +54,8 @@
 		function normalizeState(raw) {
 			raw = raw || {};
 			var sortVal = String(raw.sort || 'newest');
-			if (sortVal !== 'newest' && sortVal !== 'oldest' && sortVal !== 'title') {
+			var validSorts = cfg.sortLabels && typeof cfg.sortLabels === 'object' ? Object.keys(cfg.sortLabels) : ['newest', 'oldest', 'title'];
+			if (validSorts.indexOf(sortVal) === -1) {
 				sortVal = 'newest';
 			}
 			return {
@@ -374,7 +375,8 @@
 				pills.push({ key: 'date', value: '', text: dateStr });
 			}
 			if (state.sort && state.sort !== 'newest') {
-				pills.push({ key: 'sort', value: '', text: state.sort === 'oldest' ? 'Oldest' : 'Title A–Z' });
+				var sortText = (cfg.sortLabels && cfg.sortLabels[state.sort]) || (state.sort === 'oldest' ? 'Oldest' : 'Title A–Z');
+				pills.push({ key: 'sort', value: '', text: sortText });
 			}
 
 			pills.forEach(function (pill) {
@@ -478,6 +480,122 @@
 			}
 		}
 
+		// ---- "Load more" / infinite scroll pagination (theme setting) ----
+		var paginationMode = String(cfg.paginationMode || 'numbered');
+		var totalPages = Math.max(1, parseInt(cfg.totalPages, 10) || 1);
+		var loadedPage = state.paged;
+		var loadingMore = false;
+		var elMore = null;
+		var moreObserver = null;
+
+		function teardownLoadMore() {
+			if (moreObserver) {
+				moreObserver.disconnect();
+				moreObserver = null;
+			}
+			if (elMore && elMore.parentNode) {
+				elMore.parentNode.removeChild(elMore);
+			}
+			elMore = null;
+		}
+
+		function loadMore() {
+			if (loadingMore || loadedPage >= totalPages || !elMore) {
+				return;
+			}
+			var btn = elMore.querySelector('button');
+			loadingMore = true;
+			if (btn) {
+				btn.disabled = true;
+				btn.textContent = 'Loading…';
+			}
+			var next = cloneState(state);
+			next.paged = loadedPage + 1;
+			var headers = {};
+			if (cfg.nonce) {
+				headers['X-WP-Nonce'] = cfg.nonce;
+			}
+			fetch(buildRestUrl(next), { method: 'GET', credentials: 'same-origin', headers: headers })
+				.then(function (resp) {
+					if (!resp.ok) {
+						throw new Error('HTTP ' + resp.status);
+					}
+					return resp.json();
+				})
+				.then(function (data) {
+					var tmp = document.createElement('div');
+					tmp.innerHTML = typeof data.gridHtml === 'string' ? data.gridHtml : '';
+					var newGrid = tmp.querySelector('.pix-grid');
+					var grid = elResults.querySelector('.pix-grid');
+					if (newGrid && grid) {
+						Array.prototype.slice.call(newGrid.children).forEach(function (card, idx) {
+							card.classList.add('pix-card-enter');
+							card.style.animationDelay = (idx < 12 ? idx * 22 : 0) + 'ms';
+							grid.appendChild(card);
+						});
+						if (window.pixBookmarks && typeof window.pixBookmarks.hydrate === 'function') {
+							window.pixBookmarks.hydrate(grid);
+						}
+					}
+					loadedPage = next.paged;
+					totalPages = Math.max(1, parseInt(data.totalPages, 10) || totalPages);
+					loadingMore = false;
+					if (loadedPage >= totalPages) {
+						teardownLoadMore();
+					} else if (btn) {
+						btn.disabled = false;
+						btn.textContent = 'Load more';
+						if (moreObserver && elMore) {
+							moreObserver.unobserve(elMore);
+							moreObserver.observe(elMore);
+						}
+					}
+					window.dispatchEvent(new CustomEvent('pix:gallery-rendered'));
+				})
+				.catch(function () {
+					loadingMore = false;
+					if (btn) {
+						btn.disabled = false;
+						btn.textContent = 'Load more';
+					}
+				});
+		}
+
+		function setupLoadMore() {
+			teardownLoadMore();
+			if (paginationMode === 'numbered' || isRestricted) {
+				return;
+			}
+			var grid = elResults.querySelector('.pix-grid');
+			var nav = elResults.querySelector('.pix-pagination');
+			if (!grid || !nav) {
+				return;
+			}
+			nav.style.display = 'none';
+			loadedPage = state.paged;
+			if (loadedPage >= totalPages) {
+				return;
+			}
+			elMore = document.createElement('div');
+			elMore.className = 'pix-load-more';
+			var btn = document.createElement('button');
+			btn.type = 'button';
+			btn.className = 'pix-btn pix-btn-secondary pix-load-more-btn';
+			btn.textContent = 'Load more';
+			btn.addEventListener('click', loadMore);
+			elMore.appendChild(btn);
+			nav.parentNode.insertBefore(elMore, nav);
+
+			if (paginationMode === 'infinite' && 'IntersectionObserver' in window) {
+				moreObserver = new IntersectionObserver(function (entries) {
+					if (entries.some(function (e) { return e.isIntersecting; })) {
+						loadMore();
+					}
+				}, { rootMargin: '600px 0px' });
+				moreObserver.observe(elMore);
+			}
+		}
+
 		function applyResponse(data, opts) {
 			opts = opts || {};
 			if (data.filters) {
@@ -487,6 +605,7 @@
 				mergeServerLabels(data.labels);
 			}
 			totalPosts = Math.max(0, parseInt(data.totalPosts, 10) || 0);
+			totalPages = Math.max(1, parseInt(data.totalPages, 10) || 1);
 			isRestricted = Boolean(data.isRestricted);
 
 			if (elArchiveHeader && typeof data.archiveHeaderHtml === 'string') {
@@ -520,6 +639,7 @@
 				scrollToFilterBar();
 			}
 
+			setupLoadMore();
 			window.dispatchEvent(new CustomEvent('pix:gallery-rendered'));
 		}
 
@@ -529,7 +649,8 @@
 			syncFilterBarUI();
 
 			var key = stateCacheKey(state);
-			if (cache.has(key) && !opts.skipCache) {
+			var cacheable = state.sort !== 'random';
+			if (cacheable && cache.has(key) && !opts.skipCache) {
 				if (activeController) {
 					activeController.abort();
 					activeController = null;
@@ -577,7 +698,9 @@
 					if (data && data.cacheGeneration) {
 						cacheScope = String(data.cacheGeneration) + ':' + String(cfg.viewerBucket || 'anon');
 					}
-					setCache(key, data);
+					if (cacheable) {
+						setCache(key, data);
+					}
 					applyResponse(data, opts);
 				})
 				.catch(function (err) {
@@ -947,6 +1070,7 @@
 		restoreSessionCache();
 		seedLabelsFromDom();
 		syncFilterBarUI();
+		setupLoadMore();
 		if (window.history && typeof window.history.replaceState === 'function') {
 			window.history.replaceState({ pixFilters: cloneState(state), pixLabels: cloneLabels(labels) }, '', window.location.href);
 		}

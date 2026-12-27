@@ -258,7 +258,12 @@ function pix_filter_front_end_queries( WP_Query $query ): void {
 	// Optional sort parameter for main listing queries.
 	if ( $query->is_main_query() && ! $is_feed && isset( $_GET['sort'] ) ) {
 		$sort = sanitize_key( wp_unslash( $_GET['sort'] ) );
-		if ( 'oldest' === $sort ) {
+		if ( function_exists( 'pix_theme_apply_sort_args' ) && function_exists( 'pix_theme_valid_sorts' ) && in_array( $sort, pix_theme_valid_sorts(), true ) ) {
+			// Pix Gallery theme provides the full sort set (random, most bookmarked, ...).
+			foreach ( pix_theme_apply_sort_args( array(), $sort ) as $var => $value ) {
+				$query->set( $var, $value );
+			}
+		} elseif ( 'oldest' === $sort ) {
 			$query->set( 'orderby', 'date' );
 			$query->set( 'order', 'ASC' );
 		} elseif ( 'title' === $sort ) {

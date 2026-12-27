@@ -905,6 +905,7 @@ function pix_cache_on_option_change( string $option ): void {
 		'pix_ratings_version',
 		'pix_ratings_flush_rewrite',
 		'pix_roles_seeded_version',
+		'pix_bookmark_counts_built',
 	);
 
 	if ( 'posts_per_page' === $option || ( str_starts_with( $option, 'pix_' ) && ! in_array( $option, $ignored, true ) ) ) {

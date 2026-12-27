@@ -1,5 +1,22 @@
 # pix-gallery-ratings
 
+## 1.13.0
+
+### Minor Changes
+
+- **REST & Feed Hardening** (`includes/rest-guard.php`):
+  - Restrict `/wp/v2/media` and `/wp/v2/media/<id>` so non-moderators only see attachments associated with viewable, published posts (via `post_parent`, `_thumbnail_id`, or post content) plus public site branding assets.
+  - Enforce rating ceilings on `/wp/v2/search`, `/wp/v2/comments`, `/comments/feed/`, Recent Comments widget, and `/wp/v2/age_ratings` term counts.
+  - Disable guest `/wp/v2/users` enumeration and the users XML sitemap (filterable via `pix_restrict_guest_user_enumeration` / `PIX_ALLOW_GUEST_USER_ENUMERATION`), and auto-link `_thumbnail_id` attachments to their parent post.
+- **WebP Intermediate Sub-Sizes & Backfill Tool** (`includes/image-optimization.php`):
+  - Convert intermediate generated sizes (`pix-card`, `pix-stage`, `thumbnail`, `medium`, `large`) to WebP via WordPress core `image_editor_output_format` while keeping original full-res uploads untouched and lossless, with an admin toggle in **Ratings & Content** (`PIX_WEBP_SUBSIZES` override) and batched regeneration button compatible with media offloaders.
+- **True Prompt, Model & Tag Search** (`includes/search.php`, `includes/generation-meta.php`):
+  - Extend front-end search (`?s=`) to match `post_tag`, `category`, `pix_series`, `pix_gen_model`, and `pix_gen_prompt` (strictly honoring `pix_gen_show_prompt`, including fixing `pix_is_prompt_visible()` boolean `false` storage checks).
+- **Per-Request AI Provider Memoization** (`includes/ai-reclassify.php`):
+  - Memoize `pix_get_registered_ai_providers()` per request to eliminate redundant AI provider probes.
+- **Bookmark Popularity Counters** (`includes/bookmarks.php`):
+  - Track `pix_bookmark_count` per post (with one-time backfill) to power **Most bookmarked** sorting.
+
 ## 1.12.1
 
 ### Patch Changes

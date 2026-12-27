@@ -41,8 +41,16 @@ function pix_get_ai_provider_friendly_label( string $provider_id, string $fallba
  * @return array<int, array{id: string, name: string, label: string, configured: bool, supported: bool}>
  */
 function pix_get_registered_ai_providers(): array {
+	// Provider discovery pings every configured provider; memoize per request.
+	static $memo = null;
+	if ( null !== $memo ) {
+		return $memo;
+	}
+
+	$memo = array();
+
 	if ( ! function_exists( 'wp_ai_client_prompt' ) || ! class_exists( '\WordPress\AiClient\AiClient' ) ) {
-		return array();
+		return $memo;
 	}
 
 	$providers = array();
@@ -89,10 +97,12 @@ function pix_get_registered_ai_providers(): array {
 			);
 		}
 	} catch ( \Throwable $e ) {
-		return array();
+		return $memo;
 	}
 
-	return $providers;
+	$memo = $providers;
+
+	return $memo;
 }
 
 /**

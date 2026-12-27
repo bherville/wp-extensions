@@ -34,6 +34,82 @@ function pix_theme_sanitize_term_filter( $raw ): string {
 }
 
 /**
+ * Sort modes available in the filter bar (value => label). "popular" needs the companion ratings plugin.
+ *
+ * @return array<string, string>
+ */
+function pix_theme_get_sort_options(): array {
+	$options = array(
+		'newest' => __( 'Newest', 'pix-gallery' ),
+		'oldest' => __( 'Oldest', 'pix-gallery' ),
+		'title'  => __( 'Title A–Z', 'pix-gallery' ),
+		'random' => __( 'Random', 'pix-gallery' ),
+	);
+
+	if ( function_exists( 'pix_get_user_bookmarks' ) ) {
+		$options['popular'] = __( 'Most bookmarked', 'pix-gallery' );
+	}
+
+	return $options;
+}
+
+/**
+ * Valid sort slugs.
+ *
+ * @return array<int, string>
+ */
+function pix_theme_valid_sorts(): array {
+	return array_keys( pix_theme_get_sort_options() );
+}
+
+/**
+ * Seed for "random" ordering. Stable for a short window so pagination, slideshow batches and caches
+ * agree on the same shuffle, then rotates automatically. Filter `pix_theme_random_seed_window` (seconds).
+ */
+function pix_theme_get_random_seed(): int {
+	$window = max( 60, (int) apply_filters( 'pix_theme_random_seed_window', 600 ) );
+
+	return (int) floor( time() / $window );
+}
+
+/**
+ * Apply ordering for a sort slug to WP_Query args.
+ *
+ * @param array<string, mixed> $args Query args.
+ * @return array<string, mixed>
+ */
+function pix_theme_apply_sort_args( array $args, string $sort ): array {
+	if ( 'random' === $sort ) {
+		$args['orderby'] = 'RAND(' . pix_theme_get_random_seed() . ')';
+		unset( $args['order'] );
+	} elseif ( 'popular' === $sort ) {
+		// Posts without a counter (never bookmarked) sort last via the OR/NOT EXISTS pattern.
+		$args['meta_query'] = array(
+			'relation'      => 'OR',
+			'pix_bm_exists' => array(
+				'key'     => 'pix_bookmark_count',
+				'type'    => 'NUMERIC',
+				'compare' => 'EXISTS',
+			),
+			'pix_bm_missing' => array(
+				'key'     => 'pix_bookmark_count',
+				'compare' => 'NOT EXISTS',
+			),
+		);
+		$args['orderby']    = array(
+			'pix_bm_exists' => 'DESC',
+			'date'          => 'DESC',
+		);
+		unset( $args['order'] );
+	} else {
+		$args['orderby'] = 'title' === $sort ? 'title' : 'date';
+		$args['order']   = ( 'oldest' === $sort || 'title' === $sort ) ? 'ASC' : 'DESC';
+	}
+
+	return $args;
+}
+
+/**
  * Parse an array or comma-separated string into a deduplicated list of sanitized filter values.
  *
  * @param mixed $raw      Raw string or array.
@@ -104,7 +180,7 @@ function pix_theme_get_current_filter_state(): array {
 	}
 
 	$sort = isset( $_GET['sort'] ) ? sanitize_key( wp_unslash( $_GET['sort'] ) ) : 'newest';
-	if ( ! in_array( $sort, array( 'newest', 'oldest', 'title' ), true ) ) {
+	if ( ! in_array( $sort, pix_theme_valid_sorts(), true ) ) {
 		$sort = 'newest';
 	}
 
@@ -333,11 +409,10 @@ function pix_theme_build_filter_summary( array $filters ): string {
 		}
 	}
 
-	$sort = (string) ( $filters['sort'] ?? 'newest' );
-	if ( 'oldest' === $sort ) {
-		$parts[] = __( 'Oldest', 'pix-gallery' );
-	} elseif ( 'title' === $sort ) {
-		$parts[] = __( 'Title A–Z', 'pix-gallery' );
+	$sort      = (string) ( $filters['sort'] ?? 'newest' );
+	$sort_opts = pix_theme_get_sort_options();
+	if ( 'newest' !== $sort && isset( $sort_opts[ $sort ] ) ) {
+		$parts[] = $sort_opts[ $sort ];
 	}
 
 	if ( empty( $parts ) ) {
@@ -487,13 +562,14 @@ function pix_theme_build_gallery_query_args( array $filters, int $per_page, int 
 		}
 	}
 
-	$query_args = array(
-		'post_type'           => 'post',
-		'post_status'         => 'publish',
-		'ignore_sticky_posts' => true,
-		'posts_per_page'      => max( 1, $per_page ),
-		'orderby'             => 'title' === $sort ? 'title' : 'date',
-		'order'               => ( 'oldest' === $sort || 'title' === $sort ) ? 'ASC' : 'DESC',
+	$query_args = pix_theme_apply_sort_args(
+		array(
+			'post_type'           => 'post',
+			'post_status'         => 'publish',
+			'ignore_sticky_posts' => true,
+			'posts_per_page'      => max( 1, $per_page ),
+		),
+		$sort
 	);
 
 	if ( null !== $offset ) {
@@ -905,7 +981,7 @@ function pix_theme_register_gallery_rest_route(): void {
 					'default'           => 'newest',
 					'sanitize_callback' => static function ( $val ): string {
 						$key = sanitize_key( (string) $val );
-						return in_array( $key, array( 'newest', 'oldest', 'title' ), true ) ? $key : 'newest';
+						return in_array( $key, pix_theme_valid_sorts(), true ) ? $key : 'newest';
 					},
 				),
 				'category' => array(
@@ -972,7 +1048,7 @@ function pix_theme_get_gallery_view_bundle( array $filters, ?WP_Query $existing_
 	$canonical = array(
 		'origin'   => pix_theme_parse_filter_list( $filters['origin'] ?? array(), true ),
 		'rating'   => pix_theme_parse_filter_list( $filters['rating'] ?? array(), true ),
-		'sort'     => in_array( sanitize_key( (string) ( $filters['sort'] ?? 'newest' ) ), array( 'newest', 'oldest', 'title' ), true ) ? sanitize_key( (string) ( $filters['sort'] ?? 'newest' ) ) : 'newest',
+		'sort'     => in_array( sanitize_key( (string) ( $filters['sort'] ?? 'newest' ) ), pix_theme_valid_sorts(), true ) ? sanitize_key( (string) ( $filters['sort'] ?? 'newest' ) ) : 'newest',
 		'category' => pix_theme_parse_filter_list( $filters['category'] ?? array(), false ),
 		'tag'      => pix_theme_parse_filter_list( $filters['tag'] ?? array(), false ),
 		'series'   => pix_theme_parse_filter_list( $filters['series'] ?? array(), false ),
@@ -983,6 +1059,10 @@ function pix_theme_get_gallery_view_bundle( array $filters, ?WP_Query $existing_
 		'day'      => absint( $filters['day'] ?? 0 ),
 		'paged'    => max( 1, absint( $filters['paged'] ?? 1 ) ),
 	);
+	// Random order rotates with the seed window; keep it in the cache key (and echoed filters) so entries never go stale.
+	if ( 'random' === $canonical['sort'] ) {
+		$canonical['seed'] = pix_theme_get_random_seed();
+	}
 
 	$t0         = microtime( true );
 	$bucket     = function_exists( 'pix_theme_get_viewer_cache_bucket' ) ? pix_theme_get_viewer_cache_bucket() : 'default';

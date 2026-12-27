@@ -62,6 +62,20 @@ function pix_register_generation_meta(): void {
 add_action( 'init', 'pix_register_generation_meta' );
 
 /**
+ * Whether the post's generation details (prompt, model, params) may be shown publicly.
+ *
+ * A missing flag means "show" (default); a stored empty/false value means the author explicitly hid it.
+ * (WordPress stores boolean false as an empty string, so existence must be checked rather than emptiness.)
+ */
+function pix_is_prompt_visible( int $post_id ): bool {
+	if ( ! metadata_exists( 'post', $post_id, 'pix_gen_show_prompt' ) ) {
+		return true;
+	}
+
+	return rest_sanitize_boolean( get_post_meta( $post_id, 'pix_gen_show_prompt', true ) );
+}
+
+/**
  * Parse a generation parameters string into clean label/value chips.
  *
  * @param string $params Raw parameters string (comma or pipe delimited).
@@ -108,8 +122,7 @@ function pix_parse_gen_param_chips( string $params ): array {
  * }|null
  */
 function pix_get_generation_meta( int $post_id, bool $ignore_visibility = false ): ?array {
-	$raw_show = get_post_meta( $post_id, 'pix_gen_show_prompt', true );
-	$show     = ( '' === $raw_show ) ? true : rest_sanitize_boolean( $raw_show );
+	$show = pix_is_prompt_visible( $post_id );
 
 	if ( ! $ignore_visibility && ! $show ) {
 		return null;
@@ -157,8 +170,7 @@ add_action( 'add_meta_boxes', 'pix_add_generation_meta_box' );
 function pix_render_generation_meta_box( WP_Post $post ): void {
 	wp_nonce_field( 'pix_save_gen_meta', 'pix_gen_meta_nonce' );
 
-	$raw_show        = get_post_meta( $post->ID, 'pix_gen_show_prompt', true );
-	$show            = ( '' === $raw_show ) ? true : rest_sanitize_boolean( $raw_show );
+	$show            = pix_is_prompt_visible( (int) $post->ID );
 	$generator       = (string) get_post_meta( $post->ID, 'pix_gen_generator', true );
 	$model           = (string) get_post_meta( $post->ID, 'pix_gen_model', true );
 	$prompt          = (string) get_post_meta( $post->ID, 'pix_gen_prompt', true );

@@ -185,9 +185,9 @@ $pix_origin_form_val = implode(
 				<?php endif; ?>
 				<label for="pix-sort-select"><?php esc_html_e( 'Sort', 'pix-gallery' ); ?></label>
 				<select id="pix-sort-select" class="pix-sort-select" name="sort" data-pix-sort-select onchange="this.form.submit()">
-					<option value="newest" <?php selected( $pix_active_sort, 'newest' ); ?>><?php esc_html_e( 'Newest', 'pix-gallery' ); ?></option>
-					<option value="oldest" <?php selected( $pix_active_sort, 'oldest' ); ?>><?php esc_html_e( 'Oldest', 'pix-gallery' ); ?></option>
-					<option value="title" <?php selected( $pix_active_sort, 'title' ); ?>><?php esc_html_e( 'Title A–Z', 'pix-gallery' ); ?></option>
+					<?php foreach ( pix_theme_get_sort_options() as $pix_sort_val => $pix_sort_label ) : ?>
+						<option value="<?php echo esc_attr( $pix_sort_val ); ?>" <?php selected( $pix_active_sort, $pix_sort_val ); ?>><?php echo esc_html( $pix_sort_label ); ?></option>
+					<?php endforeach; ?>
 				</select>
 			</form>
 

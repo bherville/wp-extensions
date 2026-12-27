@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.13.1' );
+define( 'PIX_THEME_VERSION', '1.14.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 require_once get_template_directory() . '/inc/cache.php';
@@ -16,6 +16,7 @@ require_once get_template_directory() . '/inc/gallery-api.php';
 require_once get_template_directory() . '/inc/admin-menu.php';
 require_once get_template_directory() . '/inc/slideshow.php';
 require_once get_template_directory() . '/inc/bulk-edit.php';
+require_once get_template_directory() . '/inc/quick-edit.php';
 
 /**
  * Configure theme supports and custom artwork image sizes.
@@ -118,6 +119,8 @@ function pix_theme_enqueue_assets(): void {
 				'clientCacheLimit'     => isset( $cache_cfg['client_limit'] ) ? (int) $cache_cfg['client_limit'] : 20,
 				'hoverPrefetchEnabled' => $viewer_cache_on && ! empty( $cache_cfg['hover_prefetch'] ),
 				'prefetchDelayMs'      => isset( $cache_cfg['prefetch_delay_ms'] ) ? (int) $cache_cfg['prefetch_delay_ms'] : 90,
+				'paginationMode'       => function_exists( 'pix_theme_get_pagination_mode' ) ? pix_theme_get_pagination_mode() : 'numbered',
+				'sortLabels'           => function_exists( 'pix_theme_get_sort_options' ) ? pix_theme_get_sort_options() : array(),
 			)
 		);
 	}

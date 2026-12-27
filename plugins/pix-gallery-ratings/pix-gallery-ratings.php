@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.12.1
+ * Version:           1.13.0
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.12.1' );
+define( 'PIX_RATINGS_VERSION', '1.13.0' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
@@ -23,6 +23,9 @@ require_once PIX_RATINGS_DIR . 'includes/user-preferences.php';
 require_once PIX_RATINGS_DIR . 'includes/cache.php';
 require_once PIX_RATINGS_DIR . 'includes/cache-dashboard.php';
 require_once PIX_RATINGS_DIR . 'includes/query-filter.php';
+require_once PIX_RATINGS_DIR . 'includes/rest-guard.php';
+require_once PIX_RATINGS_DIR . 'includes/image-optimization.php';
+require_once PIX_RATINGS_DIR . 'includes/search.php';
 require_once PIX_RATINGS_DIR . 'includes/rendering.php';
 require_once PIX_RATINGS_DIR . 'includes/admin-settings.php';
 require_once PIX_RATINGS_DIR . 'includes/privacy.php';

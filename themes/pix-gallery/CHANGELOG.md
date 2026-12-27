@@ -1,5 +1,17 @@
 # pix-gallery
 
+## 1.14.0
+
+### Minor Changes
+
+- **Single-Artwork Quick Edit Drawer** (`inc/quick-edit.php`, `assets/js/quick-edit.js`, `single.php`):
+  - Add an **Edit Artwork** slide-over drawer on single artwork views for authorized editors/approvers to edit title, age rating, AI origin, categories, tags, series, and prompt visibility, or trigger **Send to AI Agent** directly without leaving the page.
+- **Discovery & Browsing Modes** (`inc/gallery-api.php`, `inc/slideshow.php`, `inc/admin-menu.php`, `assets/js/gallery-filters.js`):
+  - Add **Random** (seeded short-window shuffle consistent across pagination, slideshow, and caching) and **Most bookmarked** sort modes.
+  - Add **Gallery Pagination** setting under **Pix Gallery → Theme Settings** supporting **Numbered pages**, **"Load more" button**, and **Infinite scroll**.
+- **LCP Image Hints** (`template-parts/artwork-card.php`):
+  - Eager-load the first row of page-1 gallery cards (`loading="eager"`) and mark the first card `fetchpriority="high"`.
+
 ## 1.13.1
 
 ### Patch Changes

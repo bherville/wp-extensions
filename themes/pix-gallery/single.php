@@ -176,25 +176,39 @@ while ( have_posts() ) :
 				echo pix_render_bookmark_button( $post_id, 'stage' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped
 			}
 
-			if ( $can_trash ) :
+			$can_quick_edit = function_exists( 'pix_theme_current_user_can_quick_edit' ) && pix_theme_current_user_can_quick_edit( $post_id );
+			if ( $can_quick_edit || $can_trash ) :
 				?>
-				<button
-					type="button"
-					class="pix-trash-stage-btn"
-					data-pix-single-trash
-					data-post-id="<?php echo esc_attr( (string) $post_id ); ?>"
-					data-post-title="<?php echo esc_attr( wp_strip_all_tags( get_the_title( $post_id ) ) ); ?>"
-					data-redirect-url="<?php echo esc_url( $trash_redir ); ?>"
-				>
-					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
-						<polyline points="3 6 5 6 21 6"></polyline>
-						<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
-						<path d="M10 11v6"></path>
-						<path d="M14 11v6"></path>
-						<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
-					</svg>
-					<span><?php esc_html_e( 'Move to Trash', 'pix-gallery' ); ?></span>
-				</button>
+				<div class="pix-stage-mod-actions">
+					<?php if ( $can_quick_edit ) : ?>
+						<button type="button" class="pix-edit-stage-btn" data-pix-quick-edit>
+							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<path d="M12 20h9"></path>
+								<path d="M16.5 3.5a2.121 2.121 0 0 1 3 3L7 19l-4 1 1-4Z"></path>
+							</svg>
+							<span><?php esc_html_e( 'Edit Artwork', 'pix-gallery' ); ?></span>
+						</button>
+					<?php endif; ?>
+					<?php if ( $can_trash ) : ?>
+						<button
+							type="button"
+							class="pix-trash-stage-btn"
+							data-pix-single-trash
+							data-post-id="<?php echo esc_attr( (string) $post_id ); ?>"
+							data-post-title="<?php echo esc_attr( wp_strip_all_tags( get_the_title( $post_id ) ) ); ?>"
+							data-redirect-url="<?php echo esc_url( $trash_redir ); ?>"
+						>
+							<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+								<polyline points="3 6 5 6 21 6"></polyline>
+								<path d="M19 6l-1 14a2 2 0 0 1-2 2H8a2 2 0 0 1-2-2L5 6"></path>
+								<path d="M10 11v6"></path>
+								<path d="M14 11v6"></path>
+								<path d="M9 6V4a1 1 0 0 1 1-1h4a1 1 0 0 1 1 1v2"></path>
+							</svg>
+							<span><?php esc_html_e( 'Move to Trash', 'pix-gallery' ); ?></span>
+						</button>
+					<?php endif; ?>
+				</div>
 			<?php endif; ?>
 
 			<?php

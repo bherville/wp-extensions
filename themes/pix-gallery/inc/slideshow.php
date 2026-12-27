@@ -352,7 +352,7 @@ function pix_theme_register_slideshow_rest_route(): void {
 					'default'           => 'newest',
 					'sanitize_callback' => static function ( $val ): string {
 						$key = sanitize_key( (string) $val );
-						return in_array( $key, array( 'newest', 'oldest', 'title' ), true ) ? $key : 'newest';
+						return in_array( $key, pix_theme_valid_sorts(), true ) ? $key : 'newest';
 					},
 				),
 				'category' => array(
@@ -444,7 +444,8 @@ function pix_theme_rest_get_slideshow_items( WP_REST_Request $request ): WP_REST
 
 	$t0        = microtime( true );
 	$bucket    = function_exists( 'pix_theme_get_viewer_cache_bucket' ) ? pix_theme_get_viewer_cache_bucket() : 'default';
-	$batch_sig = (string) wp_json_encode( array( $filters, $offset, $per_page ) );
+	$seed      = 'random' === $filters['sort'] ? pix_theme_get_random_seed() : 0;
+	$batch_sig = (string) wp_json_encode( array( $filters, $offset, $per_page, $seed ) );
 	$cache_key = 'slideshow_batch:' . $bucket . ':' . sha1( $batch_sig );
 	$cache_hit = false;
 	$payload   = null;

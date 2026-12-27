@@ -18,6 +18,12 @@ $badges_html = function_exists( 'pix_render_badges' ) ? pix_render_badges( $post
 $tags        = get_the_tags( $post_id );
 $rating_slug = function_exists( 'pix_get_post_rating' ) ? (string) ( pix_get_post_rating( $post_id )['slug'] ?? 'g' ) : 'g';
 $can_bulk    = function_exists( 'pix_theme_current_user_can_bulk_manage' ) && pix_theme_current_user_can_bulk_manage();
+
+// Above-the-fold hints: the first row of cards loads eagerly and the very first card is high priority (LCP).
+$pix_card_pos            = isset( $GLOBALS['pix_card_seq'] ) ? (int) $GLOBALS['pix_card_seq'] : 0;
+$GLOBALS['pix_card_seq'] = $pix_card_pos + 1;
+$pix_first_page          = max( 1, (int) get_query_var( 'paged' ) ) === 1;
+$pix_loading             = ( $pix_first_page && $pix_card_pos < (int) apply_filters( 'pix_theme_eager_card_count', 4 ) ) ? 'eager' : 'lazy';
 ?>
 <article
 	id="post-<?php echo esc_attr( (string) $post_id ); ?>"
@@ -66,16 +72,21 @@ $can_bulk    = function_exists( 'pix_theme_current_user_can_bulk_manage' ) && pi
 					array(
 						'class'    => 'pix-card-img',
 						'alt'      => $title,
-						'loading'  => 'lazy',
+						'loading'  => $pix_loading,
 						'decoding' => 'async',
 						'sizes'    => '(max-width: 600px) 50vw, (max-width: 1100px) 33vw, 260px',
 					)
 				);
+				if ( $pix_first_page && 0 === $pix_card_pos && '' !== $img_tag ) {
+					$img_tag = preg_replace( '/<img\s/', '<img fetchpriority="high" ', $img_tag, 1 );
+				}
 			} elseif ( '' !== $img_url ) {
 				$img_tag = sprintf(
-					'<img class="pix-card-img" src="%s" alt="%s" loading="lazy" decoding="async" />',
+					'<img class="pix-card-img" src="%s" alt="%s" loading="%s"%s decoding="async" />',
 					esc_url( $img_url ),
-					esc_attr( $title )
+					esc_attr( $title ),
+					esc_attr( $pix_loading ),
+					( $pix_first_page && 0 === $pix_card_pos ) ? ' fetchpriority="high"' : ''
 				);
 			}
 
