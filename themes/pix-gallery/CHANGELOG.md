@@ -1,5 +1,12 @@
 # pix-gallery
 
+## 1.16.0
+
+### Minor Changes
+
+- **Upload Artwork Navigation Links** (`functions.php`, `header.php`, `footer.php`, `style.css`):
+  - Added `pix_theme_get_upload_url()` and capability-gated **Upload Artwork** links in the sticky header bar (icon button) and footer for authorized uploaders when `pix-gallery-ratings` is active.
+
 ## 1.15.1
 
 ### Patch Changes

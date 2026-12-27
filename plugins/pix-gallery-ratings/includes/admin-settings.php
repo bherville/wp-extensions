@@ -106,6 +106,18 @@ function pix_register_admin_frontend_shortcuts(): void {
 
 	$is_admin = current_user_can( 'manage_options' );
 
+	if ( function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload() && function_exists( 'pix_get_upload_page_url' ) ) {
+		$upload_url = pix_get_upload_page_url();
+		if ( '' !== $upload_url ) {
+			$submenu['pix-gallery'][] = array(
+				__( 'Upload Artwork', 'pix-gallery-ratings' ),
+				$is_admin ? 'manage_options' : 'pix_upload_artworks',
+				esc_url( $upload_url ),
+				__( 'Upload Artwork', 'pix-gallery-ratings' ),
+			);
+		}
+	}
+
 	if ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() && function_exists( 'pix_get_review_page_url' ) ) {
 		$review_url = pix_get_review_page_url();
 		if ( '' !== $review_url ) {
@@ -236,6 +248,16 @@ function pix_register_settings(): void {
 
 	register_setting(
 		'pix_ratings_settings_group',
+		'pix_upload_page_id',
+		array(
+			'type'              => 'integer',
+			'default'           => 0,
+			'sanitize_callback' => 'absint',
+		)
+	);
+
+	register_setting(
+		'pix_ratings_settings_group',
 		'pix_review_page_id',
 		array(
 			'type'              => 'integer',
@@ -305,6 +327,7 @@ function pix_ratings_render_admin_overview_page(): void {
 	$default_label = isset( $levels[ $default_max ]['label'] ) ? $levels[ $default_max ]['label'] : strtoupper( $default_max );
 	$ai_agent      = function_exists( 'pix_get_effective_ai_agent' ) ? pix_get_effective_ai_agent( get_current_user_id() ) : array( 'label' => __( 'Unavailable', 'pix-gallery-ratings' ), 'available' => false );
 	$review_url    = function_exists( 'pix_get_review_page_url' ) ? pix_get_review_page_url() : '';
+	$upload_url    = function_exists( 'pix_get_upload_page_url' ) ? pix_get_upload_page_url() : '';
 	$roles_url     = function_exists( 'pix_get_roles_page_url' ) ? pix_get_roles_page_url() : '';
 	$prefs_url     = function_exists( 'pix_get_preferences_page_url' ) ? pix_get_preferences_page_url() : '';
 	$bookmarks_url = function_exists( 'pix_get_bookmarks_page_url' ) ? pix_get_bookmarks_page_url() : '';
@@ -383,6 +406,9 @@ function pix_ratings_render_admin_overview_page(): void {
 				<h2 style="margin:0 0 10px;font-size:15px;"><?php esc_html_e( 'Quick Links', 'pix-gallery-ratings' ); ?></h2>
 				<div style="display:flex;flex-wrap:wrap;gap:8px;">
 					<a class="button" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'View Gallery', 'pix-gallery-ratings' ); ?></a>
+					<?php if ( '' !== $upload_url && function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload() ) : ?>
+						<a class="button button-primary" href="<?php echo esc_url( $upload_url ); ?>"><?php esc_html_e( 'Upload Artwork', 'pix-gallery-ratings' ); ?></a>
+					<?php endif; ?>
 					<?php if ( '' !== $review_url ) : ?>
 						<a class="button" href="<?php echo esc_url( $review_url ); ?>"><?php esc_html_e( 'Review Queue', 'pix-gallery-ratings' ); ?></a>
 					<?php endif; ?>
@@ -499,6 +525,8 @@ function pix_render_settings_page(): void {
 	$prefs_page_id     = absint( get_option( 'pix_preferences_page_id', 0 ) );
 	$bookmarks_page_id = absint( get_option( 'pix_bookmarks_page_id', 0 ) );
 	$review_page_id    = absint( get_option( 'pix_review_page_id', 0 ) );
+	$upload_page_id    = absint( get_option( 'pix_upload_page_id', 0 ) );
+	$upload_url        = function_exists( 'pix_get_upload_page_url' ) ? pix_get_upload_page_url() : '';
 	$roles_page_id     = absint( get_option( 'pix_roles_page_id', 0 ) );
 	$roles_url         = function_exists( 'pix_get_roles_page_url' ) ? pix_get_roles_page_url() : '';
 	$default_ai_agent  = pix_get_site_default_ai_agent();
@@ -637,6 +665,32 @@ function pix_render_settings_page(): void {
 				</tr>
 				<tr>
 					<th scope="row">
+						<label for="pix_upload_page_id"><?php esc_html_e( 'Upload Artwork Page', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<?php
+						wp_dropdown_pages(
+							array(
+								'name'              => 'pix_upload_page_id',
+								'id'                => 'pix_upload_page_id',
+								'selected'          => $upload_page_id,
+								'show_option_none'  => __( '— Auto-detect by slug —', 'pix-gallery-ratings' ),
+								'option_none_value' => '0',
+							)
+						);
+						if ( '' !== $upload_url ) :
+							?>
+							<a class="button button-secondary" style="margin-left:8px;" href="<?php echo esc_url( $upload_url ); ?>">
+								<?php esc_html_e( 'Open Upload Page →', 'pix-gallery-ratings' ); ?>
+							</a>
+						<?php endif; ?>
+						<p class="description">
+							<?php esc_html_e( 'Page containing the [pix_upload_artwork] shortcode (falls back to slug "upload"). Grant the "Upload Artworks (Web UI)" capability in the Role Manager to allow access.', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
 						<label for="pix_review_page_id"><?php esc_html_e( 'Review Queue Page', 'pix-gallery-ratings' ); ?></label>
 					</th>
 					<td>
@@ -763,6 +817,7 @@ function pix_render_settings_page(): void {
 		<ul>
 			<li><code>[pix_content_preferences]</code> &mdash; <?php esc_html_e( 'Front-end user rating & MA display preferences panel.', 'pix-gallery-ratings' ); ?></li>
 			<li><code>[pix_bookmarks]</code> &mdash; <?php esc_html_e( 'Signed-in user saved artworks grid.', 'pix-gallery-ratings' ); ?></li>
+			<li><code>[pix_upload_artwork]</code> &mdash; <?php esc_html_e( 'Custom front-end artwork uploader with drag-and-drop, PNG AI metadata extraction, ratings, tags, and optional AI reclassification.', 'pix-gallery-ratings' ); ?></li>
 			<li><code>[pix_review_queue]</code> &mdash; <?php esc_html_e( 'Pending artwork approval wizard & bulk grid (requires Artwork Reviewer, Gallery Moderator, Editor, or Administrator role).', 'pix-gallery-ratings' ); ?></li>
 			<li><code>[pix_role_manager]</code> &mdash; <?php esc_html_e( 'Front-end role, permission, custom capability, and user role management UI (requires Role Manager or Administrator access).', 'pix-gallery-ratings' ); ?></li>
 		</ul>

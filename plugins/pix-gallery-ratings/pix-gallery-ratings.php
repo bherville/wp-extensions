@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.14.1
+ * Version:           1.15.0
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.14.1' );
+define( 'PIX_RATINGS_VERSION', '1.15.0' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
@@ -34,6 +34,7 @@ require_once PIX_RATINGS_DIR . 'includes/generation-meta.php';
 require_once PIX_RATINGS_DIR . 'includes/bookmarks.php';
 require_once PIX_RATINGS_DIR . 'includes/roles-manager.php';
 require_once PIX_RATINGS_DIR . 'includes/review-queue.php';
+require_once PIX_RATINGS_DIR . 'includes/upload-page.php';
 require_once PIX_RATINGS_DIR . 'includes/ai-reclassify.php';
 require_once PIX_RATINGS_DIR . 'includes/github-updater.php';
 
@@ -109,6 +110,7 @@ function pix_ratings_activate(): void {
 	pix_ratings_ensure_default_page( 'pix_preferences_page_id', 'preferences', __( 'Content Preferences', 'pix-gallery-ratings' ), 'pix_content_preferences', true );
 	pix_ratings_ensure_default_page( 'pix_bookmarks_page_id', 'bookmarks', __( 'Bookmarks', 'pix-gallery-ratings' ), 'pix_bookmarks', true );
 	pix_ratings_ensure_default_page( 'pix_review_page_id', 'review', __( 'Review Queue', 'pix-gallery-ratings' ), 'pix_review_queue', true );
+	pix_ratings_ensure_default_page( 'pix_upload_page_id', 'upload', __( 'Upload Artwork', 'pix-gallery-ratings' ), 'pix_upload_artwork', true );
 	pix_ratings_ensure_default_page( 'pix_roles_page_id', 'roles', __( 'Roles & Permissions', 'pix-gallery-ratings' ), 'pix_role_manager', true );
 
 	update_option( 'pix_ratings_flush_rewrite', '1' );
@@ -138,6 +140,7 @@ function pix_ratings_maybe_upgrade(): void {
 		pix_ratings_ensure_default_page( 'pix_preferences_page_id', 'preferences', __( 'Content Preferences', 'pix-gallery-ratings' ), 'pix_content_preferences', false );
 		pix_ratings_ensure_default_page( 'pix_bookmarks_page_id', 'bookmarks', __( 'Bookmarks', 'pix-gallery-ratings' ), 'pix_bookmarks', false );
 		pix_ratings_ensure_default_page( 'pix_review_page_id', 'review', __( 'Review Queue', 'pix-gallery-ratings' ), 'pix_review_queue', false );
+		pix_ratings_ensure_default_page( 'pix_upload_page_id', 'upload', __( 'Upload Artwork', 'pix-gallery-ratings' ), 'pix_upload_artwork', version_compare( $installed_version, '1.15.0', '<' ) );
 		pix_ratings_ensure_default_page( 'pix_roles_page_id', 'roles', __( 'Roles & Permissions', 'pix-gallery-ratings' ), 'pix_role_manager', version_compare( $installed_version, '1.9.0', '<' ) );
 		update_option( 'pix_ratings_version', PIX_RATINGS_VERSION );
 		$needs_flush = true;
@@ -229,6 +232,35 @@ function pix_ratings_enqueue_assets(): void {
 				'aiWarnMinRating' => pix_get_ai_warn_min_rating(),
 				'aiWarnSlugs'     => pix_get_ai_warn_rating_slugs(),
 				'initialQueue'    => pix_query_review_queue( array( 'order' => 'asc', 'per_page' => 50, 'page' => 1 ) ),
+			)
+		);
+	}
+
+	if ( function_exists( 'pix_is_upload_page' ) && pix_is_upload_page() && function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload() ) {
+		wp_enqueue_style(
+			'pix-upload',
+			PIX_RATINGS_URL . 'assets/pix-upload.css',
+			array( 'pix-ratings' ),
+			PIX_RATINGS_VERSION
+		);
+
+		wp_enqueue_script(
+			'pix-upload',
+			PIX_RATINGS_URL . 'assets/pix-upload.js',
+			array(),
+			PIX_RATINGS_VERSION,
+			true
+		);
+
+		wp_localize_script(
+			'pix-upload',
+			'pixUploadConfig',
+			array(
+				'uploadUrl' => esc_url_raw( rest_url( 'pix/v1/upload' ) ),
+				'nonce'     => wp_create_nonce( 'wp_rest' ),
+				'homeUrl'   => esc_url_raw( home_url( '/' ) ),
+				'reviewUrl' => esc_url_raw( pix_get_review_page_url() ),
+				'options'   => pix_get_upload_form_options(),
 			)
 		);
 	}

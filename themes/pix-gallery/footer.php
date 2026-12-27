@@ -24,6 +24,14 @@ defined( 'ABSPATH' ) || exit;
 				<a href="<?php echo esc_url( pix_theme_get_preferences_url() ); ?>"><?php esc_html_e( 'Content Preferences', 'pix-gallery' ); ?></a>
 			<?php endif; ?>
 			<?php
+			if ( function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload() ) :
+				$pix_footer_upload_url = pix_theme_get_upload_url();
+				if ( '' !== $pix_footer_upload_url ) :
+					?>
+					<a href="<?php echo esc_url( $pix_footer_upload_url ); ?>"><?php esc_html_e( 'Upload Artwork', 'pix-gallery' ); ?></a>
+					<?php
+				endif;
+			endif;
 			if ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() ) :
 				$pix_footer_review_url = pix_theme_get_review_url();
 				if ( '' !== $pix_footer_review_url ) :

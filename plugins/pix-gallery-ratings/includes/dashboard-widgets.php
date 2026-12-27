@@ -255,6 +255,8 @@ function pix_render_dashboard_overview_widget(): void {
 	$levels        = function_exists( 'pix_get_rating_levels' ) ? pix_get_rating_levels() : array();
 	$origins       = function_exists( 'pix_get_ai_origins' ) ? pix_get_ai_origins() : array();
 	$review_url    = function_exists( 'pix_get_review_page_url' ) ? pix_get_review_page_url() : '';
+	$upload_url    = function_exists( 'pix_get_upload_page_url' ) ? pix_get_upload_page_url() : '';
+	$can_upload    = function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload();
 	$roles_url     = function_exists( 'pix_get_roles_page_url' ) ? pix_get_roles_page_url() : '';
 	$pending_link  = ( '' !== $review_url && function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() )
 		? $review_url
@@ -350,6 +352,9 @@ function pix_render_dashboard_overview_widget(): void {
 
 		<div class="pix-dw-footer">
 			<div class="pix-dw-links">
+				<?php if ( $can_upload && '' !== $upload_url ) : ?>
+					<a class="button button-primary button-small" href="<?php echo esc_url( $upload_url ); ?>"><?php esc_html_e( 'Upload Artwork', 'pix-gallery-ratings' ); ?></a>
+				<?php endif; ?>
 				<a class="button button-small" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'View Gallery', 'pix-gallery-ratings' ); ?></a>
 				<?php if ( '' !== $review_url && function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() ) : ?>
 					<a class="button button-small" href="<?php echo esc_url( $review_url ); ?>"><?php esc_html_e( 'Review Queue', 'pix-gallery-ratings' ); ?></a>
@@ -375,6 +380,9 @@ function pix_render_dashboard_overview_widget(): void {
 function pix_render_dashboard_review_queue_widget(): void {
 	$pending_count = function_exists( 'pix_get_pending_review_count' ) ? pix_get_pending_review_count() : 0;
 	$review_url    = function_exists( 'pix_get_review_page_url' ) ? pix_get_review_page_url() : '';
+	$upload_url    = function_exists( 'pix_get_upload_page_url' ) ? pix_get_upload_page_url() : '';
+	$can_upload    = function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload();
+	$add_new_href  = ( $can_upload && '' !== $upload_url ) ? $upload_url : admin_url( 'post-new.php' );
 	$queue_href    = '' !== $review_url ? $review_url : admin_url( 'edit.php?post_status=pending&post_type=post' );
 	$prefs         = function_exists( 'pix_get_effective_prefs' ) ? pix_get_effective_prefs() : array( 'ma_mode' => 'disabled' );
 	$ma_mode       = (string) ( $prefs['ma_mode'] ?? 'disabled' );
@@ -390,7 +398,7 @@ function pix_render_dashboard_review_queue_widget(): void {
 			</div>
 			<div class="pix-dw-footer">
 				<div class="pix-dw-links">
-					<a class="button button-primary button-small" href="<?php echo esc_url( admin_url( 'post-new.php' ) ); ?>"><?php esc_html_e( 'Add New Artwork', 'pix-gallery-ratings' ); ?></a>
+					<a class="button button-primary button-small" href="<?php echo esc_url( $add_new_href ); ?>"><?php esc_html_e( 'Upload Artwork', 'pix-gallery-ratings' ); ?></a>
 					<a class="button button-small" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'View Gallery', 'pix-gallery-ratings' ); ?></a>
 				</div>
 			</div>
@@ -482,9 +490,14 @@ function pix_render_dashboard_review_queue_widget(): void {
 					echo esc_html( sprintf( _n( '%s awaiting review', '%s awaiting review', $pending_count, 'pix-gallery-ratings' ), number_format_i18n( $pending_count ) ) );
 					?>
 				</span>
-				<a class="button button-primary button-small" href="<?php echo esc_url( $queue_href ); ?>">
-					<?php esc_html_e( 'Open Review Queue', 'pix-gallery-ratings' ); ?>
-				</a>
+				<div class="pix-dw-links">
+					<?php if ( $can_upload && '' !== $upload_url ) : ?>
+						<a class="button button-small" href="<?php echo esc_url( $upload_url ); ?>"><?php esc_html_e( 'Upload', 'pix-gallery-ratings' ); ?></a>
+					<?php endif; ?>
+					<a class="button button-primary button-small" href="<?php echo esc_url( $queue_href ); ?>">
+						<?php esc_html_e( 'Open Review Queue', 'pix-gallery-ratings' ); ?>
+					</a>
+				</div>
 			</div>
 		<?php endif; ?>
 	</div>

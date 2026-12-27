@@ -9,7 +9,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_ROLES_SCHEMA_VERSION', 2 );
+define( 'PIX_ROLES_SCHEMA_VERSION', 3 );
 
 /**
  * Return the built-in Pix capability groups and definitions.
@@ -28,6 +28,23 @@ define( 'PIX_ROLES_SCHEMA_VERSION', 2 );
  */
 function pix_get_builtin_capability_groups(): array {
 	return array(
+		array(
+			'id'           => 'upload',
+			'label'        => __( 'Uploads', 'pix-gallery-ratings' ),
+			'description'  => __( 'Allow manual artwork uploads through the front-end /upload/ page.', 'pix-gallery-ratings' ),
+			'capabilities' => array(
+				array(
+					'slug'        => 'pix_upload_artworks',
+					'label'       => __( 'Upload Artworks (Web UI)', 'pix-gallery-ratings' ),
+					'description' => __( 'Access /upload/ to upload single artworks or multi-image sets with ratings, tags, and AI generation metadata.', 'pix-gallery-ratings' ),
+					'requires_wp' => array(
+						'read',
+						'edit_posts',
+						'upload_files',
+					),
+				),
+			),
+		),
 		array(
 			'id'           => 'review',
 			'label'        => __( 'Review Queue', 'pix-gallery-ratings' ),
@@ -252,6 +269,8 @@ function pix_get_default_pix_roles(): array {
 		'delete_posts'          => true,
 		'delete_others_posts'   => true,
 		'read_private_posts'    => true,
+		'upload_files'          => true,
+		'pix_upload_artworks'   => true,
 		'pix_approve_artworks'  => true,
 		'pix_use_ai_reclassify' => true,
 	);
@@ -302,6 +321,7 @@ function pix_get_default_pix_roles(): array {
 function pix_get_default_wp_role_pix_caps(): array {
 	return array(
 		'administrator' => array(
+			'pix_upload_artworks',
 			'pix_approve_artworks',
 			'pix_edit_published_artworks',
 			'pix_unapprove_artworks',
@@ -310,11 +330,15 @@ function pix_get_default_wp_role_pix_caps(): array {
 			'pix_manage_roles',
 		),
 		'editor'        => array(
+			'pix_upload_artworks',
 			'pix_approve_artworks',
 			'pix_edit_published_artworks',
 			'pix_unapprove_artworks',
 			'pix_trash_published_artworks',
 			'pix_use_ai_reclassify',
+		),
+		'author'        => array(
+			'pix_upload_artworks',
 		),
 	);
 }
@@ -413,6 +437,22 @@ function pix_resolve_cap_user_id( ?int $user_id = null ): int {
 		return max( 0, $user_id );
 	}
 	return is_user_logged_in() ? get_current_user_id() : 0;
+}
+
+/**
+ * Check whether a user can access the front-end /upload/ page to submit artworks.
+ */
+function pix_current_user_can_upload( ?int $user_id = null ): bool {
+	$uid = pix_resolve_cap_user_id( $user_id );
+	if ( $uid <= 0 ) {
+		return false;
+	}
+	if ( user_can( $uid, 'manage_options' ) ) {
+		return true;
+	}
+	return user_can( $uid, 'pix_upload_artworks' )
+		&& user_can( $uid, 'upload_files' )
+		&& user_can( $uid, 'edit_posts' );
 }
 
 /**

@@ -1,5 +1,19 @@
 # pix-gallery-ratings
 
+## 1.15.0
+
+### Minor Changes
+
+- **Custom Web UI Artwork Upload Page (`/upload/`, `[pix_upload_artwork]`)** (`includes/upload-page.php`, `assets/pix-upload.css`, `assets/pix-upload.js`):
+  - Drag-and-drop, file picker, and clipboard-paste uploader supporting single images and multi-image sets (up to 10 images per post, validated strictly before sideloading with rollback on failure).
+  - Pure-JS local PNG AI metadata parser (`tEXt`, `iTXt`, `zTXt`) auto-filling Automatic1111/Forge and ComfyUI generation details and defaulting AI origin to `ai-generated`.
+  - Theme-matched controls for Title, Caption, Age Rating pills, AI Origin pills, Category chips, Tags + popular quick-add chips, Series with datalist, collapsible AI Generation Details, optional AI Agent reclassification (honoring explicit-rating confirmation warnings), destination selector (`Send to Review`, `Publish Now`, `Save Draft`), upload progress bar, and rich success card.
+  - `POST /wp-json/pix/v1/upload` automatically links every attachment's `post_parent` and featured image, commits ratings/metadata before status transition, and integrates cleanly with WebP sub-sizes and media offloaders.
+- **New `pix_upload_artworks` Capability** (`includes/roles-manager.php`, schema v3):
+  - Added under the new **Uploads** capability group and granted by default to Administrator, Editor, Author, Artwork Reviewer, and Gallery Moderator roles (`pix_current_user_can_upload()`).
+- **Navigation & Admin Integration** (`includes/admin-settings.php`, `includes/dashboard-widgets.php`):
+  - Auto-creates the `/upload/` page on activation/upgrade, adds the **Upload Artwork Page** setting and `[pix_upload_artwork]` shortcode entry, adds **Upload Artwork** shortcuts to the **Pix Gallery** wp-admin menu and **Overview** hub page, and adds **Upload Artwork** buttons to the **Pix Gallery Overview** and **Pix Review Queue** dashboard widgets.
+
 ## 1.14.1
 
 ### Patch Changes

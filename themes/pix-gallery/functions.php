@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.15.1' );
+define( 'PIX_THEME_VERSION', '1.16.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 require_once get_template_directory() . '/inc/cache.php';
@@ -224,6 +224,17 @@ function pix_theme_get_bookmarks_url(): string {
 	$page = get_page_by_path( 'bookmarks' );
 	if ( $page instanceof WP_Post && 'publish' === $page->post_status ) {
 		return (string) get_permalink( $page );
+	}
+
+	return '';
+}
+
+/**
+ * Helper to fetch the front-end Upload Artwork page URL safely even if the plugin is inactive.
+ */
+function pix_theme_get_upload_url(): string {
+	if ( function_exists( 'pix_get_upload_page_url' ) ) {
+		return pix_get_upload_page_url();
 	}
 
 	return '';
