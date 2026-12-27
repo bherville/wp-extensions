@@ -1,5 +1,15 @@
 # pix-gallery
 
+## 1.11.0
+
+### Minor Changes
+
+- Add unified top-level **Pix Gallery** wp-admin menu fallback and dedicated **Theme Settings** submenu (`inc/admin-menu.php`, `admin.php?page=pix-gallery-theme`) designed to share the menu cleanly with the `pix-gallery-ratings` plugin or stand alone when only the theme is active:
+  - **Default Color Mode** (`System`, `Light`, or `Dark`) applied before first paint and used as the fallback when visitors have no saved `localStorage` preference.
+  - **Fullscreen Slideshow** enable/disable toggle and **Default Slideshow Interval** (`3s`–`20s`).
+  - **SEO Meta & ImageObject Schema** enable/disable toggle for guest-safe views.
+  - Fallback **Overview** hub page (when plugin is inactive) and Appearance shortcuts (Customize, Navigation Menus, Reading Settings).
+
 ## 1.10.0
 
 ### Minor Changes

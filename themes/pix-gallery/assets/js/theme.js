@@ -15,6 +15,10 @@
 			} catch (e) {
 				// Ignore storage errors in private browsing.
 			}
+			var fallback = window.pixThemeConfig && window.pixThemeConfig.defaultThemeMode;
+			if (fallback === 'light' || fallback === 'dark' || fallback === 'system') {
+				return fallback;
+			}
 			return 'system';
 		}
 

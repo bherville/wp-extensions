@@ -7,10 +7,11 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.10.0' );
+define( 'PIX_THEME_VERSION', '1.11.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 require_once get_template_directory() . '/inc/gallery-api.php';
+require_once get_template_directory() . '/inc/admin-menu.php';
 require_once get_template_directory() . '/inc/slideshow.php';
 require_once get_template_directory() . '/inc/bulk-edit.php';
 
@@ -70,10 +71,11 @@ function pix_theme_enqueue_assets(): void {
 		'pix-gallery-theme',
 		'pixThemeConfig',
 		array(
-			'canTrash' => function_exists( 'pix_theme_current_user_can_trash_artwork' ) && pix_theme_current_user_can_trash_artwork(),
-			'trashUrl' => esc_url_raw( rest_url( 'pix-gallery/v1/artwork/trash' ) ),
-			'nonce'    => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
-			'homeUrl'  => esc_url_raw( home_url( '/' ) ),
+			'canTrash'         => function_exists( 'pix_theme_current_user_can_trash_artwork' ) && pix_theme_current_user_can_trash_artwork(),
+			'trashUrl'         => esc_url_raw( rest_url( 'pix-gallery/v1/artwork/trash' ) ),
+			'nonce'            => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+			'homeUrl'          => esc_url_raw( home_url( '/' ) ),
+			'defaultThemeMode' => function_exists( 'pix_theme_get_default_mode' ) ? pix_theme_get_default_mode() : 'system',
 		)
 	);
 
@@ -134,6 +136,7 @@ function pix_theme_enqueue_assets(): void {
 				'trashUrl'        => esc_url_raw( rest_url( 'pix-gallery/v1/artwork/trash' ) ),
 				'maMode'          => $prefs['ma_mode'],
 				'canViewExplicit' => pix_theme_user_can_view_explicit(),
+				'defaultInterval' => function_exists( 'pix_theme_get_slideshow_default_interval' ) ? pix_theme_get_slideshow_default_interval() : 5,
 				'context'         => pix_theme_get_slideshow_context(),
 				'initialSlides'   => pix_theme_get_initial_slideshow_slides(),
 			)
@@ -166,7 +169,8 @@ add_action( 'wp_enqueue_scripts', 'pix_theme_enqueue_assets' );
  * Apply saved system/light/dark preference before first paint to prevent theme flash.
  */
 function pix_theme_early_mode_script(): void {
-	echo "<script>(function(){try{var p=localStorage.getItem('pix-theme');if(p!=='light'&&p!=='dark'&&p!=='system'){p='system';}var r=p==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;document.documentElement.setAttribute('data-theme-pref',p);document.documentElement.setAttribute('data-theme',r);}catch(e){}})();</script>\n";
+	$default_mode = function_exists( 'pix_theme_get_default_mode' ) ? pix_theme_get_default_mode() : 'system';
+	echo '<script>(function(){try{var d=' . wp_json_encode( $default_mode ) . ";var p=localStorage.getItem('pix-theme');if(p!=='light'&&p!=='dark'&&p!=='system'){p=d;}var r=p==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;document.documentElement.setAttribute('data-theme-pref',p);document.documentElement.setAttribute('data-theme',r);}catch(e){}})();</script>\n";
 }
 add_action( 'wp_head', 'pix_theme_early_mode_script', 1 );
 
@@ -290,6 +294,9 @@ function pix_theme_get_artwork_dimensions( int $post_id ): ?array {
  */
 function pix_theme_output_seo_and_schema(): void {
 	if ( is_admin() || is_feed() ) {
+		return;
+	}
+	if ( function_exists( 'pix_theme_is_seo_schema_enabled' ) && ! pix_theme_is_seo_schema_enabled() ) {
 		return;
 	}
 

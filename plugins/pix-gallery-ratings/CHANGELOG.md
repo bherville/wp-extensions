@@ -1,5 +1,15 @@
 # pix-gallery-ratings
 
+## 1.10.0
+
+### Minor Changes
+
+- Add unified top-level **Pix Gallery** menu (`pix-gallery`) in wp-admin shared cleanly with the **Pix Gallery** theme (works whether only the plugin, only the theme, or both are installed):
+  - **Overview** hub page with installed component statuses, gallery snapshot, and quick links.
+  - **Ratings & Content** submenu (`admin.php?page=pix-gallery-ratings`) replacing the old Settings → Pix Ratings location, with an automatic redirect from the legacy URL.
+  - Direct front-end shortcut links to **Review Queue** (with live pending count badge) and **Roles & Permissions** for authorized users (including non-admin reviewers and role managers).
+  - Updated plugin action link, `connectorsUrl`, and `settingsUrl` to the new admin page URL.
+
 ## 1.9.0
 
 ### Minor Changes

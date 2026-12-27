@@ -42,7 +42,9 @@ $pix_restricted    = function_exists( 'pix_get_restricted_requested_rating' )
 	? pix_get_restricted_requested_rating()
 	: null;
 $pix_found_posts   = ( $wp_query instanceof WP_Query ) ? (int) $wp_query->found_posts : 0;
-$pix_can_slideshow = function_exists( 'pix_theme_is_gallery_listing_view' ) && pix_theme_is_gallery_listing_view();
+$pix_can_slideshow = function_exists( 'pix_theme_should_enable_slideshow' )
+	? pix_theme_should_enable_slideshow()
+	: ( function_exists( 'pix_theme_is_gallery_listing_view' ) && pix_theme_is_gallery_listing_view() );
 $pix_hide_ss_btn   = ( $pix_found_posts <= 0 || null !== $pix_restricted );
 
 $pix_build_url = static function ( array $overrides ) use ( $pix_state ): string {

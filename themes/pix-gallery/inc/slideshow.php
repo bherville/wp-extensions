@@ -11,6 +11,10 @@ defined( 'ABSPATH' ) || exit;
  * Determine whether the current view supports launching the fullscreen slideshow.
  */
 function pix_theme_should_enable_slideshow(): bool {
+	if ( function_exists( 'pix_theme_is_slideshow_enabled' ) && ! pix_theme_is_slideshow_enabled() ) {
+		return false;
+	}
+
 	if ( function_exists( 'pix_theme_is_gallery_listing_view' ) ) {
 		return pix_theme_is_gallery_listing_view();
 	}

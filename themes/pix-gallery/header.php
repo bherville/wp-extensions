@@ -7,12 +7,13 @@
 
 defined( 'ABSPATH' ) || exit;
 
-$pix_prefs_url  = pix_theme_get_preferences_url();
-$pix_login_url  = wp_login_url( is_singular() ? get_permalink() : home_url( add_query_arg( array() ) ) );
-$pix_search_val = get_search_query();
+$pix_prefs_url    = pix_theme_get_preferences_url();
+$pix_login_url    = wp_login_url( is_singular() ? get_permalink() : home_url( add_query_arg( array() ) ) );
+$pix_search_val   = get_search_query();
+$pix_default_mode = function_exists( 'pix_theme_get_default_mode' ) ? pix_theme_get_default_mode() : 'system';
 ?>
 <!doctype html>
-<html <?php language_attributes(); ?> data-theme-pref="system">
+<html <?php language_attributes(); ?> data-theme-pref="<?php echo esc_attr( $pix_default_mode ); ?>">
 <head>
 	<meta charset="<?php bloginfo( 'charset' ); ?>" />
 	<meta name="viewport" content="width=device-width, initial-scale=1" />
@@ -74,14 +75,14 @@ $pix_search_val = get_search_query();
 			?>
 
 			<div class="pix-theme-switcher" role="group" aria-label="<?php esc_attr_e( 'Theme mode', 'pix-gallery' ); ?>">
-				<button type="button" class="pix-theme-opt is-active" data-theme-value="system" aria-pressed="true" aria-label="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>">
+				<button type="button" class="pix-theme-opt<?php echo 'system' === $pix_default_mode ? ' is-active' : ''; ?>" data-theme-value="system" aria-pressed="<?php echo 'system' === $pix_default_mode ? 'true' : 'false'; ?>" aria-label="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>">
 					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<rect x="2" y="3" width="20" height="14" rx="2" ry="2"></rect>
 						<line x1="8" y1="21" x2="16" y2="21"></line>
 						<line x1="12" y1="17" x2="12" y2="21"></line>
 					</svg>
 				</button>
-				<button type="button" class="pix-theme-opt" data-theme-value="light" aria-pressed="false" aria-label="<?php esc_attr_e( 'Light theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'Light theme', 'pix-gallery' ); ?>">
+				<button type="button" class="pix-theme-opt<?php echo 'light' === $pix_default_mode ? ' is-active' : ''; ?>" data-theme-value="light" aria-pressed="<?php echo 'light' === $pix_default_mode ? 'true' : 'false'; ?>" aria-label="<?php esc_attr_e( 'Light theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'Light theme', 'pix-gallery' ); ?>">
 					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<circle cx="12" cy="12" r="5"></circle>
 						<line x1="12" y1="1" x2="12" y2="3"></line>
@@ -94,7 +95,7 @@ $pix_search_val = get_search_query();
 						<line x1="18.36" y1="5.64" x2="19.78" y2="4.22"></line>
 					</svg>
 				</button>
-				<button type="button" class="pix-theme-opt" data-theme-value="dark" aria-pressed="false" aria-label="<?php esc_attr_e( 'Dark theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'Dark theme', 'pix-gallery' ); ?>">
+				<button type="button" class="pix-theme-opt<?php echo 'dark' === $pix_default_mode ? ' is-active' : ''; ?>" data-theme-value="dark" aria-pressed="<?php echo 'dark' === $pix_default_mode ? 'true' : 'false'; ?>" aria-label="<?php esc_attr_e( 'Dark theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'Dark theme', 'pix-gallery' ); ?>">
 					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
 						<path d="M21 12.79A9 9 0 1 1 11.21 3 7 7 0 0 0 21 12.79z"></path>
 					</svg>

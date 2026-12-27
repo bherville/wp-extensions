@@ -8,18 +8,149 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Register Settings -> Pix Ratings menu page.
+ * Register the shared top-level "Pix Gallery" menu and plugin submenus.
+ *
+ * Priority contract (shared with the Pix Gallery theme):
+ * - 9:  Register top-level `pix-gallery` menu if not yet registered.
+ * - 10: Register Overview submenu (`pix-gallery`) guarded by PIX_ADMIN_OVERVIEW_REGISTERED.
+ * - 11: Register plugin "Ratings & Content" submenu (`pix-gallery-ratings`).
+ * - 12: Theme registers "Theme Settings" submenu (`pix-gallery-theme`).
+ * - 20: Append direct front-end shortcut links (Review Queue, Roles & Permissions).
+ */
+function pix_register_admin_menu_top_level(): void {
+	if ( ! empty( $GLOBALS['admin_page_hooks']['pix-gallery'] ) ) {
+		return;
+	}
+
+	$is_admin    = current_user_can( 'manage_options' );
+	$can_roles   = function_exists( 'pix_current_user_can_manage_roles' ) && pix_current_user_can_manage_roles();
+	$can_approve = function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve();
+
+	if ( $is_admin ) {
+		$cap = 'manage_options';
+	} elseif ( $can_roles ) {
+		$cap = 'pix_manage_roles';
+	} elseif ( $can_approve ) {
+		$cap = 'pix_approve_artworks';
+	} else {
+		$cap = 'manage_options';
+	}
+
+	$menu_title = __( 'Pix Gallery', 'pix-gallery-ratings' );
+	if ( $can_approve && function_exists( 'pix_get_pending_review_count' ) ) {
+		$pending = pix_get_pending_review_count();
+		if ( $pending > 0 ) {
+			$menu_title .= ' <span class="awaiting-mod count-' . $pending . '"><span class="pending-count">' . number_format_i18n( $pending ) . '</span></span>';
+		}
+	}
+
+	add_menu_page(
+		__( 'Pix Gallery', 'pix-gallery-ratings' ),
+		$menu_title,
+		$cap,
+		'pix-gallery',
+		'pix_ratings_render_admin_overview_page',
+		'dashicons-images-alt2',
+		26
+	);
+}
+add_action( 'admin_menu', 'pix_register_admin_menu_top_level', 9 );
+
+/**
+ * Register Overview submenu under Pix Gallery.
+ */
+function pix_register_admin_overview_submenu(): void {
+	if ( defined( 'PIX_ADMIN_OVERVIEW_REGISTERED' ) ) {
+		return;
+	}
+	define( 'PIX_ADMIN_OVERVIEW_REGISTERED', true );
+
+	add_submenu_page(
+		'pix-gallery',
+		__( 'Pix Gallery Overview', 'pix-gallery-ratings' ),
+		__( 'Overview', 'pix-gallery-ratings' ),
+		'manage_options',
+		'pix-gallery',
+		'pix_ratings_render_admin_overview_page'
+	);
+}
+add_action( 'admin_menu', 'pix_register_admin_overview_submenu', 10 );
+
+/**
+ * Register Ratings & Content submenu under Pix Gallery.
  */
 function pix_register_settings_page(): void {
-	add_options_page(
+	add_submenu_page(
+		'pix-gallery',
 		__( 'Pix Gallery & Content Ratings', 'pix-gallery-ratings' ),
-		__( 'Pix Ratings', 'pix-gallery-ratings' ),
+		__( 'Ratings & Content', 'pix-gallery-ratings' ),
 		'manage_options',
 		'pix-gallery-ratings',
 		'pix_render_settings_page'
 	);
 }
-add_action( 'admin_menu', 'pix_register_settings_page' );
+add_action( 'admin_menu', 'pix_register_settings_page', 11 );
+
+/**
+ * Append front-end Review Queue and Roles & Permissions shortcut links under Pix Gallery.
+ * Appending directly to $submenu preserves absolute URLs in wp-admin/menu-header.php.
+ */
+function pix_register_admin_frontend_shortcuts(): void {
+	global $submenu;
+	if ( empty( $GLOBALS['admin_page_hooks']['pix-gallery'] ) ) {
+		return;
+	}
+	if ( ! isset( $submenu['pix-gallery'] ) || ! is_array( $submenu['pix-gallery'] ) ) {
+		$submenu['pix-gallery'] = array();
+	}
+
+	$is_admin = current_user_can( 'manage_options' );
+
+	if ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() && function_exists( 'pix_get_review_page_url' ) ) {
+		$review_url = pix_get_review_page_url();
+		if ( '' !== $review_url ) {
+			$review_label = __( 'Review Queue', 'pix-gallery-ratings' );
+			if ( function_exists( 'pix_get_pending_review_count' ) ) {
+				$pending = pix_get_pending_review_count();
+				if ( $pending > 0 ) {
+					$review_label .= ' <span class="awaiting-mod count-' . $pending . '"><span class="pending-count">' . number_format_i18n( $pending ) . '</span></span>';
+				}
+			}
+			$submenu['pix-gallery'][] = array(
+				$review_label,
+				$is_admin ? 'manage_options' : 'pix_approve_artworks',
+				esc_url( $review_url ),
+				__( 'Review Queue', 'pix-gallery-ratings' ),
+			);
+		}
+	}
+
+	if ( function_exists( 'pix_current_user_can_manage_roles' ) && pix_current_user_can_manage_roles() && function_exists( 'pix_get_roles_page_url' ) ) {
+		$roles_url = pix_get_roles_page_url();
+		if ( '' !== $roles_url ) {
+			$submenu['pix-gallery'][] = array(
+				__( 'Roles & Permissions', 'pix-gallery-ratings' ),
+				$is_admin ? 'manage_options' : 'pix_manage_roles',
+				esc_url( $roles_url ),
+				__( 'Roles & Permissions', 'pix-gallery-ratings' ),
+			);
+		}
+	}
+}
+add_action( 'admin_menu', 'pix_register_admin_frontend_shortcuts', 20 );
+
+/**
+ * Redirect legacy Settings -> Pix Ratings URL to the new Pix Gallery -> Ratings & Content page.
+ */
+function pix_redirect_legacy_settings_url(): void {
+	global $pagenow;
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	if ( 'options-general.php' === $pagenow && isset( $_GET['page'] ) && 'pix-gallery-ratings' === sanitize_key( (string) wp_unslash( $_GET['page'] ) ) && current_user_can( 'manage_options' ) ) {
+		wp_safe_redirect( admin_url( 'admin.php?page=pix-gallery-ratings' ) );
+		exit;
+	}
+}
+add_action( 'admin_init', 'pix_redirect_legacy_settings_url' );
 
 /**
  * Register plugin settings with sanitization callbacks.
@@ -156,7 +287,126 @@ function pix_register_settings(): void {
 add_action( 'admin_init', 'pix_register_settings' );
 
 /**
- * Render the Settings -> Pix Ratings page.
+ * Render the Pix Gallery -> Overview hub page (shown when plugin is active).
+ */
+function pix_ratings_render_admin_overview_page(): void {
+	if ( ! current_user_can( 'manage_options' ) ) {
+		return;
+	}
+
+	$counts        = wp_count_posts( 'post' );
+	$published     = ( is_object( $counts ) && isset( $counts->publish ) ) ? (int) $counts->publish : 0;
+	$pending       = ( is_object( $counts ) && isset( $counts->pending ) ) ? (int) $counts->pending : 0;
+	$theme_active  = defined( 'PIX_THEME_VERSION' );
+	$levels        = pix_get_rating_levels();
+	$guest_max     = pix_get_guest_max_rating();
+	$default_max   = sanitize_key( (string) get_option( 'pix_default_user_max_rating', 'pg-13' ) );
+	$guest_label   = isset( $levels[ $guest_max ]['label'] ) ? $levels[ $guest_max ]['label'] : strtoupper( $guest_max );
+	$default_label = isset( $levels[ $default_max ]['label'] ) ? $levels[ $default_max ]['label'] : strtoupper( $default_max );
+	$ai_agent      = function_exists( 'pix_get_effective_ai_agent' ) ? pix_get_effective_ai_agent( get_current_user_id() ) : array( 'label' => __( 'Unavailable', 'pix-gallery-ratings' ), 'available' => false );
+	$review_url    = function_exists( 'pix_get_review_page_url' ) ? pix_get_review_page_url() : '';
+	$roles_url     = function_exists( 'pix_get_roles_page_url' ) ? pix_get_roles_page_url() : '';
+	$prefs_url     = function_exists( 'pix_get_preferences_page_url' ) ? pix_get_preferences_page_url() : '';
+	$bookmarks_url = function_exists( 'pix_get_bookmarks_page_url' ) ? pix_get_bookmarks_page_url() : '';
+	?>
+	<div class="wrap">
+		<h1><?php esc_html_e( 'Pix Gallery', 'pix-gallery-ratings' ); ?></h1>
+		<p class="description"><?php esc_html_e( 'Unified hub for your Pix Gallery plugin and theme settings, review queue, and role management.', 'pix-gallery-ratings' ); ?></p>
+
+		<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;margin-top:20px;max-width:1100px;">
+			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
+				<h2 style="margin:0 0 6px;font-size:15px;">
+					<?php esc_html_e( 'Pix Gallery & Content Ratings', 'pix-gallery-ratings' ); ?>
+					<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#edfaef;color:#007017;border:1px solid #b8e6bf;">
+						<?php
+						/* translators: %s: Plugin version */
+						printf( esc_html__( 'Active v%s', 'pix-gallery-ratings' ), esc_html( PIX_RATINGS_VERSION ) );
+						?>
+					</span>
+				</h2>
+				<p style="margin:0 0 14px;color:#50575e;">
+					<?php esc_html_e( 'Age ratings (G through MA-Scat), AI origin tags, blur controls, bookmarks, review queue, and granular role permissions.', 'pix-gallery-ratings' ); ?>
+				</p>
+				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-ratings' ) ); ?>">
+					<?php esc_html_e( 'Ratings & Content Settings', 'pix-gallery-ratings' ); ?>
+				</a>
+			</div>
+
+			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
+				<h2 style="margin:0 0 6px;font-size:15px;">
+					<?php esc_html_e( 'Pix Gallery Theme', 'pix-gallery-ratings' ); ?>
+					<?php if ( $theme_active ) : ?>
+						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#edfaef;color:#007017;border:1px solid #b8e6bf;">
+							<?php
+							/* translators: %s: Theme version */
+							printf( esc_html__( 'Active v%s', 'pix-gallery-ratings' ), esc_html( PIX_THEME_VERSION ) );
+							?>
+						</span>
+					<?php else : ?>
+						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#f0f0f1;color:#50575e;border:1px solid #c3c4c7;">
+							<?php esc_html_e( 'Not active', 'pix-gallery-ratings' ); ?>
+						</span>
+					<?php endif; ?>
+				</h2>
+				<?php if ( $theme_active ) : ?>
+					<p style="margin:0 0 14px;color:#50575e;">
+						<?php esc_html_e( 'Configure default color mode, fullscreen slideshow behavior, and guest-safe SEO/ImageObject schema.', 'pix-gallery-ratings' ); ?>
+					</p>
+					<a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-theme' ) ); ?>">
+						<?php esc_html_e( 'Theme Settings', 'pix-gallery-ratings' ); ?>
+					</a>
+				<?php else : ?>
+					<p style="margin:0 0 14px;color:#50575e;">
+						<?php esc_html_e( 'The companion Pix Gallery theme is not currently active. Content ratings and shortcodes continue to work with any WordPress theme.', 'pix-gallery-ratings' ); ?>
+					</p>
+					<a class="button" href="<?php echo esc_url( admin_url( 'themes.php' ) ); ?>">
+						<?php esc_html_e( 'Manage Themes', 'pix-gallery-ratings' ); ?>
+					</a>
+				<?php endif; ?>
+			</div>
+
+			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
+				<h2 style="margin:0 0 10px;font-size:15px;"><?php esc_html_e( 'Gallery Snapshot', 'pix-gallery-ratings' ); ?></h2>
+				<ul style="margin:0;padding-left:18px;color:#3c434a;line-height:1.9;">
+					<li><strong><?php echo esc_html( number_format_i18n( $published ) ); ?></strong> <?php esc_html_e( 'published artworks', 'pix-gallery-ratings' ); ?></li>
+					<li><strong><?php echo esc_html( number_format_i18n( $pending ) ); ?></strong> <?php esc_html_e( 'pending review', 'pix-gallery-ratings' ); ?></li>
+					<li><?php esc_html_e( 'Guest max rating:', 'pix-gallery-ratings' ); ?> <strong><?php echo esc_html( $guest_label ); ?></strong></li>
+					<li><?php esc_html_e( 'New-user default:', 'pix-gallery-ratings' ); ?> <strong><?php echo esc_html( $default_label ); ?></strong></li>
+					<li>
+						<?php esc_html_e( 'AI agent:', 'pix-gallery-ratings' ); ?>
+						<strong><?php echo esc_html( $ai_agent['available'] ? $ai_agent['label'] : __( 'Not configured', 'pix-gallery-ratings' ) ); ?></strong>
+					</li>
+				</ul>
+			</div>
+
+			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
+				<h2 style="margin:0 0 10px;font-size:15px;"><?php esc_html_e( 'Quick Links', 'pix-gallery-ratings' ); ?></h2>
+				<div style="display:flex;flex-wrap:wrap;gap:8px;">
+					<a class="button" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'View Gallery', 'pix-gallery-ratings' ); ?></a>
+					<?php if ( '' !== $review_url ) : ?>
+						<a class="button" href="<?php echo esc_url( $review_url ); ?>"><?php esc_html_e( 'Review Queue', 'pix-gallery-ratings' ); ?></a>
+					<?php endif; ?>
+					<?php if ( '' !== $roles_url ) : ?>
+						<a class="button" href="<?php echo esc_url( $roles_url ); ?>"><?php esc_html_e( 'Roles & Permissions', 'pix-gallery-ratings' ); ?></a>
+					<?php endif; ?>
+					<?php if ( '' !== $prefs_url ) : ?>
+						<a class="button" href="<?php echo esc_url( $prefs_url ); ?>"><?php esc_html_e( 'Preferences Page', 'pix-gallery-ratings' ); ?></a>
+					<?php endif; ?>
+					<?php if ( '' !== $bookmarks_url ) : ?>
+						<a class="button" href="<?php echo esc_url( $bookmarks_url ); ?>"><?php esc_html_e( 'Bookmarks Page', 'pix-gallery-ratings' ); ?></a>
+					<?php endif; ?>
+					<?php if ( $theme_active ) : ?>
+						<a class="button" href="<?php echo esc_url( admin_url( 'customize.php' ) ); ?>"><?php esc_html_e( 'Customize Theme', 'pix-gallery-ratings' ); ?></a>
+					<?php endif; ?>
+				</div>
+			</div>
+		</div>
+	</div>
+	<?php
+}
+
+/**
+ * Render the Pix Gallery -> Ratings & Content settings page.
  */
 function pix_render_settings_page(): void {
 	if ( ! current_user_can( 'manage_options' ) ) {

@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.9.0
+ * Version:           1.10.0
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.9.0' );
+define( 'PIX_RATINGS_VERSION', '1.10.0' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
@@ -207,7 +207,7 @@ function pix_ratings_enqueue_assets(): void {
 				'nonce'           => wp_create_nonce( 'wp_rest' ),
 				'homeUrl'         => esc_url_raw( home_url( '/' ) ),
 				'adminPendingUrl' => esc_url_raw( admin_url( 'edit.php?post_status=pending&post_type=post' ) ),
-				'connectorsUrl'   => esc_url_raw( admin_url( 'options-general.php?page=pix-gallery-ratings' ) ),
+				'connectorsUrl'   => esc_url_raw( admin_url( 'admin.php?page=pix-gallery-ratings' ) ),
 				'defaultBlurMa'   => ( 'blur' === $prefs['ma_mode'] ),
 				'canUseAi'        => pix_current_user_can_use_ai(),
 				'aiAvailable'     => $effective_agent['available'] && pix_current_user_can_use_ai(),
@@ -244,7 +244,7 @@ function pix_ratings_enqueue_assets(): void {
 				'nonce'         => wp_create_nonce( 'wp_rest' ),
 				'homeUrl'       => esc_url_raw( home_url( '/' ) ),
 				'adminUsersUrl' => esc_url_raw( admin_url( 'users.php' ) ),
-				'settingsUrl'   => esc_url_raw( admin_url( 'options-general.php?page=pix-gallery-ratings' ) ),
+				'settingsUrl'   => esc_url_raw( admin_url( 'admin.php?page=pix-gallery-ratings' ) ),
 				'initialState'  => pix_build_roles_manager_state(),
 			)
 		);
@@ -256,7 +256,14 @@ add_action( 'wp_enqueue_scripts', 'pix_ratings_enqueue_assets' );
  * Enqueue compact badge styling on the wp-admin Posts list screen and profile screen.
  */
 function pix_ratings_admin_enqueue_assets( string $hook ): void {
-	$allowed_hooks = array( 'edit.php', 'profile.php', 'user-edit.php', 'settings_page_pix-gallery-ratings' );
+	$allowed_hooks = array(
+		'edit.php',
+		'profile.php',
+		'user-edit.php',
+		'toplevel_page_pix-gallery',
+		'pix-gallery_page_pix-gallery-ratings',
+		'settings_page_pix-gallery-ratings',
+	);
 	if ( ! in_array( $hook, $allowed_hooks, true ) ) {
 		return;
 	}
@@ -277,7 +284,7 @@ add_action( 'admin_enqueue_scripts', 'pix_ratings_admin_enqueue_assets' );
  * @return array<int, string>
  */
 function pix_ratings_plugin_action_links( array $links ): array {
-	$settings_url = admin_url( 'options-general.php?page=pix-gallery-ratings' );
+	$settings_url = admin_url( 'admin.php?page=pix-gallery-ratings' );
 	array_unshift(
 		$links,
 		'<a href="' . esc_url( $settings_url ) . '">' . esc_html__( 'Settings', 'pix-gallery-ratings' ) . '</a>'

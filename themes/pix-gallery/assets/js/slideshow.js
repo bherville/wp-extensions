@@ -143,8 +143,10 @@
 		var isOpen = false;
 		var isPlaying = false;
 		var wasPlayingBeforeHidden = false;
-		var savedInterval = parseInt(readStorage(STORAGE_INTERVAL, '5'), 10);
-		var intervalSec = VALID_INTERVALS.indexOf(savedInterval) !== -1 ? savedInterval : 5;
+		var rawDefaultInterval = parseInt(cfg.defaultInterval, 10);
+		var fallbackInterval = VALID_INTERVALS.indexOf(rawDefaultInterval) !== -1 ? rawDefaultInterval : 5;
+		var savedInterval = parseInt(readStorage(STORAGE_INTERVAL, String(fallbackInterval)), 10);
+		var intervalSec = VALID_INTERVALS.indexOf(savedInterval) !== -1 ? savedInterval : fallbackInterval;
 		var isShuffle = false;
 		var isLoop = readStorage(STORAGE_LOOP, 'true') !== 'false';
 		var fitMode = readStorage(STORAGE_FIT, 'contain') === 'cover' ? 'cover' : 'contain';
