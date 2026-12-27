@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.15.1
+
+### Patch Changes
+
+- Fix `TypeError` on `POST /wp-json/pix/v1/upload` by wrapping `pix_current_user_can_upload()` in a zero-arg closure so WordPress's `WP_REST_Request` argument is not passed as `?int $user_id`.
+
 ## 1.15.0
 
 ### Minor Changes

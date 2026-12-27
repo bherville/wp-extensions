@@ -256,7 +256,9 @@ function pix_register_upload_rest_route(): void {
 		'/upload',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_current_user_can_upload',
+			'permission_callback' => static function (): bool {
+				return pix_current_user_can_upload();
+			},
 			'callback'            => 'pix_rest_handle_web_upload',
 		)
 	);
