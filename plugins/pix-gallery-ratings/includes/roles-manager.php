@@ -1522,3 +1522,51 @@ function pix_render_role_manager_shortcode(): string {
 	return (string) ob_get_clean();
 }
 add_shortcode( 'pix_role_manager', 'pix_render_role_manager_shortcode' );
+
+/**
+ * Register native wp-admin submenu: Pix Gallery -> Roles & Permissions (priority 18).
+ */
+function pix_register_roles_admin_menu(): void {
+	if ( empty( $GLOBALS['admin_page_hooks']['pix-gallery'] ) ) {
+		return;
+	}
+	$cap = current_user_can( 'manage_options' ) ? 'manage_options' : 'pix_manage_roles';
+	add_submenu_page(
+		'pix-gallery',
+		__( 'Roles & Permissions', 'pix-gallery-ratings' ),
+		__( 'Roles & Permissions', 'pix-gallery-ratings' ),
+		$cap,
+		'pix-gallery-roles',
+		'pix_render_roles_admin_page'
+	);
+}
+add_action( 'admin_menu', 'pix_register_roles_admin_menu', 18 );
+
+/**
+ * Render the native wp-admin Roles & Permissions page using the unified admin chrome.
+ */
+function pix_render_roles_admin_page(): void {
+	if ( ! pix_current_user_can_manage_roles() ) {
+		wp_die( esc_html__( 'You do not have permission to manage roles and permissions.', 'pix-gallery-ratings' ), 403 );
+	}
+	$front_url = pix_get_roles_page_url();
+	?>
+	<div class="wrap pix-admin-page">
+		<div class="pix-admin-header">
+			<div class="pix-admin-header-main">
+				<h1><?php esc_html_e( 'Roles & Permissions', 'pix-gallery-ratings' ); ?></h1>
+				<p class="description"><?php esc_html_e( 'Manage built-in Pix roles, custom roles, custom capabilities, and user role assignments.', 'pix-gallery-ratings' ); ?></p>
+			</div>
+			<div class="pix-admin-header-actions">
+				<a class="button" href="<?php echo esc_url( admin_url( 'users.php' ) ); ?>"><?php esc_html_e( 'WordPress Users', 'pix-gallery-ratings' ); ?></a>
+				<?php if ( '' !== $front_url ) : ?>
+					<a class="button" href="<?php echo esc_url( $front_url ); ?>"><?php esc_html_e( 'Open Front-End Page ↗', 'pix-gallery-ratings' ); ?></a>
+				<?php endif; ?>
+			</div>
+		</div>
+		<div class="pix-roles-app" data-pix-roles-app="1">
+			<div class="pix-roles-loading"><?php esc_html_e( 'Loading roles & permissions…', 'pix-gallery-ratings' ); ?></div>
+		</div>
+	</div>
+	<?php
+}

@@ -112,7 +112,8 @@ function pix_theme_cache_admin_enqueue_assets( string $hook ): void {
 	if ( function_exists( 'pix_render_cache_dashboard_page' ) ) {
 		return;
 	}
-	if ( 'pix-gallery_page_pix-gallery-cache' !== $hook ) {
+	$page = function_exists( 'pix_theme_get_current_admin_page_slug' ) ? pix_theme_get_current_admin_page_slug() : '';
+	if ( 'pix-gallery-cache' !== $page && 'pix-gallery_page_pix-gallery-cache' !== $hook ) {
 		return;
 	}
 
@@ -201,7 +202,7 @@ function pix_theme_render_cache_dashboard_page(): void {
 		: (string) $oc['engine'];
 	$ttl_presets  = array( 300 => '5m', 900 => '15m', 3600 => '1h', 21600 => '6h', 86400 => '24h' );
 	?>
-	<div class="wrap pix-cache-admin" data-pix-cache-dashboard="1">
+	<div class="wrap pix-admin-page pix-cache-admin" data-pix-cache-dashboard="1">
 		<div class="pix-ca-toast" data-pix-ca-toast role="status" aria-live="polite" hidden></div>
 		<?php settings_errors( 'pix_cache_settings_group' ); ?>
 

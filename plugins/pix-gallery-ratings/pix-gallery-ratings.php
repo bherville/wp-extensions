@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.18.0
+ * Version:           1.19.0
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.18.0' );
+define( 'PIX_RATINGS_VERSION', '1.19.0' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
@@ -168,6 +168,197 @@ function pix_ratings_maybe_upgrade(): void {
 add_action( 'init', 'pix_ratings_maybe_upgrade', 20 );
 
 /**
+ * Safely read the active wp-admin ?page= slug (avoids fragile $hook matching when menu titles include pending badges).
+ */
+function pix_get_current_admin_page_slug(): string {
+	if ( ! is_admin() ) {
+		return '';
+	}
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	return isset( $_GET['page'] ) ? sanitize_key( (string) wp_unslash( $_GET['page'] ) ) : '';
+}
+
+/**
+ * Enqueue shared Review Queue app assets (used by both /review/ shortcode and wp-admin screen).
+ */
+function pix_enqueue_review_app_assets(): void {
+	$in_admin = is_admin();
+
+	wp_enqueue_style(
+		'pix-ratings',
+		PIX_RATINGS_URL . 'assets/pix-ratings.css',
+		array(),
+		PIX_RATINGS_VERSION
+	);
+	$blur_radius = max( 8, min( 60, (int) get_option( 'pix_blur_radius', 24 ) ) );
+	wp_add_inline_style( 'pix-ratings', ':root { --pix-blur-radius: ' . $blur_radius . 'px; }' );
+
+	wp_enqueue_script(
+		'pix-autocomplete',
+		PIX_RATINGS_URL . 'assets/pix-autocomplete.js',
+		array(),
+		PIX_RATINGS_VERSION,
+		true
+	);
+	wp_localize_script(
+		'pix-autocomplete',
+		'pixAutocompleteConfig',
+		array(
+			'suggestUrl' => esc_url_raw( rest_url( 'pix/v1/terms/suggest' ) ),
+			'nonce'      => wp_create_nonce( 'wp_rest' ),
+		)
+	);
+
+	wp_enqueue_style(
+		'pix-review',
+		PIX_RATINGS_URL . 'assets/pix-review.css',
+		array( 'pix-ratings' ),
+		PIX_RATINGS_VERSION
+	);
+
+	wp_enqueue_script(
+		'pix-review',
+		PIX_RATINGS_URL . 'assets/pix-review.js',
+		array(),
+		PIX_RATINGS_VERSION,
+		true
+	);
+
+	$prefs           = pix_get_effective_prefs();
+	$effective_agent = pix_get_effective_ai_agent( get_current_user_id() );
+	$supported_list  = array();
+	foreach ( pix_get_registered_ai_providers() as $prov ) {
+		if ( ! empty( $prov['supported'] ) ) {
+			$supported_list[] = array(
+				'id'    => $prov['id'],
+				'label' => $prov['label'],
+			);
+		}
+	}
+
+	wp_localize_script(
+		'pix-review',
+		'pixReviewConfig',
+		array(
+			'restBase'        => esc_url_raw( rest_url( 'pix/v1/review' ) ),
+			'nonce'           => wp_create_nonce( 'wp_rest' ),
+			'homeUrl'         => esc_url_raw( home_url( '/' ) ),
+			'reviewUrl'       => esc_url_raw( $in_admin ? admin_url( 'admin.php?page=pix-gallery-review' ) : pix_get_review_page_url() ),
+			'isAdmin'         => $in_admin,
+			'adminPendingUrl' => esc_url_raw( admin_url( 'edit.php?post_status=pending&post_type=post' ) ),
+			'connectorsUrl'   => esc_url_raw( admin_url( 'admin.php?page=pix-gallery-ratings' ) ),
+			'defaultBlurMa'   => ( 'blur' === $prefs['ma_mode'] ),
+			'canUseAi'        => pix_current_user_can_use_ai(),
+			'aiAvailable'     => $effective_agent['available'] && pix_current_user_can_use_ai(),
+			'aiProvider'      => $effective_agent,
+			'aiProviders'     => $supported_list,
+			'aiWarnMinRating' => pix_get_ai_warn_min_rating(),
+			'aiWarnSlugs'     => pix_get_ai_warn_rating_slugs(),
+			'initialQueue'    => pix_query_review_queue( array( 'order' => 'asc', 'per_page' => 50, 'page' => 1 ) ),
+		)
+	);
+}
+
+/**
+ * Enqueue shared Upload Artwork app assets (used by both /upload/ shortcode and wp-admin screen).
+ */
+function pix_enqueue_upload_app_assets(): void {
+	$in_admin = is_admin();
+
+	wp_enqueue_style(
+		'pix-ratings',
+		PIX_RATINGS_URL . 'assets/pix-ratings.css',
+		array(),
+		PIX_RATINGS_VERSION
+	);
+
+	wp_enqueue_script(
+		'pix-autocomplete',
+		PIX_RATINGS_URL . 'assets/pix-autocomplete.js',
+		array(),
+		PIX_RATINGS_VERSION,
+		true
+	);
+	wp_localize_script(
+		'pix-autocomplete',
+		'pixAutocompleteConfig',
+		array(
+			'suggestUrl' => esc_url_raw( rest_url( 'pix/v1/terms/suggest' ) ),
+			'nonce'      => wp_create_nonce( 'wp_rest' ),
+		)
+	);
+
+	wp_enqueue_style(
+		'pix-upload',
+		PIX_RATINGS_URL . 'assets/pix-upload.css',
+		array( 'pix-ratings' ),
+		PIX_RATINGS_VERSION
+	);
+
+	wp_enqueue_script(
+		'pix-upload',
+		PIX_RATINGS_URL . 'assets/pix-upload.js',
+		array(),
+		PIX_RATINGS_VERSION,
+		true
+	);
+
+	wp_localize_script(
+		'pix-upload',
+		'pixUploadConfig',
+		array(
+			'uploadUrl'          => esc_url_raw( rest_url( 'pix/v1/upload' ) ),
+			'duplicatesCheckUrl' => esc_url_raw( rest_url( 'pix/v1/duplicates/check' ) ),
+			'nonce'              => wp_create_nonce( 'wp_rest' ),
+			'homeUrl'            => esc_url_raw( home_url( '/' ) ),
+			'reviewUrl'          => esc_url_raw( $in_admin ? admin_url( 'admin.php?page=pix-gallery-review' ) : pix_get_review_page_url() ),
+			'isAdmin'            => $in_admin,
+			'options'            => pix_get_upload_form_options(),
+		)
+	);
+}
+
+/**
+ * Enqueue shared Roles & Permissions Manager assets (used by both /roles/ shortcode and wp-admin screen).
+ */
+function pix_enqueue_roles_app_assets(): void {
+	wp_enqueue_style(
+		'pix-ratings',
+		PIX_RATINGS_URL . 'assets/pix-ratings.css',
+		array(),
+		PIX_RATINGS_VERSION
+	);
+
+	wp_enqueue_style(
+		'pix-roles',
+		PIX_RATINGS_URL . 'assets/pix-roles.css',
+		array( 'pix-ratings' ),
+		PIX_RATINGS_VERSION
+	);
+
+	wp_enqueue_script(
+		'pix-roles',
+		PIX_RATINGS_URL . 'assets/pix-roles.js',
+		array(),
+		PIX_RATINGS_VERSION,
+		true
+	);
+
+	wp_localize_script(
+		'pix-roles',
+		'pixRolesConfig',
+		array(
+			'restBase'      => esc_url_raw( rest_url( 'pix/v1/roles' ) ),
+			'nonce'         => wp_create_nonce( 'wp_rest' ),
+			'homeUrl'       => esc_url_raw( home_url( '/' ) ),
+			'adminUsersUrl' => esc_url_raw( admin_url( 'users.php' ) ),
+			'settingsUrl'   => esc_url_raw( admin_url( 'admin.php?page=pix-gallery-ratings' ) ),
+			'initialState'  => pix_build_roles_manager_state(),
+		)
+	);
+}
+
+/**
  * Enqueue front-end styles and vanilla JS for blur/unblur interactions and preferences UI.
  */
 function pix_ratings_enqueue_assets(): void {
@@ -225,129 +416,39 @@ function pix_ratings_enqueue_assets(): void {
 	);
 
 	if ( pix_is_review_queue_page() && pix_current_user_can_approve() ) {
-		wp_enqueue_style(
-			'pix-review',
-			PIX_RATINGS_URL . 'assets/pix-review.css',
-			array( 'pix-ratings' ),
-			PIX_RATINGS_VERSION
-		);
-
-		wp_enqueue_script(
-			'pix-review',
-			PIX_RATINGS_URL . 'assets/pix-review.js',
-			array(),
-			PIX_RATINGS_VERSION,
-			true
-		);
-
-		$prefs           = pix_get_effective_prefs();
-		$effective_agent = pix_get_effective_ai_agent( get_current_user_id() );
-		$supported_list  = array();
-		foreach ( pix_get_registered_ai_providers() as $prov ) {
-			if ( ! empty( $prov['supported'] ) ) {
-				$supported_list[] = array(
-					'id'    => $prov['id'],
-					'label' => $prov['label'],
-				);
-			}
-		}
-
-		wp_localize_script(
-			'pix-review',
-			'pixReviewConfig',
-			array(
-				'restBase'        => esc_url_raw( rest_url( 'pix/v1/review' ) ),
-				'nonce'           => wp_create_nonce( 'wp_rest' ),
-				'homeUrl'         => esc_url_raw( home_url( '/' ) ),
-				'adminPendingUrl' => esc_url_raw( admin_url( 'edit.php?post_status=pending&post_type=post' ) ),
-				'connectorsUrl'   => esc_url_raw( admin_url( 'admin.php?page=pix-gallery-ratings' ) ),
-				'defaultBlurMa'   => ( 'blur' === $prefs['ma_mode'] ),
-				'canUseAi'        => pix_current_user_can_use_ai(),
-				'aiAvailable'     => $effective_agent['available'] && pix_current_user_can_use_ai(),
-				'aiProvider'      => $effective_agent,
-				'aiProviders'     => $supported_list,
-				'aiWarnMinRating' => pix_get_ai_warn_min_rating(),
-				'aiWarnSlugs'     => pix_get_ai_warn_rating_slugs(),
-				'initialQueue'    => pix_query_review_queue( array( 'order' => 'asc', 'per_page' => 50, 'page' => 1 ) ),
-			)
-		);
+		pix_enqueue_review_app_assets();
 	}
 
 	if ( function_exists( 'pix_is_upload_page' ) && pix_is_upload_page() && function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload() ) {
-		wp_enqueue_style(
-			'pix-upload',
-			PIX_RATINGS_URL . 'assets/pix-upload.css',
-			array( 'pix-ratings' ),
-			PIX_RATINGS_VERSION
-		);
-
-		wp_enqueue_script(
-			'pix-upload',
-			PIX_RATINGS_URL . 'assets/pix-upload.js',
-			array(),
-			PIX_RATINGS_VERSION,
-			true
-		);
-
-		wp_localize_script(
-			'pix-upload',
-			'pixUploadConfig',
-			array(
-				'uploadUrl'          => esc_url_raw( rest_url( 'pix/v1/upload' ) ),
-				'duplicatesCheckUrl' => esc_url_raw( rest_url( 'pix/v1/duplicates/check' ) ),
-				'nonce'              => wp_create_nonce( 'wp_rest' ),
-				'homeUrl'            => esc_url_raw( home_url( '/' ) ),
-				'reviewUrl'          => esc_url_raw( pix_get_review_page_url() ),
-				'options'            => pix_get_upload_form_options(),
-			)
-		);
+		pix_enqueue_upload_app_assets();
 	}
 
 	if ( pix_is_role_manager_page() && pix_current_user_can_manage_roles() ) {
-		wp_enqueue_style(
-			'pix-roles',
-			PIX_RATINGS_URL . 'assets/pix-roles.css',
-			array( 'pix-ratings' ),
-			PIX_RATINGS_VERSION
-		);
-
-		wp_enqueue_script(
-			'pix-roles',
-			PIX_RATINGS_URL . 'assets/pix-roles.js',
-			array(),
-			PIX_RATINGS_VERSION,
-			true
-		);
-
-		wp_localize_script(
-			'pix-roles',
-			'pixRolesConfig',
-			array(
-				'restBase'      => esc_url_raw( rest_url( 'pix/v1/roles' ) ),
-				'nonce'         => wp_create_nonce( 'wp_rest' ),
-				'homeUrl'       => esc_url_raw( home_url( '/' ) ),
-				'adminUsersUrl' => esc_url_raw( admin_url( 'users.php' ) ),
-				'settingsUrl'   => esc_url_raw( admin_url( 'admin.php?page=pix-gallery-ratings' ) ),
-				'initialState'  => pix_build_roles_manager_state(),
-			)
-		);
+		pix_enqueue_roles_app_assets();
 	}
 }
 add_action( 'wp_enqueue_scripts', 'pix_ratings_enqueue_assets' );
 
 /**
- * Enqueue compact badge styling on the wp-admin Posts list screen and profile screen.
+ * Enqueue unified wp-admin styling and embedded app assets across all Pix Gallery admin screens.
  */
 function pix_ratings_admin_enqueue_assets( string $hook ): void {
-	$allowed_hooks = array(
-		'edit.php',
-		'profile.php',
-		'user-edit.php',
-		'toplevel_page_pix-gallery',
-		'pix-gallery_page_pix-gallery-ratings',
-		'settings_page_pix-gallery-ratings',
+	$page           = pix_get_current_admin_page_slug();
+	$pix_pages      = array(
+		'pix-gallery',
+		'pix-gallery-ratings',
+		'pix-gallery-theme',
+		'pix-gallery-cache',
+		'pix-gallery-taxonomy-tools',
+		'pix-gallery-audit-log',
+		'pix-gallery-upload',
+		'pix-gallery-review',
+		'pix-gallery-roles',
 	);
-	if ( ! in_array( $hook, $allowed_hooks, true ) ) {
+	$is_pix_page    = in_array( $page, $pix_pages, true );
+	$is_wp_ctx_page = in_array( $hook, array( 'edit.php', 'profile.php', 'user-edit.php' ), true );
+
+	if ( ! $is_pix_page && ! $is_wp_ctx_page ) {
 		return;
 	}
 
@@ -357,8 +458,54 @@ function pix_ratings_admin_enqueue_assets( string $hook ): void {
 		array(),
 		PIX_RATINGS_VERSION
 	);
+	$blur_radius = max( 8, min( 60, (int) get_option( 'pix_blur_radius', 24 ) ) );
+	wp_add_inline_style( 'pix-ratings-admin', ':root { --pix-blur-radius: ' . $blur_radius . 'px; }' );
+
+	if ( in_array( $hook, array( 'profile.php', 'user-edit.php' ), true ) ) {
+		wp_enqueue_script(
+			'pix-autocomplete',
+			PIX_RATINGS_URL . 'assets/pix-autocomplete.js',
+			array(),
+			PIX_RATINGS_VERSION,
+			true
+		);
+		wp_localize_script(
+			'pix-autocomplete',
+			'pixAutocompleteConfig',
+			array(
+				'suggestUrl' => esc_url_raw( rest_url( 'pix/v1/terms/suggest' ) ),
+				'nonce'      => wp_create_nonce( 'wp_rest' ),
+			)
+		);
+	}
+
+	if ( ! $is_pix_page ) {
+		return;
+	}
+
+	$ui_deps = array( 'pix-ratings-admin' );
+
+	if ( 'pix-gallery-upload' === $page && function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload() ) {
+		pix_enqueue_upload_app_assets();
+		$ui_deps[] = 'pix-upload';
+	} elseif ( 'pix-gallery-review' === $page && function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() ) {
+		pix_enqueue_review_app_assets();
+		$ui_deps[] = 'pix-review';
+	} elseif ( 'pix-gallery-roles' === $page && function_exists( 'pix_current_user_can_manage_roles' ) && pix_current_user_can_manage_roles() ) {
+		pix_enqueue_roles_app_assets();
+		$ui_deps[] = 'pix-roles';
+	}
+
+	if ( ! wp_style_is( 'pix-admin-ui', 'enqueued' ) && ! wp_style_is( 'pix-admin-ui', 'registered' ) ) {
+		wp_enqueue_style(
+			'pix-admin-ui',
+			PIX_RATINGS_URL . 'assets/pix-admin-ui.css',
+			$ui_deps,
+			PIX_RATINGS_VERSION
+		);
+	}
 }
-add_action( 'admin_enqueue_scripts', 'pix_ratings_admin_enqueue_assets' );
+add_action( 'admin_enqueue_scripts', 'pix_ratings_admin_enqueue_assets', 20 );
 
 /**
  * Add a quick Settings link on the Plugins list screen.

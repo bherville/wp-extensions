@@ -385,14 +385,6 @@ function pix_render_audit_log_page(): void {
 		)
 	);
 	$action_meta = pix_audit_action_meta();
-	$tone_colors = array(
-		'info'    => array( '#dbeafe', '#1e40af' ),
-		'success' => array( '#dcfce7', '#166534' ),
-		'warn'    => array( '#fef3c7', '#92400e' ),
-		'danger'  => array( '#fee2e2', '#991b1b' ),
-		'purple'  => array( '#ede9fe', '#5b21b6' ),
-		'neutral' => array( '#f3f4f6', '#374151' ),
-	);
 
 	$export_url = wp_nonce_url(
 		add_query_arg(
@@ -409,28 +401,34 @@ function pix_render_audit_log_page(): void {
 		'pix_export_audit_log'
 	);
 	?>
-	<div class="wrap">
-		<div style="display:flex;align-items:center;justify-content:space-between;flex-wrap:wrap;gap:12px;">
-			<h1><?php esc_html_e( 'Moderation & Activity Audit Log', 'pix-gallery-ratings' ); ?></h1>
-			<a class="button button-secondary" href="<?php echo esc_url( $export_url ); ?>"><?php esc_html_e( 'Export CSV', 'pix-gallery-ratings' ); ?></a>
-		</div>
-
-		<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(160px,1fr));gap:12px;margin:16px 0;">
-			<div style="background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:12px 16px;">
-				<div style="font-size:12px;color:#646970;"><?php esc_html_e( 'Last 24 Hours', 'pix-gallery-ratings' ); ?></div>
-				<div style="font-size:24px;font-weight:700;"><?php echo esc_html( number_format_i18n( (int) $data['summary']['last_24h'] ) ); ?></div>
+	<div class="wrap pix-admin-page">
+		<div class="pix-admin-header">
+			<div class="pix-admin-header-main">
+				<h1><?php esc_html_e( 'Moderation & Activity Audit Log', 'pix-gallery-ratings' ); ?></h1>
+				<p class="description"><?php esc_html_e( 'Track approvals, edits, unapprovals, trash actions, AI reclassifications, role changes, tag merges, and manual cache purges.', 'pix-gallery-ratings' ); ?></p>
 			</div>
-			<div style="background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:12px 16px;">
-				<div style="font-size:12px;color:#646970;"><?php esc_html_e( 'Last 7 Days', 'pix-gallery-ratings' ); ?></div>
-				<div style="font-size:24px;font-weight:700;"><?php echo esc_html( number_format_i18n( (int) $data['summary']['last_7d'] ) ); ?></div>
-			</div>
-			<div style="background:#fff;border:1px solid #dcdcde;border-radius:8px;padding:12px 16px;">
-				<div style="font-size:12px;color:#646970;"><?php esc_html_e( 'Total Logged Events', 'pix-gallery-ratings' ); ?></div>
-				<div style="font-size:24px;font-weight:700;"><?php echo esc_html( number_format_i18n( (int) $data['summary']['total'] ) ); ?></div>
+			<div class="pix-admin-header-actions">
+				<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery' ) ); ?>"><?php esc_html_e( 'Overview', 'pix-gallery-ratings' ); ?></a>
+				<a class="button button-secondary" href="<?php echo esc_url( $export_url ); ?>"><?php esc_html_e( 'Export CSV', 'pix-gallery-ratings' ); ?></a>
 			</div>
 		</div>
 
-		<form method="get" style="display:flex;flex-wrap:wrap;gap:8px;align-items:center;margin-bottom:14px;">
+		<div class="pix-admin-kpi-grid">
+			<div class="pix-admin-kpi">
+				<div class="pix-admin-kpi-label"><?php esc_html_e( 'Last 24 Hours', 'pix-gallery-ratings' ); ?></div>
+				<div class="pix-admin-kpi-value"><?php echo esc_html( number_format_i18n( (int) $data['summary']['last_24h'] ) ); ?></div>
+			</div>
+			<div class="pix-admin-kpi">
+				<div class="pix-admin-kpi-label"><?php esc_html_e( 'Last 7 Days', 'pix-gallery-ratings' ); ?></div>
+				<div class="pix-admin-kpi-value"><?php echo esc_html( number_format_i18n( (int) $data['summary']['last_7d'] ) ); ?></div>
+			</div>
+			<div class="pix-admin-kpi">
+				<div class="pix-admin-kpi-label"><?php esc_html_e( 'Total Logged Events', 'pix-gallery-ratings' ); ?></div>
+				<div class="pix-admin-kpi-value"><?php echo esc_html( number_format_i18n( (int) $data['summary']['total'] ) ); ?></div>
+			</div>
+		</div>
+
+		<form method="get" class="pix-admin-filter-bar">
 			<input type="hidden" name="page" value="pix-gallery-audit-log" />
 			<select name="filter_action">
 				<option value=""><?php esc_html_e( 'All actions', 'pix-gallery-ratings' ); ?></option>
@@ -446,57 +444,59 @@ function pix_render_audit_log_page(): void {
 			<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-audit-log' ) ); ?>"><?php esc_html_e( 'Reset', 'pix-gallery-ratings' ); ?></a>
 		</form>
 
-		<table class="widefat striped">
-			<thead>
-				<tr>
-					<th style="width:155px;"><?php esc_html_e( 'Time (UTC)', 'pix-gallery-ratings' ); ?></th>
-					<th style="width:130px;"><?php esc_html_e( 'Actor', 'pix-gallery-ratings' ); ?></th>
-					<th style="width:170px;"><?php esc_html_e( 'Action', 'pix-gallery-ratings' ); ?></th>
-					<th><?php esc_html_e( 'Target', 'pix-gallery-ratings' ); ?></th>
-					<th><?php esc_html_e( 'Details', 'pix-gallery-ratings' ); ?></th>
-				</tr>
-			</thead>
-			<tbody>
-				<?php if ( empty( $data['items'] ) ) : ?>
-					<tr><td colspan="5"><?php esc_html_e( 'No audit events match your filter.', 'pix-gallery-ratings' ); ?></td></tr>
-				<?php else : ?>
-					<?php foreach ( $data['items'] as $row ) : ?>
-						<?php
-						$meta   = $action_meta[ $row['action'] ] ?? array( 'label' => $row['action'], 'tone' => 'neutral' );
-						$colors = $tone_colors[ $meta['tone'] ] ?? $tone_colors['neutral'];
-						?>
-						<tr>
-							<td><code><?php echo esc_html( $row['created_at'] ); ?></code></td>
-							<td><?php echo esc_html( $row['actor_login'] ); ?></td>
-							<td>
-								<span style="display:inline-block;padding:2px 8px;border-radius:999px;font-size:11px;font-weight:700;background:<?php echo esc_attr( $colors[0] ); ?>;color:<?php echo esc_attr( $colors[1] ); ?>;">
-									<?php echo esc_html( $meta['label'] ); ?>
-								</span>
-							</td>
-							<td>
-								<?php if ( 'post' === $row['object_type'] && $row['object_id'] > 0 && 'trash' !== get_post_status( $row['object_id'] ) ) : ?>
-									<a href="<?php echo esc_url( (string) get_edit_post_link( $row['object_id'] ) ); ?>">
-										<?php echo esc_html( '' !== $row['object_label'] ? $row['object_label'] : '#' . $row['object_id'] ); ?>
-									</a>
-								<?php else : ?>
-									<?php echo esc_html( ( '' !== $row['object_label'] ? $row['object_label'] : $row['object_type'] ) . ( $row['object_id'] > 0 ? ' (#' . $row['object_id'] . ')' : '' ) ); ?>
-								<?php endif; ?>
-							</td>
-							<td>
-								<?php if ( ! empty( $row['details'] ) ) : ?>
-									<details>
-										<summary style="cursor:pointer;font-size:12px;color:#2271b1;"><?php esc_html_e( 'View JSON', 'pix-gallery-ratings' ); ?></summary>
-										<pre style="margin:6px 0 0;padding:6px 8px;background:#f6f7f7;border-radius:4px;font-size:11px;max-width:460px;overflow:auto;"><?php echo esc_html( (string) wp_json_encode( $row['details'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ); ?></pre>
-									</details>
-								<?php else : ?>
-									<span style="color:#8c8f94;">—</span>
-								<?php endif; ?>
-							</td>
-						</tr>
-					<?php endforeach; ?>
-				<?php endif; ?>
-			</tbody>
-		</table>
+		<div class="pix-admin-card pix-admin-card-flush">
+			<table class="widefat striped">
+				<thead>
+					<tr>
+						<th style="width:155px;"><?php esc_html_e( 'Time (UTC)', 'pix-gallery-ratings' ); ?></th>
+						<th style="width:130px;"><?php esc_html_e( 'Actor', 'pix-gallery-ratings' ); ?></th>
+						<th style="width:170px;"><?php esc_html_e( 'Action', 'pix-gallery-ratings' ); ?></th>
+						<th><?php esc_html_e( 'Target', 'pix-gallery-ratings' ); ?></th>
+						<th><?php esc_html_e( 'Details', 'pix-gallery-ratings' ); ?></th>
+					</tr>
+				</thead>
+				<tbody>
+					<?php if ( empty( $data['items'] ) ) : ?>
+						<tr><td colspan="5"><?php esc_html_e( 'No audit events match your filter.', 'pix-gallery-ratings' ); ?></td></tr>
+					<?php else : ?>
+						<?php foreach ( $data['items'] as $row ) : ?>
+							<?php
+							$meta      = $action_meta[ $row['action'] ] ?? array( 'label' => $row['action'], 'tone' => 'neutral' );
+							$pill_tone = in_array( $meta['tone'], array( 'info', 'success', 'warn', 'danger', 'purple', 'neutral' ), true ) ? $meta['tone'] : 'neutral';
+							?>
+							<tr>
+								<td><code><?php echo esc_html( $row['created_at'] ); ?></code></td>
+								<td><?php echo esc_html( $row['actor_login'] ); ?></td>
+								<td>
+									<span class="pix-admin-pill is-<?php echo esc_attr( $pill_tone ); ?>">
+										<?php echo esc_html( $meta['label'] ); ?>
+									</span>
+								</td>
+								<td>
+									<?php if ( 'post' === $row['object_type'] && $row['object_id'] > 0 && 'trash' !== get_post_status( $row['object_id'] ) ) : ?>
+										<a href="<?php echo esc_url( (string) get_edit_post_link( $row['object_id'] ) ); ?>">
+											<?php echo esc_html( '' !== $row['object_label'] ? $row['object_label'] : '#' . $row['object_id'] ); ?>
+										</a>
+									<?php else : ?>
+										<?php echo esc_html( ( '' !== $row['object_label'] ? $row['object_label'] : $row['object_type'] ) . ( $row['object_id'] > 0 ? ' (#' . $row['object_id'] . ')' : '' ) ); ?>
+									<?php endif; ?>
+								</td>
+								<td>
+									<?php if ( ! empty( $row['details'] ) ) : ?>
+										<details>
+											<summary style="cursor:pointer;font-size:12px;color:#2271b1;"><?php esc_html_e( 'View JSON', 'pix-gallery-ratings' ); ?></summary>
+											<pre class="pix-admin-json-pre"><?php echo esc_html( (string) wp_json_encode( $row['details'], JSON_PRETTY_PRINT | JSON_UNESCAPED_SLASHES ) ); ?></pre>
+										</details>
+									<?php else : ?>
+										<span style="color:#8c8f94;">—</span>
+									<?php endif; ?>
+								</td>
+							</tr>
+						<?php endforeach; ?>
+					<?php endif; ?>
+				</tbody>
+			</table>
+		</div>
 
 		<?php if ( $data['pages'] > 1 ) : ?>
 			<div class="tablenav bottom">

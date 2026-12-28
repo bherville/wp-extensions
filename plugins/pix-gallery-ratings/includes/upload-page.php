@@ -700,3 +700,54 @@ function pix_render_upload_shortcode(): string {
 	return (string) ob_get_clean();
 }
 add_shortcode( 'pix_upload_artwork', 'pix_render_upload_shortcode' );
+
+/**
+ * Register native wp-admin submenu: Pix Gallery -> Upload Artwork (priority 16).
+ */
+function pix_register_upload_admin_menu(): void {
+	if ( empty( $GLOBALS['admin_page_hooks']['pix-gallery'] ) ) {
+		return;
+	}
+	$cap = current_user_can( 'manage_options' ) ? 'manage_options' : 'pix_upload_artworks';
+	add_submenu_page(
+		'pix-gallery',
+		__( 'Upload Artwork', 'pix-gallery-ratings' ),
+		__( 'Upload Artwork', 'pix-gallery-ratings' ),
+		$cap,
+		'pix-gallery-upload',
+		'pix_render_upload_admin_page'
+	);
+}
+add_action( 'admin_menu', 'pix_register_upload_admin_menu', 16 );
+
+/**
+ * Render the native wp-admin Upload Artwork page using the unified admin chrome.
+ */
+function pix_render_upload_admin_page(): void {
+	if ( ! pix_current_user_can_upload() ) {
+		wp_die( esc_html__( 'You do not have permission to upload artworks.', 'pix-gallery-ratings' ), 403 );
+	}
+	$front_url   = pix_get_upload_page_url();
+	$can_approve = function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve();
+	?>
+	<div class="wrap pix-admin-page">
+		<div class="pix-admin-header">
+			<div class="pix-admin-header-main">
+				<h1><?php esc_html_e( 'Upload Artwork', 'pix-gallery-ratings' ); ?></h1>
+				<p class="description"><?php esc_html_e( 'Upload single artworks or multi-image sets with automatic PNG metadata extraction, duplicate detection, ratings, and tags.', 'pix-gallery-ratings' ); ?></p>
+			</div>
+			<div class="pix-admin-header-actions">
+				<?php if ( $can_approve ) : ?>
+					<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-review' ) ); ?>"><?php esc_html_e( 'Review Queue', 'pix-gallery-ratings' ); ?></a>
+				<?php endif; ?>
+				<?php if ( '' !== $front_url ) : ?>
+					<a class="button" href="<?php echo esc_url( $front_url ); ?>"><?php esc_html_e( 'Open Front-End Page ↗', 'pix-gallery-ratings' ); ?></a>
+				<?php endif; ?>
+			</div>
+		</div>
+		<div class="pix-upload-app" id="pix-upload-app" data-pix-upload-app>
+			<div class="pix-up-loading"><?php esc_html_e( 'Loading uploader…', 'pix-gallery-ratings' ); ?></div>
+		</div>
+	</div>
+	<?php
+}

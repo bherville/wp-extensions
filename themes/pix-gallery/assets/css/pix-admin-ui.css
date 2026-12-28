@@ -1,0 +1,256 @@
+/* Pix Gallery — Unified Native WP-Admin UI System (Audit Log / Tag Cleanup look & feel) */
+
+.wrap.pix-admin-page {
+	max-width: 1240px;
+	--pix-surface: #ffffff;
+	--pix-surface-alt: #f6f7f7;
+	--pix-bg: #f0f0f1;
+	--pix-border: #dcdcde;
+	--pix-ink: #1d2327;
+	--pix-muted: #646970;
+	--pix-accent: #2271b1;
+	--pix-accent-hover: #135e96;
+	--pix-shadow: none;
+}
+
+/* Page Header */
+.pix-admin-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 8px 0 16px;
+}
+
+.pix-admin-header-main h1 {
+	margin: 0 0 4px;
+	padding: 0;
+	font-size: 23px;
+	font-weight: 400;
+	line-height: 1.3;
+	color: #1d2327;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.pix-admin-header-main p.description {
+	margin: 0;
+	color: #646970;
+	font-size: 13px;
+}
+
+.pix-admin-header-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+/* KPI Strip */
+.pix-admin-kpi-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+	gap: 12px;
+	margin: 16px 0;
+}
+
+.pix-admin-kpi {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	padding: 14px 16px;
+}
+
+.pix-admin-kpi-label {
+	font-size: 12px;
+	color: #646970;
+	line-height: 1.4;
+}
+
+.pix-admin-kpi-value {
+	margin-top: 4px;
+	font-size: 24px;
+	font-weight: 700;
+	color: #1d2327;
+	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+}
+
+.pix-admin-kpi-meta {
+	margin-top: 4px;
+	font-size: 12px;
+	color: #646970;
+}
+
+/* Card Grid & Cards */
+.pix-admin-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+	gap: 16px;
+	margin-top: 16px;
+}
+
+.pix-admin-card {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	padding: 18px 20px;
+	margin-top: 16px;
+}
+
+.pix-admin-grid .pix-admin-card {
+	margin-top: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.pix-admin-grid .pix-admin-card > .pix-admin-actions {
+	margin-top: auto;
+	padding-top: 12px;
+}
+
+.pix-admin-card > h2,
+.pix-admin-card-head {
+	margin: 0 0 12px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid #f0f0f1;
+	font-size: 15px;
+	font-weight: 600;
+	color: #1d2327;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.pix-admin-card > p {
+	margin: 0 0 12px;
+	color: #50575e;
+}
+
+.pix-admin-card .form-table {
+	margin-top: 0;
+}
+
+.pix-admin-card .form-table th {
+	padding: 14px 12px 14px 0;
+}
+
+.pix-admin-card .form-table td {
+	padding: 12px 10px;
+}
+
+.pix-admin-card .form-table tr:last-child th,
+.pix-admin-card .form-table tr:last-child td {
+	padding-bottom: 4px;
+}
+
+.pix-admin-list {
+	margin: 0 0 14px;
+	padding-left: 18px;
+	color: #3c434a;
+	line-height: 1.9;
+}
+
+.pix-admin-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.pix-admin-submit-bar {
+	margin-top: 16px;
+}
+
+.pix-admin-submit-bar .submit {
+	margin: 0;
+	padding: 0;
+}
+
+/* Filter Bar */
+.pix-admin-filter-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin: 0 0 14px;
+	padding: 12px 14px;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+}
+
+/* Status Pills & Tone Badges */
+.pix-admin-pill {
+	display: inline-block;
+	padding: 2px 9px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1.5;
+	white-space: nowrap;
+}
+
+.pix-admin-pill.is-success {
+	background: #dcfce7;
+	color: #166534;
+}
+
+.pix-admin-pill.is-info {
+	background: #dbeafe;
+	color: #1e40af;
+}
+
+.pix-admin-pill.is-warn {
+	background: #fef3c7;
+	color: #92400e;
+}
+
+.pix-admin-pill.is-danger {
+	background: #fee2e2;
+	color: #991b1b;
+}
+
+.pix-admin-pill.is-purple {
+	background: #ede9fe;
+	color: #5b21b6;
+}
+
+.pix-admin-pill.is-neutral {
+	background: #f0f0f1;
+	color: #3c434a;
+	border: 1px solid #dcdcde;
+}
+
+/* Table Card Flush Styling */
+.pix-admin-card .widefat {
+	border-color: #dcdcde;
+	border-radius: 6px;
+	overflow: hidden;
+	box-shadow: none;
+}
+
+.pix-admin-card-flush {
+	padding: 0;
+	overflow: hidden;
+}
+
+.pix-admin-card-flush > .widefat {
+	border: 0;
+	border-radius: 8px;
+}
+
+.pix-admin-json-pre {
+	margin: 6px 0 0;
+	padding: 6px 8px;
+	background: #f6f7f7;
+	border: 1px solid #e5e7eb;
+	border-radius: 4px;
+	font-size: 11px;
+	max-width: 460px;
+	overflow: auto;
+}

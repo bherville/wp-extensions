@@ -220,5 +220,18 @@ $updated = pix_update_user_collection( 1, (string) $col['id'], array( 'is_public
 t_assert( is_array( $updated ) && null === pix_resolve_shared_collection( (string) $col['share_token'] ), 'Disabling share revokes token immediately' );
 t_assert( pix_delete_user_collection( 1, (string) $col['id'] ), 'Deleting collection succeeds' );
 
+echo "\n7. Unified WP-Admin Access Contract\n";
+$admin_settings_src = (string) file_get_contents( $plugin . '/includes/admin-settings.php' );
+$plugin_main_src    = (string) file_get_contents( $plugin . '/pix-gallery-ratings.php' );
+$upload_src         = (string) file_get_contents( $plugin . '/includes/upload-page.php' );
+$review_src         = (string) file_get_contents( $plugin . '/includes/review-queue.php' );
+$roles_src          = (string) file_get_contents( $plugin . '/includes/roles-manager.php' );
+t_assert( str_contains( $plugin_main_src, 'function pix_get_current_admin_page_slug' ), 'pix_get_current_admin_page_slug helper exists' );
+t_assert( ! str_contains( $admin_settings_src, 'pix_register_admin_frontend_shortcuts' ), 'Legacy front-end submenu shortcut hack removed' );
+t_assert( str_contains( $upload_src, 'function pix_render_upload_admin_page' ), 'Native Upload Artwork admin page exists' );
+t_assert( str_contains( $review_src, 'function pix_render_review_admin_page' ), 'Native Review Queue admin page exists' );
+t_assert( str_contains( $roles_src, 'function pix_render_roles_admin_page' ), 'Native Roles & Permissions admin page exists' );
+t_assert( file_exists( $plugin . '/assets/pix-admin-ui.css' ) && file_exists( $theme . '/assets/css/pix-admin-ui.css' ), 'Shared pix-admin-ui.css exists in both plugin and theme' );
+
 echo "\nResults: {$passed} passed, {$failed} failed.\n";
 exit( $failed > 0 ? 1 : 0 );

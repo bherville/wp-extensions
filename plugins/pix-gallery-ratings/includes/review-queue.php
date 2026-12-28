@@ -917,3 +917,61 @@ function pix_render_review_queue_shortcode(): string {
 	return (string) ob_get_clean();
 }
 add_shortcode( 'pix_review_queue', 'pix_render_review_queue_shortcode' );
+
+/**
+ * Register native wp-admin submenu: Pix Gallery -> Review Queue (priority 17).
+ */
+function pix_register_review_admin_menu(): void {
+	if ( empty( $GLOBALS['admin_page_hooks']['pix-gallery'] ) ) {
+		return;
+	}
+	$cap   = current_user_can( 'manage_options' ) ? 'manage_options' : 'pix_approve_artworks';
+	$label = __( 'Review Queue', 'pix-gallery-ratings' );
+	if ( function_exists( 'pix_get_pending_review_count' ) ) {
+		$pending = pix_get_pending_review_count();
+		if ( $pending > 0 ) {
+			$label .= ' <span class="awaiting-mod count-' . $pending . '"><span class="pending-count">' . number_format_i18n( $pending ) . '</span></span>';
+		}
+	}
+	add_submenu_page(
+		'pix-gallery',
+		__( 'Review Queue', 'pix-gallery-ratings' ),
+		$label,
+		$cap,
+		'pix-gallery-review',
+		'pix_render_review_admin_page'
+	);
+}
+add_action( 'admin_menu', 'pix_register_review_admin_menu', 17 );
+
+/**
+ * Render the native wp-admin Review Queue page using the unified admin chrome.
+ */
+function pix_render_review_admin_page(): void {
+	if ( ! pix_current_user_can_approve() ) {
+		wp_die( esc_html__( 'You do not have permission to review or approve pending artworks.', 'pix-gallery-ratings' ), 403 );
+	}
+	$front_url  = pix_get_review_page_url();
+	$can_upload = function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload();
+	?>
+	<div class="wrap pix-admin-page">
+		<div class="pix-admin-header">
+			<div class="pix-admin-header-main">
+				<h1><?php esc_html_e( 'Review Queue', 'pix-gallery-ratings' ); ?></h1>
+				<p class="description"><?php esc_html_e( 'Inspect pending submissions, edit metadata, run AI reclassification, and approve or trash artworks.', 'pix-gallery-ratings' ); ?></p>
+			</div>
+			<div class="pix-admin-header-actions">
+				<?php if ( $can_upload ) : ?>
+					<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-upload' ) ); ?>"><?php esc_html_e( 'Upload Artwork', 'pix-gallery-ratings' ); ?></a>
+				<?php endif; ?>
+				<?php if ( '' !== $front_url ) : ?>
+					<a class="button" href="<?php echo esc_url( $front_url ); ?>"><?php esc_html_e( 'Open Front-End Page ↗', 'pix-gallery-ratings' ); ?></a>
+				<?php endif; ?>
+			</div>
+		</div>
+		<div class="pix-review-app" data-pix-review-app="1">
+			<div class="pix-review-loading"><?php esc_html_e( 'Loading review queue…', 'pix-gallery-ratings' ); ?></div>
+		</div>
+	</div>
+	<?php
+}

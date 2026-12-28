@@ -161,7 +161,8 @@ add_action( 'admin_menu', 'pix_register_cache_dashboard_submenu', 13 );
  * Enqueue styles and live dashboard script exclusively on the Cache & Performance screen.
  */
 function pix_cache_admin_enqueue_assets( string $hook ): void {
-	if ( 'pix-gallery_page_pix-gallery-cache' !== $hook ) {
+	$page = function_exists( 'pix_get_current_admin_page_slug' ) ? pix_get_current_admin_page_slug() : '';
+	if ( 'pix-gallery-cache' !== $page && 'pix-gallery_page_pix-gallery-cache' !== $hook ) {
 		return;
 	}
 
@@ -256,7 +257,7 @@ function pix_render_cache_dashboard_page(): void {
 		86400 => __( '24h', 'pix-gallery-ratings' ),
 	);
 	?>
-	<div class="wrap pix-cache-admin" data-pix-cache-dashboard="1">
+	<div class="wrap pix-admin-page pix-cache-admin" data-pix-cache-dashboard="1">
 		<div class="pix-ca-toast" data-pix-ca-toast role="status" aria-live="polite" hidden></div>
 
 		<?php settings_errors( 'pix_cache_settings_group' ); ?>

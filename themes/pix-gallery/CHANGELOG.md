@@ -1,5 +1,14 @@
 # pix-gallery
 
+## 1.18.0
+
+### Minor Changes
+
+- **Unified Native WP-Admin UI** (`assets/css/pix-admin-ui.css`, `inc/admin-menu.php`, `inc/cache-dashboard.php`, `assets/css/cache-admin.css`):
+  - Added standalone `assets/css/pix-admin-ui.css` matching the Audit Log / Tag Cleanup card system (`#fff` cards, `1px solid #dcdcde`, `8px` radius, header + action buttons, KPI strip, flat Cache Dashboard cards).
+  - Updated `Overview` and `Theme Settings` pages to use the unified card layout and grouped settings into **Appearance & Pagination**, **Slideshow & Discovery**, and **Appearance Shortcuts**.
+  - Added `pix_theme_get_current_admin_page_slug()` so Cache Dashboard assets load reliably when menu titles contain pending badges.
+
 ## 1.17.0
 
 ### Minor Changes

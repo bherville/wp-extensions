@@ -1,5 +1,15 @@
 # pix-gallery-ratings
 
+## 1.19.0
+
+### Minor Changes
+
+- **Unified Native WP-Admin UI & Navigation** (`assets/pix-admin-ui.css`, `pix-gallery-ratings.php`, `includes/admin-settings.php`, `includes/upload-page.php`, `includes/review-queue.php`, `includes/roles-manager.php`, `includes/taxonomy-tools.php`, `includes/audit-log.php`, `includes/cache-dashboard.php`, `includes/dashboard-widgets.php`):
+  - Added native wp-admin submenu pages for **Upload Artwork** (`pix-gallery-upload`), **Review Queue** (`pix-gallery-review`), and **Roles & Permissions** (`pix-gallery-roles`) and removed the legacy front-end submenu shortcut links so every `Pix Gallery` menu item opens inside wp-admin.
+  - Standardized all wp-admin screens onto the **Audit Log / Tag Cleanup** design system (`pix-admin-ui.css`: `#fff` cards, `1px solid #dcdcde`, `8px` radius, native WP header + actions, KPI strip, `.widefat striped` tables, and WP `#2271b1` controls) while preserving the front-end shortcodes (`/upload/`, `/review/`, `/roles/`) unchanged.
+  - Fixed pending-badge `$hook` matching via `pix_get_current_admin_page_slug()` so Cache Dashboard and embedded app assets load reliably even when the `Pix Gallery` menu displays a pending count badge.
+  - Added `pix-autocomplete` enqueue on `profile.php` / `user-edit.php` for the Muted Tags field.
+
 ## 1.18.0
 
 ### Minor Changes

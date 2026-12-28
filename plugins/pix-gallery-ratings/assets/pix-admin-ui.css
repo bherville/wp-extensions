@@ -1,0 +1,475 @@
+/* Pix Gallery — Unified Native WP-Admin UI System (Audit Log / Tag Cleanup look & feel) */
+
+.wrap.pix-admin-page {
+	max-width: 1240px;
+	--pix-surface: #ffffff;
+	--pix-surface-alt: #f6f7f7;
+	--pix-bg: #f0f0f1;
+	--pix-border: #dcdcde;
+	--pix-ink: #1d2327;
+	--pix-muted: #646970;
+	--pix-accent: #2271b1;
+	--pix-accent-hover: #135e96;
+	--pix-shadow: none;
+}
+
+/* Page Header */
+.pix-admin-header {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: flex-start;
+	justify-content: space-between;
+	gap: 12px;
+	margin: 8px 0 16px;
+}
+
+.pix-admin-header-main h1 {
+	margin: 0 0 4px;
+	padding: 0;
+	font-size: 23px;
+	font-weight: 400;
+	line-height: 1.3;
+	color: #1d2327;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 10px;
+}
+
+.pix-admin-header-main p.description {
+	margin: 0;
+	color: #646970;
+	font-size: 13px;
+}
+
+.pix-admin-header-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+/* KPI Strip */
+.pix-admin-kpi-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(170px, 1fr));
+	gap: 12px;
+	margin: 16px 0;
+}
+
+.pix-admin-kpi {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	padding: 14px 16px;
+}
+
+.pix-admin-kpi-label {
+	font-size: 12px;
+	color: #646970;
+	line-height: 1.4;
+}
+
+.pix-admin-kpi-value {
+	margin-top: 4px;
+	font-size: 24px;
+	font-weight: 700;
+	color: #1d2327;
+	line-height: 1.2;
+	font-variant-numeric: tabular-nums;
+}
+
+.pix-admin-kpi-meta {
+	margin-top: 4px;
+	font-size: 12px;
+	color: #646970;
+}
+
+/* Card Grid & Cards */
+.pix-admin-grid {
+	display: grid;
+	grid-template-columns: repeat(auto-fit, minmax(310px, 1fr));
+	gap: 16px;
+	margin-top: 16px;
+}
+
+.pix-admin-card {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	padding: 18px 20px;
+	margin-top: 16px;
+}
+
+.pix-admin-grid .pix-admin-card {
+	margin-top: 0;
+	display: flex;
+	flex-direction: column;
+}
+
+.pix-admin-grid .pix-admin-card > .pix-admin-actions {
+	margin-top: auto;
+	padding-top: 12px;
+}
+
+.pix-admin-card > h2,
+.pix-admin-card-head {
+	margin: 0 0 12px;
+	padding-bottom: 10px;
+	border-bottom: 1px solid #f0f0f1;
+	font-size: 15px;
+	font-weight: 600;
+	color: #1d2327;
+	display: flex;
+	align-items: center;
+	flex-wrap: wrap;
+	gap: 8px;
+}
+
+.pix-admin-card > p {
+	margin: 0 0 12px;
+	color: #50575e;
+}
+
+.pix-admin-card .form-table {
+	margin-top: 0;
+}
+
+.pix-admin-card .form-table th {
+	padding: 14px 12px 14px 0;
+}
+
+.pix-admin-card .form-table td {
+	padding: 12px 10px;
+}
+
+.pix-admin-card .form-table tr:last-child th,
+.pix-admin-card .form-table tr:last-child td {
+	padding-bottom: 4px;
+}
+
+.pix-admin-list {
+	margin: 0 0 14px;
+	padding-left: 18px;
+	color: #3c434a;
+	line-height: 1.9;
+}
+
+.pix-admin-actions {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+}
+
+.pix-admin-submit-bar {
+	margin-top: 16px;
+}
+
+.pix-admin-submit-bar .submit {
+	margin: 0;
+	padding: 0;
+}
+
+/* Filter Bar */
+.pix-admin-filter-bar {
+	display: flex;
+	flex-wrap: wrap;
+	align-items: center;
+	gap: 8px;
+	margin: 0 0 14px;
+	padding: 12px 14px;
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+}
+
+/* Status Pills & Tone Badges */
+.pix-admin-pill {
+	display: inline-block;
+	padding: 2px 9px;
+	border-radius: 999px;
+	font-size: 11px;
+	font-weight: 700;
+	line-height: 1.5;
+	white-space: nowrap;
+}
+
+.pix-admin-pill.is-success {
+	background: #dcfce7;
+	color: #166534;
+}
+
+.pix-admin-pill.is-info {
+	background: #dbeafe;
+	color: #1e40af;
+}
+
+.pix-admin-pill.is-warn {
+	background: #fef3c7;
+	color: #92400e;
+}
+
+.pix-admin-pill.is-danger {
+	background: #fee2e2;
+	color: #991b1b;
+}
+
+.pix-admin-pill.is-purple {
+	background: #ede9fe;
+	color: #5b21b6;
+}
+
+.pix-admin-pill.is-neutral {
+	background: #f0f0f1;
+	color: #3c434a;
+	border: 1px solid #dcdcde;
+}
+
+/* Table Card Flush Styling */
+.pix-admin-card .widefat {
+	border-color: #dcdcde;
+	border-radius: 6px;
+	overflow: hidden;
+	box-shadow: none;
+}
+
+.pix-admin-card-flush {
+	padding: 0;
+	overflow: hidden;
+}
+
+.pix-admin-card-flush > .widefat {
+	border: 0;
+	border-radius: 8px;
+}
+
+.pix-admin-json-pre {
+	margin: 6px 0 0;
+	padding: 6px 8px;
+	background: #f6f7f7;
+	border: 1px solid #e5e7eb;
+	border-radius: 4px;
+	font-size: 11px;
+	max-width: 460px;
+	overflow: auto;
+}
+
+/* --- Native WP-Admin Embedded Skin for Upload / Review / Roles Apps --- */
+.pix-admin-page .pix-roles-app,
+.pix-admin-page .pix-review-app,
+.pix-admin-page .pix-upload-app {
+	color: #1d2327;
+	margin-top: 8px;
+}
+
+/* Cards, Toolbars & Loading States */
+.pix-admin-page .pix-roles-toolbar,
+.pix-admin-page .pix-roles-card,
+.pix-admin-page .pix-roles-panel,
+.pix-admin-page .pix-roles-loading,
+.pix-admin-page .pix-review-toolbar,
+.pix-admin-page .pix-review-card,
+.pix-admin-page .pix-review-wizard,
+.pix-admin-page .pix-review-bulk-bar,
+.pix-admin-page .pix-review-loading,
+.pix-admin-page .pix-up-card,
+.pix-admin-page .pix-up-success,
+.pix-admin-page .pix-up-loading {
+	background: #fff;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
+	box-shadow: none;
+	color: #1d2327;
+}
+
+.pix-admin-page .pix-roles-modal,
+.pix-admin-page .pix-review-modal {
+	border-radius: 8px;
+	border: 1px solid #dcdcde;
+	background: #fff;
+	color: #1d2327;
+	box-shadow: 0 12px 32px rgba(0, 0, 0, 0.22);
+}
+
+.pix-admin-page .pix-roles-modal-backdrop,
+.pix-admin-page .pix-review-modal-backdrop {
+	z-index: 100000;
+}
+
+/* Segmented Tabs & Pills */
+.pix-admin-page .pix-roles-tabs,
+.pix-admin-page .pix-review-view-switch,
+.pix-admin-page .pix-up-seg {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	border-radius: 6px;
+	padding: 2px;
+}
+
+.pix-admin-page .pix-roles-tab,
+.pix-admin-page .pix-review-view-btn,
+.pix-admin-page .pix-up-seg-btn {
+	border-radius: 4px;
+	color: #50575e;
+	font-weight: 600;
+}
+
+.pix-admin-page .pix-roles-tab.is-active,
+.pix-admin-page .pix-review-view-btn.is-active,
+.pix-admin-page .pix-up-seg-btn.is-active {
+	background: #2271b1;
+	color: #fff;
+}
+
+.pix-admin-page .pix-roles-stat-pill,
+.pix-admin-page .pix-review-badge-count {
+	background: #f0f0f1;
+	border: 1px solid #dcdcde;
+	color: #3c434a;
+}
+
+/* Buttons aligned to WordPress native button system */
+.pix-admin-page .pix-roles-btn,
+.pix-admin-page .pix-review-btn,
+.pix-admin-page .pix-btn,
+.pix-admin-page .pix-up-btn {
+	border-radius: 4px;
+	border: 1px solid #8c8f94;
+	background: #f6f7f7;
+	color: #2271b1;
+	font-weight: 600;
+	box-shadow: none;
+}
+
+.pix-admin-page .pix-roles-btn:hover:not(:disabled),
+.pix-admin-page .pix-review-btn:hover:not(:disabled),
+.pix-admin-page .pix-btn-secondary:hover:not(:disabled),
+.pix-admin-page .pix-up-btn:hover:not(:disabled) {
+	background: #f0f0f1;
+	border-color: #2271b1;
+	color: #135e96;
+}
+
+.pix-admin-page .pix-roles-btn.is-primary,
+.pix-admin-page .pix-review-btn.is-primary,
+.pix-admin-page .pix-btn-primary,
+.pix-admin-page .pix-up-btn-primary {
+	background: #2271b1;
+	border-color: #2271b1;
+	color: #fff;
+}
+
+.pix-admin-page .pix-roles-btn.is-primary:hover:not(:disabled),
+.pix-admin-page .pix-review-btn.is-primary:hover:not(:disabled),
+.pix-admin-page .pix-btn-primary:hover:not(:disabled),
+.pix-admin-page .pix-up-btn-primary:hover:not(:disabled) {
+	background: #135e96;
+	border-color: #135e96;
+	color: #fff;
+}
+
+.pix-admin-page .pix-roles-btn.is-danger,
+.pix-admin-page .pix-review-btn.is-danger {
+	color: #b32d2e;
+	border-color: #d63638;
+	background: #fff;
+}
+
+.pix-admin-page .pix-roles-btn.is-danger:hover:not(:disabled),
+.pix-admin-page .pix-review-btn.is-danger:hover:not(:disabled) {
+	background: #fcf0f1;
+	color: #8a2424;
+	border-color: #b32d2e;
+}
+
+/* Inputs, Selects & Textareas */
+.pix-admin-page .pix-roles-app input[type="text"],
+.pix-admin-page .pix-roles-app input[type="search"],
+.pix-admin-page .pix-roles-app select,
+.pix-admin-page .pix-roles-app textarea,
+.pix-admin-page .pix-review-app input[type="text"],
+.pix-admin-page .pix-review-app input[type="search"],
+.pix-admin-page .pix-review-app select,
+.pix-admin-page .pix-review-app textarea,
+.pix-admin-page .pix-upload-app input[type="text"],
+.pix-admin-page .pix-upload-app select,
+.pix-admin-page .pix-upload-app textarea {
+	background: #fff;
+	border: 1px solid #8c8f94;
+	border-radius: 4px;
+	color: #1d2327;
+	box-shadow: none;
+}
+
+.pix-admin-page .pix-roles-app input:focus,
+.pix-admin-page .pix-roles-app select:focus,
+.pix-admin-page .pix-roles-app textarea:focus,
+.pix-admin-page .pix-review-app input:focus,
+.pix-admin-page .pix-review-app select:focus,
+.pix-admin-page .pix-review-app textarea:focus,
+.pix-admin-page .pix-upload-app input:focus,
+.pix-admin-page .pix-upload-app select:focus,
+.pix-admin-page .pix-upload-app textarea:focus {
+	border-color: #2271b1;
+	box-shadow: 0 0 0 1px #2271b1;
+	outline: none;
+}
+
+/* Roles Matrix & Rows */
+.pix-admin-page .pix-roles-table th,
+.pix-admin-page .pix-roles-table td,
+.pix-admin-page .pix-roles-row,
+.pix-admin-page .pix-roles-cap-card {
+	border-color: #dcdcde;
+}
+
+.pix-admin-page .pix-roles-table tbody tr:hover,
+.pix-admin-page .pix-roles-role-item:hover {
+	background: #f6f7f7;
+}
+
+.pix-admin-page .pix-roles-role-item.is-active {
+	background: #f0f6fc;
+	border-color: #2271b1;
+}
+
+/* Chips inside Upload & Review */
+.pix-admin-page .pix-up-chip,
+.pix-admin-page .pix-review-chip {
+	background: #f6f7f7;
+	border: 1px solid #dcdcde;
+	color: #1d2327;
+	border-radius: 4px;
+}
+
+.pix-admin-page .pix-up-chip.is-active,
+.pix-admin-page .pix-review-chip.is-active {
+	background: #2271b1;
+	border-color: #2271b1;
+	color: #fff;
+}
+
+.pix-admin-page .pix-up-dropzone {
+	background: #f6f7f7;
+	border: 2px dashed #c3c4c7;
+	border-radius: 8px;
+}
+
+.pix-admin-page .pix-up-dropzone.is-dragover {
+	border-color: #2271b1;
+	background: #f0f6fc;
+}
+
+/* Avoid duplicate inner page title when wp-admin header already renders it */
+.pix-admin-page .pix-upload-header h1,
+.pix-admin-page .pix-roles-title,
+.pix-admin-page .pix-review-title {
+	display: none;
+}
+
+/* Toast layering above WP admin bar */
+.pix-admin-page .pix-roles-toast,
+.pix-admin-page .pix-review-toast {
+	z-index: 100001;
+}

@@ -254,10 +254,10 @@ function pix_render_dashboard_overview_widget(): void {
 	$m             = pix_dashboard_get_overview_metrics();
 	$levels        = function_exists( 'pix_get_rating_levels' ) ? pix_get_rating_levels() : array();
 	$origins       = function_exists( 'pix_get_ai_origins' ) ? pix_get_ai_origins() : array();
-	$review_url    = function_exists( 'pix_get_review_page_url' ) ? pix_get_review_page_url() : '';
-	$upload_url    = function_exists( 'pix_get_upload_page_url' ) ? pix_get_upload_page_url() : '';
+	$review_url    = admin_url( 'admin.php?page=pix-gallery-review' );
+	$upload_url    = admin_url( 'admin.php?page=pix-gallery-upload' );
 	$can_upload    = function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload();
-	$roles_url     = function_exists( 'pix_get_roles_page_url' ) ? pix_get_roles_page_url() : '';
+	$roles_url     = admin_url( 'admin.php?page=pix-gallery-roles' );
 	$pending_link  = ( '' !== $review_url && function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() )
 		? $review_url
 		: admin_url( 'edit.php?post_status=pending&post_type=post' );
@@ -379,8 +379,8 @@ function pix_render_dashboard_overview_widget(): void {
  */
 function pix_render_dashboard_review_queue_widget(): void {
 	$pending_count = function_exists( 'pix_get_pending_review_count' ) ? pix_get_pending_review_count() : 0;
-	$review_url    = function_exists( 'pix_get_review_page_url' ) ? pix_get_review_page_url() : '';
-	$upload_url    = function_exists( 'pix_get_upload_page_url' ) ? pix_get_upload_page_url() : '';
+	$review_url    = admin_url( 'admin.php?page=pix-gallery-review' );
+	$upload_url    = admin_url( 'admin.php?page=pix-gallery-upload' );
 	$can_upload    = function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload();
 	$add_new_href  = ( $can_upload && '' !== $upload_url ) ? $upload_url : admin_url( 'post-new.php' );
 	$queue_href    = '' !== $review_url ? $review_url : admin_url( 'edit.php?post_status=pending&post_type=post' );

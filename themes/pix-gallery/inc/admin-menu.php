@@ -188,6 +188,42 @@ function pix_theme_register_settings_submenu(): void {
 add_action( 'admin_menu', 'pix_theme_register_settings_submenu', 12 );
 
 /**
+ * Safely read the active wp-admin ?page= slug (standalone theme helper).
+ */
+function pix_theme_get_current_admin_page_slug(): string {
+	if ( ! is_admin() ) {
+		return '';
+	}
+	// phpcs:ignore WordPress.Security.NonceVerification.Recommended
+	return isset( $_GET['page'] ) ? sanitize_key( (string) wp_unslash( $_GET['page'] ) ) : '';
+}
+
+/**
+ * Enqueue the shared native wp-admin stylesheet when running theme-only (or if plugin hasn't enqueued it yet).
+ */
+function pix_theme_enqueue_admin_ui(): void {
+	$page      = pix_theme_get_current_admin_page_slug();
+	$pix_pages = array(
+		'pix-gallery',
+		'pix-gallery-theme',
+		'pix-gallery-cache',
+	);
+	if ( ! in_array( $page, $pix_pages, true ) ) {
+		return;
+	}
+	if ( wp_style_is( 'pix-admin-ui', 'enqueued' ) || wp_style_is( 'pix-admin-ui', 'registered' ) ) {
+		return;
+	}
+	wp_enqueue_style(
+		'pix-admin-ui',
+		get_template_directory_uri() . '/assets/css/pix-admin-ui.css',
+		array(),
+		PIX_THEME_VERSION
+	);
+}
+add_action( 'admin_enqueue_scripts', 'pix_theme_enqueue_admin_ui', 25 );
+
+/**
  * Render the fallback Overview hub page when the theme is active without the plugin.
  */
 function pix_theme_render_admin_overview_page(): void {
@@ -200,46 +236,56 @@ function pix_theme_render_admin_overview_page(): void {
 	$pending       = ( is_object( $counts ) && isset( $counts->pending ) ) ? (int) $counts->pending : 0;
 	$plugin_active = defined( 'PIX_RATINGS_VERSION' );
 	?>
-	<div class="wrap">
-		<h1><?php esc_html_e( 'Pix Gallery', 'pix-gallery' ); ?></h1>
-		<p class="description"><?php esc_html_e( 'Manage your Pix Gallery theme appearance and defaults.', 'pix-gallery' ); ?></p>
+	<div class="wrap pix-admin-page">
+		<div class="pix-admin-header">
+			<div class="pix-admin-header-main">
+				<h1>
+					<?php esc_html_e( 'Pix Gallery', 'pix-gallery' ); ?>
+					<span class="pix-admin-pill is-success">v<?php echo esc_html( PIX_THEME_VERSION ); ?></span>
+				</h1>
+				<p class="description"><?php esc_html_e( 'Manage your Pix Gallery theme appearance and defaults.', 'pix-gallery' ); ?></p>
+			</div>
+			<div class="pix-admin-header-actions">
+				<a class="button" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'View Gallery', 'pix-gallery' ); ?></a>
+				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-theme' ) ); ?>"><?php esc_html_e( 'Theme Settings', 'pix-gallery' ); ?></a>
+			</div>
+		</div>
 
-		<div style="display:grid;grid-template-columns:repeat(auto-fit,minmax(290px,1fr));gap:16px;margin-top:20px;max-width:1100px;">
-			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
-				<h2 style="margin:0 0 6px;font-size:15px;">
+		<div class="pix-admin-kpi-grid">
+			<div class="pix-admin-kpi">
+				<div class="pix-admin-kpi-label"><?php esc_html_e( 'Published Artworks', 'pix-gallery' ); ?></div>
+				<div class="pix-admin-kpi-value"><?php echo esc_html( number_format_i18n( $published ) ); ?></div>
+			</div>
+			<div class="pix-admin-kpi">
+				<div class="pix-admin-kpi-label"><?php esc_html_e( 'Pending Review', 'pix-gallery' ); ?></div>
+				<div class="pix-admin-kpi-value"><?php echo esc_html( number_format_i18n( $pending ) ); ?></div>
+			</div>
+		</div>
+
+		<div class="pix-admin-grid">
+			<div class="pix-admin-card">
+				<h2>
 					<?php esc_html_e( 'Pix Gallery Theme', 'pix-gallery' ); ?>
-					<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#edfaef;color:#007017;border:1px solid #b8e6bf;">
-						<?php
-						/* translators: %s: Theme version */
-						printf( esc_html__( 'Active v%s', 'pix-gallery' ), esc_html( PIX_THEME_VERSION ) );
-						?>
-					</span>
+					<span class="pix-admin-pill is-success"><?php printf( esc_html__( 'Active v%s', 'pix-gallery' ), esc_html( PIX_THEME_VERSION ) ); ?></span>
 				</h2>
-				<p style="margin:0 0 14px;color:#50575e;">
-					<?php esc_html_e( 'Default color mode, fullscreen slideshow controls, and guest-safe SEO/ImageObject schema.', 'pix-gallery' ); ?>
-				</p>
-				<a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-theme' ) ); ?>">
-					<?php esc_html_e( 'Theme Settings', 'pix-gallery' ); ?>
-				</a>
+				<p><?php esc_html_e( 'Default color mode, gallery pagination, fullscreen slideshow controls, and guest-safe SEO/ImageObject schema.', 'pix-gallery' ); ?></p>
+				<div class="pix-admin-actions">
+					<a class="button button-primary" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-theme' ) ); ?>">
+						<?php esc_html_e( 'Theme Settings', 'pix-gallery' ); ?>
+					</a>
+				</div>
 			</div>
 
-			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
-				<h2 style="margin:0 0 6px;font-size:15px;">
-					<?php esc_html_e( 'Pix Gallery & Content Ratings Plugin', 'pix-gallery' ); ?>
+			<div class="pix-admin-card">
+				<h2>
+					<?php esc_html_e( 'Content Ratings Plugin', 'pix-gallery' ); ?>
 					<?php if ( $plugin_active ) : ?>
-						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#edfaef;color:#007017;border:1px solid #b8e6bf;">
-							<?php
-							/* translators: %s: Plugin version */
-							printf( esc_html__( 'Active v%s', 'pix-gallery' ), esc_html( PIX_RATINGS_VERSION ) );
-							?>
-						</span>
+						<span class="pix-admin-pill is-success"><?php printf( esc_html__( 'Active v%s', 'pix-gallery' ), esc_html( PIX_RATINGS_VERSION ) ); ?></span>
 					<?php else : ?>
-						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#f0f0f1;color:#50575e;border:1px solid #c3c4c7;">
-							<?php esc_html_e( 'Optional — not active', 'pix-gallery' ); ?>
-						</span>
+						<span class="pix-admin-pill is-neutral"><?php esc_html_e( 'Optional — not active', 'pix-gallery' ); ?></span>
 					<?php endif; ?>
 				</h2>
-				<p style="margin:0 0 14px;color:#50575e;">
+				<p>
 					<?php
 					if ( $plugin_active ) {
 						esc_html_e( 'Age ratings, AI origin tags, blur controls, review queue, and role manager are active.', 'pix-gallery' );
@@ -248,22 +294,16 @@ function pix_theme_render_admin_overview_page(): void {
 					}
 					?>
 				</p>
-				<a class="button" href="<?php echo esc_url( $plugin_active ? admin_url( 'admin.php?page=pix-gallery-ratings' ) : admin_url( 'plugins.php' ) ); ?>">
-					<?php echo esc_html( $plugin_active ? __( 'Ratings & Content Settings', 'pix-gallery' ) : __( 'Manage Plugins', 'pix-gallery' ) ); ?>
-				</a>
+				<div class="pix-admin-actions">
+					<a class="button" href="<?php echo esc_url( $plugin_active ? admin_url( 'admin.php?page=pix-gallery-ratings' ) : admin_url( 'plugins.php' ) ); ?>">
+						<?php echo esc_html( $plugin_active ? __( 'Ratings & Content Settings', 'pix-gallery' ) : __( 'Manage Plugins', 'pix-gallery' ) ); ?>
+					</a>
+				</div>
 			</div>
 
-			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
-				<h2 style="margin:0 0 10px;font-size:15px;"><?php esc_html_e( 'Gallery Snapshot', 'pix-gallery' ); ?></h2>
-				<ul style="margin:0;padding-left:18px;color:#3c434a;line-height:1.9;">
-					<li><strong><?php echo esc_html( number_format_i18n( $published ) ); ?></strong> <?php esc_html_e( 'published artworks', 'pix-gallery' ); ?></li>
-					<li><strong><?php echo esc_html( number_format_i18n( $pending ) ); ?></strong> <?php esc_html_e( 'pending review', 'pix-gallery' ); ?></li>
-				</ul>
-			</div>
-
-			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
-				<h2 style="margin:0 0 10px;font-size:15px;"><?php esc_html_e( 'Quick Links', 'pix-gallery' ); ?></h2>
-				<div style="display:flex;flex-wrap:wrap;gap:8px;">
+			<div class="pix-admin-card">
+				<h2><?php esc_html_e( 'Quick Links', 'pix-gallery' ); ?></h2>
+				<div class="pix-admin-actions">
 					<a class="button" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'View Gallery', 'pix-gallery' ); ?></a>
 					<a class="button" href="<?php echo esc_url( admin_url( 'customize.php' ) ); ?>"><?php esc_html_e( 'Customize Site Identity', 'pix-gallery' ); ?></a>
 					<a class="button" href="<?php echo esc_url( admin_url( 'nav-menus.php' ) ); ?>"><?php esc_html_e( 'Navigation Menus', 'pix-gallery' ); ?></a>
@@ -283,67 +323,29 @@ function pix_theme_render_admin_overview_page(): void {
 			$toggle_url       = function_exists( 'pix_theme_get_toggle_cache_url' ) ? pix_theme_get_toggle_cache_url() : '';
 			$cache_page_url   = admin_url( 'admin.php?page=pix-gallery-cache' );
 			?>
-			<div style="background:#fff;border:1px solid #c3c4c7;border-radius:8px;padding:18px 20px;">
-				<h2 style="margin:0 0 6px;font-size:15px;">
+			<div class="pix-admin-card">
+				<h2>
 					<?php esc_html_e( 'Cache & Performance', 'pix-gallery' ); ?>
 					<?php if ( $cache_enabled && 'guests' === $cache_cfg['audience'] ) : ?>
-						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#fcf9e8;color:#996800;border:1px solid #f0e3a2;">
-							<?php esc_html_e( 'Guests Only', 'pix-gallery' ); ?>
-						</span>
+						<span class="pix-admin-pill is-warn"><?php esc_html_e( 'Guests Only', 'pix-gallery' ); ?></span>
 					<?php elseif ( $cache_enabled ) : ?>
-						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#edfaef;color:#007017;border:1px solid #b8e6bf;">
-							<?php esc_html_e( 'Active', 'pix-gallery' ); ?>
-						</span>
+						<span class="pix-admin-pill is-success"><?php esc_html_e( 'Active', 'pix-gallery' ); ?></span>
 					<?php else : ?>
-						<span style="display:inline-block;margin-left:6px;padding:2px 8px;border-radius:999px;font-size:11px;background:#fcf0f1;color:#b32d2e;border:1px solid #f1b6b8;">
-							<?php esc_html_e( 'Disabled', 'pix-gallery' ); ?>
-						</span>
+						<span class="pix-admin-pill is-danger"><?php esc_html_e( 'Disabled', 'pix-gallery' ); ?></span>
 					<?php endif; ?>
 				</h2>
-				<ul style="margin:8px 0 14px;padding-left:18px;color:#3c434a;line-height:1.8;">
-					<li>
-						<?php esc_html_e( 'Backend:', 'pix-gallery' ); ?>
-						<strong>
-							<?php
-							echo esc_html(
-								$cache_persistent
-									? __( 'Persistent Object Cache (Redis / Memcached)', 'pix-gallery' )
-									: __( 'In-Request + Browser ETag', 'pix-gallery' )
-							);
-							?>
-						</strong>
-					</li>
-					<li>
-						<?php esc_html_e( 'Hit rate:', 'pix-gallery' ); ?>
-						<strong>
-							<?php
-							printf(
-								/* translators: 1: Percentage, 2: Total lookups */
-								esc_html__( '%1$s%% (%2$s lookups)', 'pix-gallery' ),
-								esc_html( number_format( $cache_hit_pct, 1 ) ),
-								esc_html( number_format_i18n( $cache_lookups ) )
-							);
-							?>
-						</strong>
-					</li>
-					<li>
-						<?php esc_html_e( 'Cache generation:', 'pix-gallery' ); ?>
-						<strong>#<?php echo esc_html( (string) $cache_gen ); ?></strong>
-					</li>
+				<ul class="pix-admin-list">
+					<li><?php esc_html_e( 'Backend:', 'pix-gallery' ); ?> <strong><?php echo esc_html( $cache_persistent ? __( 'Persistent Object Cache', 'pix-gallery' ) : __( 'In-Request + ETag', 'pix-gallery' ) ); ?></strong></li>
+					<li><?php esc_html_e( 'Hit rate:', 'pix-gallery' ); ?> <strong><?php printf( esc_html__( '%1$s%% (%2$s lookups)', 'pix-gallery' ), esc_html( number_format( $cache_hit_pct, 1 ) ), esc_html( number_format_i18n( $cache_lookups ) ) ); ?></strong></li>
+					<li><?php esc_html_e( 'Generation:', 'pix-gallery' ); ?> <strong>#<?php echo esc_html( (string) $cache_gen ); ?></strong></li>
 				</ul>
-				<div style="display:flex;flex-wrap:wrap;gap:8px;">
-					<a class="button button-primary" href="<?php echo esc_url( $cache_page_url ); ?>">
-						<?php esc_html_e( 'Cache Dashboard', 'pix-gallery' ); ?>
-					</a>
+				<div class="pix-admin-actions">
+					<a class="button button-primary" href="<?php echo esc_url( $cache_page_url ); ?>"><?php esc_html_e( 'Cache Dashboard', 'pix-gallery' ); ?></a>
 					<?php if ( '' !== $purge_url ) : ?>
-						<a class="button button-secondary" href="<?php echo esc_url( $purge_url ); ?>">
-							<?php esc_html_e( 'Purge Cache', 'pix-gallery' ); ?>
-						</a>
+						<a class="button" href="<?php echo esc_url( $purge_url ); ?>"><?php esc_html_e( 'Purge Cache', 'pix-gallery' ); ?></a>
 					<?php endif; ?>
 					<?php if ( '' !== $toggle_url && empty( $cache_cfg['enabled_locked'] ) ) : ?>
-						<a class="button" href="<?php echo esc_url( $toggle_url ); ?>">
-							<?php echo $cache_enabled ? esc_html__( 'Disable', 'pix-gallery' ) : esc_html__( 'Enable', 'pix-gallery' ); ?>
-						</a>
+						<a class="button" href="<?php echo esc_url( $toggle_url ); ?>"><?php echo $cache_enabled ? esc_html__( 'Disable', 'pix-gallery' ) : esc_html__( 'Enable', 'pix-gallery' ); ?></a>
 					<?php endif; ?>
 				</div>
 			</div>
@@ -366,115 +368,140 @@ function pix_theme_render_settings_page(): void {
 	$seo_enabled        = pix_theme_is_seo_schema_enabled();
 	$intervals          = array( 3, 5, 8, 12, 20 );
 	?>
-	<div class="wrap">
-		<h1><?php esc_html_e( 'Pix Gallery Theme Settings', 'pix-gallery' ); ?></h1>
-		<p class="description">
-			<?php
-			/* translators: %s: Theme version */
-			printf( esc_html__( 'Configure defaults for Pix Gallery v%s.', 'pix-gallery' ), esc_html( PIX_THEME_VERSION ) );
-			?>
-		</p>
+	<div class="wrap pix-admin-page">
+		<div class="pix-admin-header">
+			<div class="pix-admin-header-main">
+				<h1>
+					<?php esc_html_e( 'Pix Gallery Theme Settings', 'pix-gallery' ); ?>
+					<span class="pix-admin-pill is-neutral">v<?php echo esc_html( PIX_THEME_VERSION ); ?></span>
+				</h1>
+				<p class="description">
+					<?php
+					/* translators: %s: Theme version */
+					printf( esc_html__( 'Configure appearance, pagination, slideshow, and schema defaults for Pix Gallery v%s.', 'pix-gallery' ), esc_html( PIX_THEME_VERSION ) );
+					?>
+				</p>
+			</div>
+			<div class="pix-admin-header-actions">
+				<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery' ) ); ?>"><?php esc_html_e( 'Overview', 'pix-gallery' ); ?></a>
+				<a class="button" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'View Gallery', 'pix-gallery' ); ?></a>
+			</div>
+		</div>
 
 		<?php settings_errors( 'pix_theme_settings_group' ); ?>
 
 		<form method="post" action="options.php">
 			<?php settings_fields( 'pix_theme_settings_group' ); ?>
-			<table class="form-table" role="presentation">
-				<tr>
-					<th scope="row">
-						<label for="pix_theme_default_mode"><?php esc_html_e( 'Default Color Mode', 'pix-gallery' ); ?></label>
-					</th>
-					<td>
-						<select name="pix_theme_default_mode" id="pix_theme_default_mode">
-							<option value="system" <?php selected( $default_mode, 'system' ); ?>><?php esc_html_e( 'System (Auto)', 'pix-gallery' ); ?></option>
-							<option value="light" <?php selected( $default_mode, 'light' ); ?>><?php esc_html_e( 'Light', 'pix-gallery' ); ?></option>
-							<option value="dark" <?php selected( $default_mode, 'dark' ); ?>><?php esc_html_e( 'Dark', 'pix-gallery' ); ?></option>
-						</select>
-						<p class="description">
-							<?php esc_html_e( 'Initial theme appearance for visitors before they pick a mode in the header switcher.', 'pix-gallery' ); ?>
-						</p>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row">
-						<label for="pix_theme_pagination_mode"><?php esc_html_e( 'Gallery Pagination', 'pix-gallery' ); ?></label>
-					</th>
-					<td>
-						<?php $pix_pagination_mode = pix_theme_get_pagination_mode(); ?>
-						<select name="pix_theme_pagination_mode" id="pix_theme_pagination_mode">
-							<option value="numbered" <?php selected( $pix_pagination_mode, 'numbered' ); ?>><?php esc_html_e( 'Numbered pages', 'pix-gallery' ); ?></option>
-							<option value="loadmore" <?php selected( $pix_pagination_mode, 'loadmore' ); ?>><?php esc_html_e( '"Load more" button', 'pix-gallery' ); ?></option>
-							<option value="infinite" <?php selected( $pix_pagination_mode, 'infinite' ); ?>><?php esc_html_e( 'Infinite scroll', 'pix-gallery' ); ?></option>
-						</select>
-						<p class="description">
-							<?php esc_html_e( 'How additional artworks load on the gallery grid. Numbered links remain available to visitors without JavaScript.', 'pix-gallery' ); ?>
-						</p>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row"><?php esc_html_e( 'Fullscreen Slideshow', 'pix-gallery' ); ?></th>
-					<td>
-						<label for="pix_theme_enable_slideshow">
-							<input
-								type="checkbox"
-								name="pix_theme_enable_slideshow"
-								id="pix_theme_enable_slideshow"
-								value="1"
-								<?php checked( $slideshow_enabled ); ?>
-							/>
-							<?php esc_html_e( 'Enable the fullscreen Slideshow button on gallery listing views', 'pix-gallery' ); ?>
-						</label>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row">
-						<label for="pix_theme_slideshow_interval"><?php esc_html_e( 'Default Slideshow Interval', 'pix-gallery' ); ?></label>
-					</th>
-					<td>
-						<select name="pix_theme_slideshow_interval" id="pix_theme_slideshow_interval">
-							<?php foreach ( $intervals as $sec ) : ?>
-								<option value="<?php echo esc_attr( (string) $sec ); ?>" <?php selected( $slideshow_interval, $sec ); ?>>
-									<?php
-									/* translators: %d: Number of seconds */
-									printf( esc_html__( '%d seconds', 'pix-gallery' ), $sec );
-									?>
-								</option>
-							<?php endforeach; ?>
-						</select>
-						<p class="description">
-							<?php esc_html_e( 'Initial autoplay duration per slide before a visitor selects their own interval.', 'pix-gallery' ); ?>
-						</p>
-					</td>
-				</tr>
-				<tr>
-					<th scope="row"><?php esc_html_e( 'SEO Meta & Schema', 'pix-gallery' ); ?></th>
-					<td>
-						<label for="pix_theme_enable_seo_schema">
-							<input
-								type="checkbox"
-								name="pix_theme_enable_seo_schema"
-								id="pix_theme_enable_seo_schema"
-								value="1"
-								<?php checked( $seo_enabled ); ?>
-							/>
-							<?php esc_html_e( 'Output meta descriptions and ImageObject JSON-LD on guest-safe views', 'pix-gallery' ); ?>
-						</label>
-						<p class="description">
-							<?php esc_html_e( 'Automatically omitted on R/MA and restricted artworks, and skips meta descriptions when Yoast, Rank Math, or AIOSEO is active.', 'pix-gallery' ); ?>
-						</p>
-					</td>
-				</tr>
-			</table>
-			<?php submit_button(); ?>
+
+			<div class="pix-admin-card">
+				<h2><?php esc_html_e( 'Appearance & Pagination', 'pix-gallery' ); ?></h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row">
+							<label for="pix_theme_default_mode"><?php esc_html_e( 'Default Color Mode', 'pix-gallery' ); ?></label>
+						</th>
+						<td>
+							<select name="pix_theme_default_mode" id="pix_theme_default_mode">
+								<option value="system" <?php selected( $default_mode, 'system' ); ?>><?php esc_html_e( 'System (Auto)', 'pix-gallery' ); ?></option>
+								<option value="light" <?php selected( $default_mode, 'light' ); ?>><?php esc_html_e( 'Light', 'pix-gallery' ); ?></option>
+								<option value="dark" <?php selected( $default_mode, 'dark' ); ?>><?php esc_html_e( 'Dark', 'pix-gallery' ); ?></option>
+							</select>
+							<p class="description">
+								<?php esc_html_e( 'Initial theme appearance for visitors before they pick a mode in the header switcher.', 'pix-gallery' ); ?>
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">
+							<label for="pix_theme_pagination_mode"><?php esc_html_e( 'Gallery Pagination', 'pix-gallery' ); ?></label>
+						</th>
+						<td>
+							<?php $pix_pagination_mode = pix_theme_get_pagination_mode(); ?>
+							<select name="pix_theme_pagination_mode" id="pix_theme_pagination_mode">
+								<option value="numbered" <?php selected( $pix_pagination_mode, 'numbered' ); ?>><?php esc_html_e( 'Numbered pages', 'pix-gallery' ); ?></option>
+								<option value="loadmore" <?php selected( $pix_pagination_mode, 'loadmore' ); ?>><?php esc_html_e( '"Load more" button', 'pix-gallery' ); ?></option>
+								<option value="infinite" <?php selected( $pix_pagination_mode, 'infinite' ); ?>><?php esc_html_e( 'Infinite scroll', 'pix-gallery' ); ?></option>
+							</select>
+							<p class="description">
+								<?php esc_html_e( 'How additional artworks load on the gallery grid. Numbered links remain available to visitors without JavaScript.', 'pix-gallery' ); ?>
+							</p>
+						</td>
+					</tr>
+				</table>
+			</div>
+
+			<div class="pix-admin-card">
+				<h2><?php esc_html_e( 'Slideshow & Discovery', 'pix-gallery' ); ?></h2>
+				<table class="form-table" role="presentation">
+					<tr>
+						<th scope="row"><?php esc_html_e( 'Fullscreen Slideshow', 'pix-gallery' ); ?></th>
+						<td>
+							<label for="pix_theme_enable_slideshow">
+								<input
+									type="checkbox"
+									name="pix_theme_enable_slideshow"
+									id="pix_theme_enable_slideshow"
+									value="1"
+									<?php checked( $slideshow_enabled ); ?>
+								/>
+								<?php esc_html_e( 'Enable the fullscreen Slideshow button on gallery listing views', 'pix-gallery' ); ?>
+							</label>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">
+							<label for="pix_theme_slideshow_interval"><?php esc_html_e( 'Default Slideshow Interval', 'pix-gallery' ); ?></label>
+						</th>
+						<td>
+							<select name="pix_theme_slideshow_interval" id="pix_theme_slideshow_interval">
+								<?php foreach ( $intervals as $sec ) : ?>
+									<option value="<?php echo esc_attr( (string) $sec ); ?>" <?php selected( $slideshow_interval, $sec ); ?>>
+										<?php
+										/* translators: %d: Number of seconds */
+										printf( esc_html__( '%d seconds', 'pix-gallery' ), $sec );
+										?>
+									</option>
+								<?php endforeach; ?>
+							</select>
+							<p class="description">
+								<?php esc_html_e( 'Initial autoplay duration per slide before a visitor selects their own interval.', 'pix-gallery' ); ?>
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row"><?php esc_html_e( 'SEO Meta & Schema', 'pix-gallery' ); ?></th>
+						<td>
+							<label for="pix_theme_enable_seo_schema">
+								<input
+									type="checkbox"
+									name="pix_theme_enable_seo_schema"
+									id="pix_theme_enable_seo_schema"
+									value="1"
+									<?php checked( $seo_enabled ); ?>
+								/>
+								<?php esc_html_e( 'Output meta descriptions and ImageObject JSON-LD on guest-safe views', 'pix-gallery' ); ?>
+							</label>
+							<p class="description">
+								<?php esc_html_e( 'Automatically omitted on R/MA and restricted artworks, and skips meta descriptions when Yoast, Rank Math, or AIOSEO is active.', 'pix-gallery' ); ?>
+							</p>
+						</td>
+					</tr>
+				</table>
+			</div>
+
+			<div class="pix-admin-submit-bar">
+				<?php submit_button(); ?>
+			</div>
 		</form>
 
-		<hr />
-		<h2><?php esc_html_e( 'Appearance Shortcuts', 'pix-gallery' ); ?></h2>
-		<p>
-			<a class="button" href="<?php echo esc_url( admin_url( 'customize.php' ) ); ?>"><?php esc_html_e( 'Customize (Logo & Site Icon)', 'pix-gallery' ); ?></a>
-			<a class="button" href="<?php echo esc_url( admin_url( 'nav-menus.php' ) ); ?>"><?php esc_html_e( 'Navigation Menus', 'pix-gallery' ); ?></a>
-			<a class="button" href="<?php echo esc_url( admin_url( 'options-reading.php' ) ); ?>"><?php esc_html_e( 'Reading Settings (Artworks per page)', 'pix-gallery' ); ?></a>
-		</p>
+		<div class="pix-admin-card">
+			<h2><?php esc_html_e( 'Appearance Shortcuts', 'pix-gallery' ); ?></h2>
+			<div class="pix-admin-actions">
+				<a class="button" href="<?php echo esc_url( admin_url( 'customize.php' ) ); ?>"><?php esc_html_e( 'Customize (Logo & Site Icon)', 'pix-gallery' ); ?></a>
+				<a class="button" href="<?php echo esc_url( admin_url( 'nav-menus.php' ) ); ?>"><?php esc_html_e( 'Navigation Menus', 'pix-gallery' ); ?></a>
+				<a class="button" href="<?php echo esc_url( admin_url( 'options-reading.php' ) ); ?>"><?php esc_html_e( 'Reading Settings (Artworks per page)', 'pix-gallery' ); ?></a>
+			</div>
+		</div>
 	</div>
 	<?php
 }

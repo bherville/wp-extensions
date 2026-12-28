@@ -1,6 +1,6 @@
 /* Pix Gallery — Cache & Performance WP-Admin Dashboard */
 .pix-cache-admin {
-	max-width: 1280px;
+	max-width: 1240px;
 }
 
 .pix-ca-toast {
@@ -28,11 +28,11 @@
 	justify-content: space-between;
 	gap: 16px;
 	background: #fff;
-	border: 1px solid #c3c4c7;
-	border-radius: 10px;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
 	padding: 18px 22px;
 	margin: 16px 0;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.04);
+	box-shadow: none;
 }
 
 .pix-ca-hero h1 {
@@ -140,10 +140,10 @@
 
 .pix-ca-card {
 	background: #fff;
-	border: 1px solid #c3c4c7;
-	border-radius: 10px;
+	border: 1px solid #dcdcde;
+	border-radius: 8px;
 	padding: 18px 20px;
-	box-shadow: 0 1px 3px rgba(0, 0, 0, 0.03);
+	box-shadow: none;
 }
 
 .pix-ca-card-title {
