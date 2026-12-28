@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.19.0
+ * Version:           1.19.1
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.19.0' );
+define( 'PIX_RATINGS_VERSION', '1.19.1' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
@@ -121,7 +121,6 @@ function pix_ratings_activate(): void {
 	pix_ratings_ensure_default_page( 'pix_review_page_id', 'review', __( 'Review Queue', 'pix-gallery-ratings' ), 'pix_review_queue', true );
 	pix_ratings_ensure_default_page( 'pix_upload_page_id', 'upload', __( 'Upload Artwork', 'pix-gallery-ratings' ), 'pix_upload_artwork', true );
 	pix_ratings_ensure_default_page( 'pix_explore_page_id', 'explore', __( 'Explore', 'pix-gallery-ratings' ), 'pix_explore', true );
-	pix_ratings_ensure_default_page( 'pix_roles_page_id', 'roles', __( 'Roles & Permissions', 'pix-gallery-ratings' ), 'pix_role_manager', true );
 
 	update_option( 'pix_ratings_flush_rewrite', '1' );
 	update_option( 'pix_ratings_version', PIX_RATINGS_VERSION );
@@ -155,7 +154,6 @@ function pix_ratings_maybe_upgrade(): void {
 		pix_ratings_ensure_default_page( 'pix_review_page_id', 'review', __( 'Review Queue', 'pix-gallery-ratings' ), 'pix_review_queue', false );
 		pix_ratings_ensure_default_page( 'pix_upload_page_id', 'upload', __( 'Upload Artwork', 'pix-gallery-ratings' ), 'pix_upload_artwork', version_compare( $installed_version, '1.15.0', '<' ) );
 		pix_ratings_ensure_default_page( 'pix_explore_page_id', 'explore', __( 'Explore', 'pix-gallery-ratings' ), 'pix_explore', version_compare( $installed_version, '1.18.0', '<' ) );
-		pix_ratings_ensure_default_page( 'pix_roles_page_id', 'roles', __( 'Roles & Permissions', 'pix-gallery-ratings' ), 'pix_role_manager', version_compare( $installed_version, '1.9.0', '<' ) );
 		update_option( 'pix_ratings_version', PIX_RATINGS_VERSION );
 		$needs_flush = true;
 	}
@@ -421,10 +419,6 @@ function pix_ratings_enqueue_assets(): void {
 
 	if ( function_exists( 'pix_is_upload_page' ) && pix_is_upload_page() && function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload() ) {
 		pix_enqueue_upload_app_assets();
-	}
-
-	if ( pix_is_role_manager_page() && pix_current_user_can_manage_roles() ) {
-		pix_enqueue_roles_app_assets();
 	}
 }
 add_action( 'wp_enqueue_scripts', 'pix_ratings_enqueue_assets' );

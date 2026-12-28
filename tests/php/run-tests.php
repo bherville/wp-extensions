@@ -231,6 +231,8 @@ t_assert( ! str_contains( $admin_settings_src, 'pix_register_admin_frontend_shor
 t_assert( str_contains( $upload_src, 'function pix_render_upload_admin_page' ), 'Native Upload Artwork admin page exists' );
 t_assert( str_contains( $review_src, 'function pix_render_review_admin_page' ), 'Native Review Queue admin page exists' );
 t_assert( str_contains( $roles_src, 'function pix_render_roles_admin_page' ), 'Native Roles & Permissions admin page exists' );
+t_assert( ! function_exists( 'pix_render_role_manager_shortcode' ), 'Front-end [pix_role_manager] shortcode removed' );
+t_assert( ! function_exists( 'pix_is_role_manager_page' ), 'Front-end pix_is_role_manager_page helper removed' );
 t_assert( file_exists( $plugin . '/assets/pix-admin-ui.css' ) && file_exists( $theme . '/assets/css/pix-admin-ui.css' ), 'Shared pix-admin-ui.css exists in both plugin and theme' );
 
 echo "\nResults: {$passed} passed, {$failed} failed.\n";

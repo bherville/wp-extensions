@@ -2,7 +2,7 @@
 /**
  * Granular Roles, Permissions & Role Manager: built-in Pix capabilities,
  * default Pix roles (Artwork Reviewer, Gallery Moderator, Gallery Curator),
- * custom roles & custom capabilities CRUD, REST API, and [pix_role_manager] shortcode.
+ * custom roles & custom capabilities CRUD, REST API, and native wp-admin screen.
  *
  * @package pix-gallery-ratings
  */
@@ -127,7 +127,7 @@ function pix_get_builtin_capability_groups(): array {
 				array(
 					'slug'        => 'pix_manage_roles',
 					'label'       => __( 'Manage Roles & Permissions', 'pix-gallery-ratings' ),
-					'description' => __( 'Access /roles/, manage role capabilities, create/delete custom roles and permissions, and assign user roles.', 'pix-gallery-ratings' ),
+					'description' => __( 'Access Pix Gallery → Roles & Permissions, manage role capabilities, create/delete custom roles and permissions, and assign user roles.', 'pix-gallery-ratings' ),
 					'requires_wp' => array( 'read' ),
 				),
 				array(
@@ -569,63 +569,11 @@ function pix_get_reserved_capability_slugs(): array {
 }
 
 /**
- * Return the front-end Role Manager page URL, or empty string if none is configured/published.
+ * Return the wp-admin Roles & Permissions page URL.
  */
 function pix_get_roles_page_url(): string {
-	$page_id = absint( get_option( 'pix_roles_page_id', 0 ) );
-	if ( $page_id > 0 && 'publish' === get_post_status( $page_id ) ) {
-		return (string) get_permalink( $page_id );
-	}
-
-	$page = get_page_by_path( 'roles' );
-	if ( $page instanceof WP_Post && 'publish' === $page->post_status ) {
-		return (string) get_permalink( $page );
-	}
-
-	return '';
+	return admin_url( 'admin.php?page=pix-gallery-roles' );
 }
-
-/**
- * Check whether the current front-end request is rendering the Role Manager page.
- */
-function pix_is_role_manager_page(): bool {
-	if ( is_admin() || ! is_singular( 'page' ) ) {
-		return false;
-	}
-
-	$post_id = get_queried_object_id();
-	if ( $post_id <= 0 ) {
-		return false;
-	}
-
-	$configured_id = absint( get_option( 'pix_roles_page_id', 0 ) );
-	if ( $configured_id > 0 && $post_id === $configured_id ) {
-		return true;
-	}
-
-	$post = get_post( $post_id );
-	return $post instanceof WP_Post && has_shortcode( $post->post_content, 'pix_role_manager' );
-}
-
-/**
- * Prevent caching on the Role Manager page.
- */
-function pix_roles_send_nocache_headers(): void {
-	if ( pix_is_role_manager_page() ) {
-		nocache_headers();
-	}
-}
-add_action( 'template_redirect', 'pix_roles_send_nocache_headers', 5 );
-
-/**
- * Prevent search engines from indexing the Role Manager page.
- */
-function pix_roles_output_noindex(): void {
-	if ( pix_is_role_manager_page() ) {
-		echo "<meta name=\"robots\" content=\"noindex, nofollow\" />\n";
-	}
-}
-add_action( 'wp_head', 'pix_roles_output_noindex', 1 );
 
 /**
  * Classify a role slug as 'core', 'pix', or 'custom'.
@@ -1466,64 +1414,6 @@ function pix_rest_roles_user_assign( WP_REST_Request $request ) {
 }
 
 /**
- * Shortcode [pix_role_manager] rendering the front-end Roles & Permissions Manager.
- */
-function pix_render_role_manager_shortcode(): string {
-	if ( ! is_user_logged_in() ) {
-		$current_url = is_singular() ? get_permalink() : ( pix_get_roles_page_url() ?: home_url( '/' ) );
-		$login_url   = wp_login_url( $current_url );
-
-		ob_start();
-		?>
-		<div class="pix-prefs-card pix-prefs-guest">
-			<div class="pix-prefs-header">
-				<span class="pix-prefs-eyebrow"><?php esc_html_e( 'Roles & Permissions', 'pix-gallery-ratings' ); ?></span>
-				<h2><?php esc_html_e( 'Sign in to manage roles', 'pix-gallery-ratings' ); ?></h2>
-				<p><?php esc_html_e( 'Configure Pix gallery roles, custom capabilities, and user permissions from a single dashboard.', 'pix-gallery-ratings' ); ?></p>
-			</div>
-			<div class="pix-prefs-actions">
-				<a class="pix-btn pix-btn-primary" href="<?php echo esc_url( $login_url ); ?>">
-					<?php esc_html_e( 'Sign In', 'pix-gallery-ratings' ); ?>
-				</a>
-				<a class="pix-btn pix-btn-secondary" href="<?php echo esc_url( home_url( '/' ) ); ?>">
-					<?php esc_html_e( 'Back to Gallery', 'pix-gallery-ratings' ); ?>
-				</a>
-			</div>
-		</div>
-		<?php
-		return (string) ob_get_clean();
-	}
-
-	if ( ! pix_current_user_can_manage_roles() ) {
-		ob_start();
-		?>
-		<div class="pix-restricted-card">
-			<span class="pix-prefs-eyebrow"><?php esc_html_e( 'Access Restricted', 'pix-gallery-ratings' ); ?></span>
-			<h2><?php esc_html_e( 'Role Manager access required', 'pix-gallery-ratings' ); ?></h2>
-			<p><?php esc_html_e( 'Your account does not have permission to manage roles and capabilities. Ask an administrator for the Manage Roles & Permissions capability.', 'pix-gallery-ratings' ); ?></p>
-			<div class="pix-prefs-actions">
-				<a class="pix-btn pix-btn-primary" href="<?php echo esc_url( home_url( '/' ) ); ?>">
-					<?php esc_html_e( 'Back to Gallery', 'pix-gallery-ratings' ); ?>
-				</a>
-			</div>
-		</div>
-		<?php
-		return (string) ob_get_clean();
-	}
-
-	ob_start();
-	?>
-	<div class="pix-roles-app" data-pix-roles-app="1">
-		<div class="pix-roles-loading">
-			<?php esc_html_e( 'Loading roles & permissions…', 'pix-gallery-ratings' ); ?>
-		</div>
-	</div>
-	<?php
-	return (string) ob_get_clean();
-}
-add_shortcode( 'pix_role_manager', 'pix_render_role_manager_shortcode' );
-
-/**
  * Register native wp-admin submenu: Pix Gallery -> Roles & Permissions (priority 18).
  */
 function pix_register_roles_admin_menu(): void {
@@ -1549,7 +1439,6 @@ function pix_render_roles_admin_page(): void {
 	if ( ! pix_current_user_can_manage_roles() ) {
 		wp_die( esc_html__( 'You do not have permission to manage roles and permissions.', 'pix-gallery-ratings' ), 403 );
 	}
-	$front_url = pix_get_roles_page_url();
 	?>
 	<div class="wrap pix-admin-page">
 		<div class="pix-admin-header">
@@ -1559,9 +1448,6 @@ function pix_render_roles_admin_page(): void {
 			</div>
 			<div class="pix-admin-header-actions">
 				<a class="button" href="<?php echo esc_url( admin_url( 'users.php' ) ); ?>"><?php esc_html_e( 'WordPress Users', 'pix-gallery-ratings' ); ?></a>
-				<?php if ( '' !== $front_url ) : ?>
-					<a class="button" href="<?php echo esc_url( $front_url ); ?>"><?php esc_html_e( 'Open Front-End Page ↗', 'pix-gallery-ratings' ); ?></a>
-				<?php endif; ?>
 			</div>
 		</div>
 		<div class="pix-roles-app" data-pix-roles-app="1">

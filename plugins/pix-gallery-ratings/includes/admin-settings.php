@@ -238,16 +238,6 @@ function pix_register_settings(): void {
 
 	register_setting(
 		'pix_ratings_settings_group',
-		'pix_roles_page_id',
-		array(
-			'type'              => 'integer',
-			'default'           => 0,
-			'sanitize_callback' => 'absint',
-		)
-	);
-
-	register_setting(
-		'pix_ratings_settings_group',
 		'pix_default_ai_agent',
 		array(
 			'type'              => 'string',
@@ -496,8 +486,6 @@ function pix_render_settings_page(): void {
 	$explore_page_id   = absint( get_option( 'pix_explore_page_id', 0 ) );
 	$explore_url       = function_exists( 'pix_get_explore_page_url' ) ? pix_get_explore_page_url() : '';
 	$upload_url        = function_exists( 'pix_get_upload_page_url' ) ? pix_get_upload_page_url() : '';
-	$roles_page_id     = absint( get_option( 'pix_roles_page_id', 0 ) );
-	$roles_url         = function_exists( 'pix_get_roles_page_url' ) ? pix_get_roles_page_url() : '';
 	$default_ai_agent  = pix_get_site_default_ai_agent();
 	$ai_warn_min       = pix_get_ai_warn_min_rating();
 	$ai_providers      = pix_get_registered_ai_providers();
@@ -794,30 +782,6 @@ function pix_render_settings_page(): void {
 							</p>
 						</td>
 					</tr>
-					<tr>
-						<th scope="row">
-							<label for="pix_roles_page_id"><?php esc_html_e( 'Role Manager Page', 'pix-gallery-ratings' ); ?></label>
-						</th>
-						<td>
-							<?php
-							wp_dropdown_pages(
-								array(
-									'name'              => 'pix_roles_page_id',
-									'id'                => 'pix_roles_page_id',
-									'selected'          => $roles_page_id,
-									'show_option_none'  => __( '— Auto-detect by slug —', 'pix-gallery-ratings' ),
-									'option_none_value' => '0',
-								)
-							);
-							?>
-							<a class="button button-secondary" style="margin-left:8px;" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-roles' ) ); ?>">
-								<?php esc_html_e( 'Open in WP Admin →', 'pix-gallery-ratings' ); ?>
-							</a>
-							<p class="description">
-								<?php esc_html_e( 'Optional front-end page containing [pix_role_manager] (falls back to slug "roles"). Always available in Pix Gallery → Roles & Permissions.', 'pix-gallery-ratings' ); ?>
-							</p>
-						</td>
-					</tr>
 				</table>
 			</div>
 
@@ -852,7 +816,6 @@ function pix_render_settings_page(): void {
 				<li><code>[pix_explore]</code> &mdash; <?php esc_html_e( 'Viewer-safe Explore directory for categories, series, AI models, and tags.', 'pix-gallery-ratings' ); ?></li>
 				<li><code>[pix_upload_artwork]</code> &mdash; <?php esc_html_e( 'Front-end artwork uploader with drag-and-drop, PNG metadata extraction, duplicate check, and optional AI reclassification.', 'pix-gallery-ratings' ); ?></li>
 				<li><code>[pix_review_queue]</code> &mdash; <?php esc_html_e( 'Pending artwork approval wizard & bulk grid (requires Artwork Reviewer, Gallery Moderator, Editor, or Administrator role).', 'pix-gallery-ratings' ); ?></li>
-				<li><code>[pix_role_manager]</code> &mdash; <?php esc_html_e( 'Front-end role, permission, custom capability, and user role management UI (requires Role Manager or Administrator access).', 'pix-gallery-ratings' ); ?></li>
 			</ul>
 		</div>
 	</div>

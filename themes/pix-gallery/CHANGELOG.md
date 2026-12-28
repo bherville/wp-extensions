@@ -1,5 +1,12 @@
 # pix-gallery
 
+## 1.18.1
+
+### Patch Changes
+
+- **Remove Front-End `/roles/` Links** (`header.php`, `footer.php`, `functions.php`, `page.php`):
+  - Removed the Roles & Permissions header icon link, footer link, `pix_theme_get_roles_url()` helper, and `pix_is_role_manager_page()` full-width page check now that Roles & Permissions lives exclusively in wp-admin.
+
 ## 1.18.0
 
 ### Minor Changes

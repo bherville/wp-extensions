@@ -1,5 +1,13 @@
 # pix-gallery-ratings
 
+## 1.19.1
+
+### Patch Changes
+
+- **Remove Front-End `/roles/` View** (`includes/roles-manager.php`, `pix-gallery-ratings.php`, `includes/admin-settings.php`):
+  - Removed the `[pix_role_manager]` shortcode, `pix_is_role_manager_page()`, nocache/noindex front-end hooks, `pix_roles_page_id` option/auto-page creation/settings row, and the `"Open Front-End Page ↗"` header button from the admin screen.
+  - Updated `pix_get_roles_page_url()` to return the native wp-admin **Pix Gallery → Roles & Permissions** URL (`admin.php?page=pix-gallery-roles`) so `pix/get-site-summary` continues returning a valid link.
+
 ## 1.19.0
 
 ### Minor Changes
