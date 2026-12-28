@@ -191,16 +191,41 @@
 						map[pair[0].toLowerCase()] = pair[1];
 					}
 				});
+
+				var gen = null;
 				if (map.parameters) {
-					return extractA1111(map.parameters);
+					gen = extractA1111(map.parameters);
+				} else if (map.prompt) {
+					gen = extractComfy(map.prompt);
+				} else if (map.workflow) {
+					gen = extractComfy(map.workflow);
 				}
-				if (map.prompt) {
-					return extractComfy(map.prompt);
+
+				var pix = null;
+				if (map['pix:metadata']) {
+					try {
+						var parsedPix = JSON.parse(map['pix:metadata']);
+						if (parsedPix && typeof parsedPix === 'object') {
+							pix = parsedPix;
+						}
+					} catch (e) {}
 				}
-				if (map.workflow) {
-					return extractComfy(map.workflow);
+				if (!pix && (map['pix:age_rating'] || map['pix:ai_origin'] || map['pix:title'] || map['pix:tags'] || map['pix:categories'] || map['pix:series'])) {
+					pix = {
+						title: map['pix:title'] || map.title || '',
+						caption: map['pix:description'] || map.description || '',
+						age_rating: map['pix:age_rating'] || '',
+						ai_origin: map['pix:ai_origin'] || '',
+						categories: (map['pix:categories'] || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+						tags: (map['pix:tags'] || map.keywords || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean),
+						series: (map['pix:series'] || '').split(',').map(function (s) { return s.trim(); }).filter(Boolean)
+					};
 				}
-				return null;
+
+				if (!gen && !pix) {
+					return null;
+				}
+				return { gen: gen, pix: pix };
 			});
 		}).catch(function () {
 			return null;
@@ -338,38 +363,99 @@
 			});
 		}
 
-		function applyPngMeta(meta) {
-			if (!meta) {
+		var lastAutoTitle = '';
+
+		function applyPngMeta(parsed) {
+			if (!parsed) {
 				return;
 			}
-			var applied = false;
-			if (meta.generator && !els.genGenerator.value.trim()) {
-				els.genGenerator.value = meta.generator;
-				applied = true;
-			}
-			if (meta.model && !els.genModel.value.trim()) {
-				els.genModel.value = meta.model;
-				applied = true;
-			}
-			if (meta.params && !els.genParams.value.trim()) {
-				els.genParams.value = meta.params;
-				applied = true;
-			}
-			if (meta.prompt && !els.genPrompt.value.trim()) {
-				els.genPrompt.value = meta.prompt;
-				applied = true;
-			}
-			if (meta.negative && !els.genNegative.value.trim()) {
-				els.genNegative.value = meta.negative;
-				applied = true;
-			}
-			if (applied) {
-				els.genDetails.open = true;
-				els.pngPill.hidden = false;
-				if (!selectedOrigin && origins.some(function (o) { return o.slug === 'ai-generated'; })) {
-					selectedOrigin = 'ai-generated';
-					syncOriginChips();
+			var gen = parsed.gen || null;
+			var pix = parsed.pix || null;
+			var genApplied = false;
+			var pixApplied = false;
+
+			if (gen) {
+				if (gen.generator && !els.genGenerator.value.trim()) {
+					els.genGenerator.value = gen.generator;
+					genApplied = true;
 				}
+				if (gen.model && !els.genModel.value.trim()) {
+					els.genModel.value = gen.model;
+					genApplied = true;
+				}
+				if (gen.params && !els.genParams.value.trim()) {
+					els.genParams.value = gen.params;
+					genApplied = true;
+				}
+				if (gen.prompt && !els.genPrompt.value.trim()) {
+					els.genPrompt.value = gen.prompt;
+					genApplied = true;
+				}
+				if (gen.negative && !els.genNegative.value.trim()) {
+					els.genNegative.value = gen.negative;
+					genApplied = true;
+				}
+				if (genApplied) {
+					els.genDetails.open = true;
+				}
+			}
+
+			if (pix) {
+				var curTitle = els.title.value.trim();
+				if (pix.title && (!curTitle || curTitle === lastAutoTitle)) {
+					els.title.value = String(pix.title);
+					lastAutoTitle = String(pix.title);
+					pixApplied = true;
+				}
+				var desc = pix.caption || pix.alt_text || '';
+				if (desc && !els.caption.value.trim()) {
+					els.caption.value = String(desc);
+					pixApplied = true;
+				}
+				if (pix.age_rating && ratings.some(function (r) { return r.slug === pix.age_rating; })) {
+					selectedRating = pix.age_rating;
+					syncRatingChips();
+					pixApplied = true;
+				}
+				if (pix.ai_origin && origins.some(function (o) { return o.slug === pix.ai_origin; })) {
+					selectedOrigin = pix.ai_origin;
+					syncOriginChips();
+					pixApplied = true;
+				}
+				if (Array.isArray(pix.categories) && pix.categories.length && categories.length && !selectedCatIds.length) {
+					pix.categories.forEach(function (slug) {
+						var match = categories.find(function (c) { return c.slug === slug; });
+						if (match && selectedCatIds.indexOf(match.id) === -1) {
+							selectedCatIds.push(match.id);
+						}
+					});
+					if (selectedCatIds.length) {
+						syncCatChips();
+						pixApplied = true;
+					}
+				}
+				if (Array.isArray(pix.tags) && pix.tags.length && !els.tags.value.trim()) {
+					els.tags.value = pix.tags.join(', ');
+					pixApplied = true;
+				}
+				if (Array.isArray(pix.series) && pix.series.length && !els.series.value.trim()) {
+					els.series.value = pix.series.join(', ');
+					pixApplied = true;
+				}
+			} else if (genApplied && !selectedOrigin && origins.some(function (o) { return o.slug === 'ai-generated'; })) {
+				selectedOrigin = 'ai-generated';
+				syncOriginChips();
+			}
+
+			if (genApplied || pixApplied) {
+				if (genApplied && pixApplied) {
+					els.pngPill.textContent = '✓ Extracted Pix catalog & AI generation metadata from PNG';
+				} else if (pixApplied) {
+					els.pngPill.textContent = '✓ Extracted Pix catalog metadata from PNG';
+				} else {
+					els.pngPill.textContent = '✓ Extracted AI generation metadata from PNG';
+				}
+				els.pngPill.hidden = false;
 			}
 		}
 
@@ -411,7 +497,8 @@
 				probe.src = obj.url;
 
 				if (items.length === 1 && !els.title.value.trim()) {
-					els.title.value = cleanTitleFromFilename(file.name);
+					lastAutoTitle = cleanTitleFromFilename(file.name);
+					els.title.value = lastAutoTitle;
 				}
 				if (!pngParsedOnce && file.type === 'image/png') {
 					pngParsedOnce = true;

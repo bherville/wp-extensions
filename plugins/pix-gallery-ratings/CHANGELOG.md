@@ -1,5 +1,12 @@
 # pix-gallery-ratings
 
+## 1.17.0
+
+### Minor Changes
+
+- **Embedded `pix:*` PNG Metadata Auto-Fill in `/upload/`** (`assets/pix-upload.js`):
+  - Dropping a PNG tagged by `pix_upload.py` now parses `pix:metadata` (or individual `pix:*` / `Title` / `Description` / `Keywords` `iTXt` chunks) alongside existing A1111/ComfyUI generation metadata and automatically pre-fills Title, Caption, Age Rating, AI Origin, Categories, Tags, Series, and Generation Details.
+
 ## 1.16.1
 
 ### Patch Changes
