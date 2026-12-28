@@ -1162,7 +1162,7 @@ add_action( 'rest_api_init', 'pix_register_cache_rest_routes' );
  * @param WP_Admin_Bar $wp_admin_bar Admin bar instance.
  */
 function pix_cache_add_admin_bar_purge( WP_Admin_Bar $wp_admin_bar ): void {
-	if ( ! is_user_logged_in() || ! current_user_can( 'manage_options' ) || ! is_admin_bar_showing() ) {
+	if ( ! is_user_logged_in() || ! pix_current_user_can_manage_cache() || ! is_admin_bar_showing() ) {
 		return;
 	}
 

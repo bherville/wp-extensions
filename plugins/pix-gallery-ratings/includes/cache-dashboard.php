@@ -138,6 +138,14 @@ function pix_register_cache_settings(): void {
 add_action( 'admin_init', 'pix_register_cache_settings' );
 
 /**
+ * Allow users with edit_theme_options (not just manage_options) to save cache settings.
+ */
+function pix_cache_settings_capability(): string {
+	return current_user_can( 'manage_options' ) ? 'manage_options' : 'edit_theme_options';
+}
+add_filter( 'option_page_capability_pix_cache_settings_group', 'pix_cache_settings_capability' );
+
+/**
  * Register the Cache & Performance submenu under the shared Pix Gallery menu.
  */
 function pix_register_cache_dashboard_submenu(): void {
@@ -146,11 +154,12 @@ function pix_register_cache_dashboard_submenu(): void {
 	}
 	define( 'PIX_ADMIN_CACHE_PAGE_REGISTERED', true );
 
+	$cap = current_user_can( 'manage_options' ) ? 'manage_options' : 'edit_theme_options';
 	add_submenu_page(
 		'pix-gallery',
 		__( 'Pix Gallery — Cache & Performance', 'pix-gallery-ratings' ),
 		__( 'Cache & Performance', 'pix-gallery-ratings' ),
-		'manage_options',
+		$cap,
 		'pix-gallery-cache',
 		'pix_render_cache_dashboard_page'
 	);
@@ -227,7 +236,7 @@ function pix_cache_format_relative_time( int $ts ): string {
  * Render the Pix Gallery → Cache & Performance dashboard and configuration page.
  */
 function pix_render_cache_dashboard_page(): void {
-	if ( ! current_user_can( 'manage_options' ) ) {
+	if ( ! function_exists( 'pix_current_user_can_manage_cache' ) || ! pix_current_user_can_manage_cache() ) {
 		return;
 	}
 

@@ -1014,6 +1014,24 @@ function pix_rest_roles_save( WP_REST_Request $request ) {
 		$role->add_cap( 'pix_manage_roles' );
 	}
 
+	// Lockout protection: any role with a wp-admin Pix/management capability must keep 'read'.
+	$admin_access_caps = array(
+		'pix_manage_roles',
+		'pix_view_audit_log',
+		'pix_upload_artworks',
+		'pix_approve_artworks',
+		'manage_categories',
+		'edit_theme_options',
+	);
+	foreach ( $admin_access_caps as $req_cap ) {
+		if ( ! empty( $role->capabilities[ $req_cap ] ) ) {
+			if ( empty( $role->capabilities['read'] ) ) {
+				$role->add_cap( 'read' );
+			}
+			break;
+		}
+	}
+
 	// Optional rename for custom roles only.
 	if ( 'custom' === pix_classify_role_type( $role_slug ) && is_string( $new_name ) ) {
 		$trimmed = trim( sanitize_text_field( $new_name ) );
@@ -1447,7 +1465,9 @@ function pix_render_roles_admin_page(): void {
 				<p class="description"><?php esc_html_e( 'Manage built-in Pix roles, custom roles, custom capabilities, and user role assignments.', 'pix-gallery-ratings' ); ?></p>
 			</div>
 			<div class="pix-admin-header-actions">
-				<a class="button" href="<?php echo esc_url( admin_url( 'users.php' ) ); ?>"><?php esc_html_e( 'WordPress Users', 'pix-gallery-ratings' ); ?></a>
+				<?php if ( current_user_can( 'list_users' ) ) : ?>
+					<a class="button" href="<?php echo esc_url( admin_url( 'users.php' ) ); ?>"><?php esc_html_e( 'WordPress Users', 'pix-gallery-ratings' ); ?></a>
+				<?php endif; ?>
 			</div>
 		</div>
 		<div class="pix-roles-app" data-pix-roles-app="1">

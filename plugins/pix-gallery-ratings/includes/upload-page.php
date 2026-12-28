@@ -705,7 +705,7 @@ add_shortcode( 'pix_upload_artwork', 'pix_render_upload_shortcode' );
  * Register native wp-admin submenu: Pix Gallery -> Upload Artwork (priority 16).
  */
 function pix_register_upload_admin_menu(): void {
-	if ( empty( $GLOBALS['admin_page_hooks']['pix-gallery'] ) ) {
+	if ( empty( $GLOBALS['admin_page_hooks']['pix-gallery'] ) || ! pix_current_user_can_upload() ) {
 		return;
 	}
 	$cap = current_user_can( 'manage_options' ) ? 'manage_options' : 'pix_upload_artworks';

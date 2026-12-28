@@ -233,6 +233,13 @@ t_assert( str_contains( $review_src, 'function pix_render_review_admin_page' ), 
 t_assert( str_contains( $roles_src, 'function pix_render_roles_admin_page' ), 'Native Roles & Permissions admin page exists' );
 t_assert( ! function_exists( 'pix_render_role_manager_shortcode' ), 'Front-end [pix_role_manager] shortcode removed' );
 t_assert( ! function_exists( 'pix_is_role_manager_page' ), 'Front-end pix_is_role_manager_page helper removed' );
+$cache_dash_src = (string) file_get_contents( $plugin . '/includes/cache-dashboard.php' );
+$widgets_src    = (string) file_get_contents( $plugin . '/includes/dashboard-widgets.php' );
+t_assert( str_contains( $admin_settings_src, "return 'edit_theme_options';" ), 'pix_get_admin_menu_capability allows edit_theme_options' );
+t_assert( str_contains( $cache_dash_src, 'option_page_capability_pix_cache_settings_group' ) && str_contains( $cache_dash_src, 'pix_current_user_can_manage_cache' ), 'Cache Dashboard allows edit_theme_options consistently' );
+t_assert( str_contains( $upload_src, '! pix_current_user_can_upload()' ) && str_contains( $review_src, '! pix_current_user_can_approve()' ), 'Upload and Review submenus match render capability checks' );
+t_assert( str_contains( $roles_src, "\$role->add_cap( 'read' );" ) && str_contains( $roles_src, "current_user_can( 'list_users' )" ), 'Role Manager enforces read on wp-admin roles and gates users.php link' );
+t_assert( str_contains( $widgets_src, 'pix_current_user_can_manage_roles' ) && str_contains( $widgets_src, 'pix_current_user_can_view_audit_log' ), 'Dashboard Overview widget includes delegated Role/Audit capabilities' );
 t_assert( file_exists( $plugin . '/assets/pix-admin-ui.css' ) && file_exists( $theme . '/assets/css/pix-admin-ui.css' ), 'Shared pix-admin-ui.css exists in both plugin and theme' );
 
 echo "\nResults: {$passed} passed, {$failed} failed.\n";

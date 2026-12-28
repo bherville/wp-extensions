@@ -19,7 +19,11 @@ function pix_dashboard_can_view_overview(): bool {
 	return current_user_can( 'edit_posts' )
 		|| current_user_can( 'manage_options' )
 		|| current_user_can( 'edit_theme_options' )
-		|| ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() );
+		|| current_user_can( 'manage_categories' )
+		|| ( function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload() )
+		|| ( function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() )
+		|| ( function_exists( 'pix_current_user_can_manage_roles' ) && pix_current_user_can_manage_roles() )
+		|| ( function_exists( 'pix_current_user_can_view_audit_log' ) && pix_current_user_can_view_audit_log() );
 }
 
 /**
@@ -256,27 +260,50 @@ function pix_render_dashboard_overview_widget(): void {
 	$origins       = function_exists( 'pix_get_ai_origins' ) ? pix_get_ai_origins() : array();
 	$review_url    = admin_url( 'admin.php?page=pix-gallery-review' );
 	$upload_url    = admin_url( 'admin.php?page=pix-gallery-upload' );
-	$can_upload    = function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload();
-	$roles_url     = admin_url( 'admin.php?page=pix-gallery-roles' );
-	$pending_link  = ( '' !== $review_url && function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve() )
+	$can_upload     = function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload();
+	$can_approve    = function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve();
+	$can_edit_posts = current_user_can( 'edit_posts' );
+	$roles_url      = admin_url( 'admin.php?page=pix-gallery-roles' );
+	$pending_link   = ( '' !== $review_url && $can_approve )
 		? $review_url
-		: admin_url( 'edit.php?post_status=pending&post_type=post' );
-	$rating_total  = array_sum( $m['ratings'] ) + (int) $m['unrated'];
+		: ( $can_edit_posts ? admin_url( 'edit.php?post_status=pending&post_type=post' ) : '' );
+	$rating_total   = array_sum( $m['ratings'] ) + (int) $m['unrated'];
 	?>
 	<div class="pix-dw">
 		<div class="pix-dw-kpis">
-			<a class="pix-dw-kpi" href="<?php echo esc_url( admin_url( 'edit.php?post_status=publish&post_type=post' ) ); ?>">
-				<span class="pix-dw-kpi-val" data-pix-dw-published><?php echo esc_html( number_format_i18n( $m['published'] ) ); ?></span>
-				<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Published', 'pix-gallery-ratings' ); ?></span>
-			</a>
-			<a class="pix-dw-kpi<?php echo $m['pending'] > 0 ? ' is-attention' : ''; ?>" href="<?php echo esc_url( $pending_link ); ?>" data-pix-dw-pending-tile>
-				<span class="pix-dw-kpi-val" data-pix-dw-pending><?php echo esc_html( number_format_i18n( $m['pending'] ) ); ?></span>
-				<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Pending Review', 'pix-gallery-ratings' ); ?></span>
-			</a>
-			<a class="pix-dw-kpi" href="<?php echo esc_url( admin_url( 'edit.php?post_status=draft&post_type=post' ) ); ?>">
-				<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $m['draft'] ) ); ?></span>
-				<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Drafts', 'pix-gallery-ratings' ); ?></span>
-			</a>
+			<?php if ( $can_edit_posts ) : ?>
+				<a class="pix-dw-kpi" href="<?php echo esc_url( admin_url( 'edit.php?post_status=publish&post_type=post' ) ); ?>">
+					<span class="pix-dw-kpi-val" data-pix-dw-published><?php echo esc_html( number_format_i18n( $m['published'] ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Published', 'pix-gallery-ratings' ); ?></span>
+				</a>
+			<?php else : ?>
+				<div class="pix-dw-kpi is-static">
+					<span class="pix-dw-kpi-val" data-pix-dw-published><?php echo esc_html( number_format_i18n( $m['published'] ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Published', 'pix-gallery-ratings' ); ?></span>
+				</div>
+			<?php endif; ?>
+			<?php if ( '' !== $pending_link ) : ?>
+				<a class="pix-dw-kpi<?php echo $m['pending'] > 0 ? ' is-attention' : ''; ?>" href="<?php echo esc_url( $pending_link ); ?>" data-pix-dw-pending-tile>
+					<span class="pix-dw-kpi-val" data-pix-dw-pending><?php echo esc_html( number_format_i18n( $m['pending'] ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Pending Review', 'pix-gallery-ratings' ); ?></span>
+				</a>
+			<?php else : ?>
+				<div class="pix-dw-kpi is-static<?php echo $m['pending'] > 0 ? ' is-attention' : ''; ?>" data-pix-dw-pending-tile>
+					<span class="pix-dw-kpi-val" data-pix-dw-pending><?php echo esc_html( number_format_i18n( $m['pending'] ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Pending Review', 'pix-gallery-ratings' ); ?></span>
+				</div>
+			<?php endif; ?>
+			<?php if ( $can_edit_posts ) : ?>
+				<a class="pix-dw-kpi" href="<?php echo esc_url( admin_url( 'edit.php?post_status=draft&post_type=post' ) ); ?>">
+					<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $m['draft'] ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Drafts', 'pix-gallery-ratings' ); ?></span>
+				</a>
+			<?php else : ?>
+				<div class="pix-dw-kpi is-static">
+					<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $m['draft'] ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Drafts', 'pix-gallery-ratings' ); ?></span>
+				</div>
+			<?php endif; ?>
 			<div class="pix-dw-kpi is-static">
 				<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $m['total_bookmarks'] ) ); ?></span>
 				<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Bookmarks', 'pix-gallery-ratings' ); ?></span>
@@ -313,11 +340,19 @@ function pix_render_dashboard_overview_widget(): void {
 						$color = ! empty( $meta['color'] ) ? (string) $meta['color'] : '#64748b';
 						$url   = admin_url( 'edit.php?post_type=post&age_rating=' . rawurlencode( $slug ) );
 						?>
-						<a class="pix-dw-chip" href="<?php echo esc_url( $url ); ?>">
-							<span class="pix-dw-dot" style="background:<?php echo esc_attr( $color ); ?>;"></span>
-							<span><?php echo esc_html( (string) ( $meta['label'] ?? strtoupper( $slug ) ) ); ?></span>
-							<strong><?php echo esc_html( number_format_i18n( $cnt ) ); ?></strong>
-						</a>
+						<?php if ( $can_edit_posts ) : ?>
+							<a class="pix-dw-chip" href="<?php echo esc_url( $url ); ?>">
+								<span class="pix-dw-dot" style="background:<?php echo esc_attr( $color ); ?>;"></span>
+								<span><?php echo esc_html( (string) ( $meta['label'] ?? strtoupper( $slug ) ) ); ?></span>
+								<strong><?php echo esc_html( number_format_i18n( $cnt ) ); ?></strong>
+							</a>
+						<?php else : ?>
+							<span class="pix-dw-chip is-static">
+								<span class="pix-dw-dot" style="background:<?php echo esc_attr( $color ); ?>;"></span>
+								<span><?php echo esc_html( (string) ( $meta['label'] ?? strtoupper( $slug ) ) ); ?></span>
+								<strong><?php echo esc_html( number_format_i18n( $cnt ) ); ?></strong>
+							</span>
+						<?php endif; ?>
 					<?php endforeach; ?>
 					<?php if ( $m['unrated'] > 0 ) : ?>
 						<span class="pix-dw-chip is-static">
@@ -340,11 +375,19 @@ function pix_render_dashboard_overview_widget(): void {
 						$color = ! empty( $meta['color'] ) ? (string) $meta['color'] : '#64748b';
 						$url   = admin_url( 'edit.php?post_type=post&ai_origin=' . rawurlencode( $slug ) );
 						?>
-						<a class="pix-dw-chip" href="<?php echo esc_url( $url ); ?>">
-							<span class="pix-dw-dot" style="background:<?php echo esc_attr( $color ); ?>;"></span>
-							<span><?php echo esc_html( (string) ( $meta['label'] ?? $slug ) ); ?></span>
-							<strong><?php echo esc_html( number_format_i18n( $cnt ) ); ?></strong>
-						</a>
+						<?php if ( $can_edit_posts ) : ?>
+							<a class="pix-dw-chip" href="<?php echo esc_url( $url ); ?>">
+								<span class="pix-dw-dot" style="background:<?php echo esc_attr( $color ); ?>;"></span>
+								<span><?php echo esc_html( (string) ( $meta['label'] ?? $slug ) ); ?></span>
+								<strong><?php echo esc_html( number_format_i18n( $cnt ) ); ?></strong>
+							</a>
+						<?php else : ?>
+							<span class="pix-dw-chip is-static">
+								<span class="pix-dw-dot" style="background:<?php echo esc_attr( $color ); ?>;"></span>
+								<span><?php echo esc_html( (string) ( $meta['label'] ?? $slug ) ); ?></span>
+								<strong><?php echo esc_html( number_format_i18n( $cnt ) ); ?></strong>
+							</span>
+						<?php endif; ?>
 					<?php endforeach; ?>
 				</div>
 			</div>
@@ -367,6 +410,12 @@ function pix_render_dashboard_overview_widget(): void {
 				<?php endif; ?>
 				<?php if ( '' !== $roles_url && function_exists( 'pix_current_user_can_manage_roles' ) && pix_current_user_can_manage_roles() ) : ?>
 					<a class="button button-small" href="<?php echo esc_url( $roles_url ); ?>"><?php esc_html_e( 'Roles', 'pix-gallery-ratings' ); ?></a>
+				<?php endif; ?>
+				<?php if ( function_exists( 'pix_current_user_can_view_audit_log' ) && pix_current_user_can_view_audit_log() ) : ?>
+					<a class="button button-small" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-audit-log' ) ); ?>"><?php esc_html_e( 'Audit Log', 'pix-gallery-ratings' ); ?></a>
+				<?php endif; ?>
+				<?php if ( current_user_can( 'manage_categories' ) ) : ?>
+					<a class="button button-small" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-taxonomy-tools' ) ); ?>"><?php esc_html_e( 'Tag Cleanup', 'pix-gallery-ratings' ); ?></a>
 				<?php endif; ?>
 			</div>
 		</div>

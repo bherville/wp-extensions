@@ -922,7 +922,7 @@ add_shortcode( 'pix_review_queue', 'pix_render_review_queue_shortcode' );
  * Register native wp-admin submenu: Pix Gallery -> Review Queue (priority 17).
  */
 function pix_register_review_admin_menu(): void {
-	if ( empty( $GLOBALS['admin_page_hooks']['pix-gallery'] ) ) {
+	if ( empty( $GLOBALS['admin_page_hooks']['pix-gallery'] ) || ! pix_current_user_can_approve() ) {
 		return;
 	}
 	$cap   = current_user_can( 'manage_options' ) ? 'manage_options' : 'pix_approve_artworks';

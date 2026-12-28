@@ -29,6 +29,9 @@ function pix_get_admin_menu_capability(): string {
 	if ( current_user_can( 'manage_categories' ) ) {
 		return 'manage_categories';
 	}
+	if ( current_user_can( 'edit_theme_options' ) ) {
+		return 'edit_theme_options';
+	}
 
 	return 'manage_options';
 }
@@ -277,6 +280,8 @@ function pix_ratings_render_admin_overview_page(): void {
 	}
 
 	$is_admin      = current_user_can( 'manage_options' );
+	$can_theme     = current_user_can( 'edit_theme_options' );
+	$can_cache     = function_exists( 'pix_current_user_can_manage_cache' ) && pix_current_user_can_manage_cache();
 	$can_upload    = function_exists( 'pix_current_user_can_upload' ) && pix_current_user_can_upload();
 	$can_approve   = function_exists( 'pix_current_user_can_approve' ) && pix_current_user_can_approve();
 	$can_roles     = function_exists( 'pix_current_user_can_manage_roles' ) && pix_current_user_can_manage_roles();
@@ -369,7 +374,9 @@ function pix_ratings_render_admin_overview_page(): void {
 						</a>
 					</div>
 				</div>
+			<?php endif; ?>
 
+			<?php if ( $is_admin || $can_theme ) : ?>
 				<div class="pix-admin-card">
 					<h2>
 						<?php esc_html_e( 'Pix Gallery Theme', 'pix-gallery-ratings' ); ?>
@@ -394,7 +401,9 @@ function pix_ratings_render_admin_overview_page(): void {
 						</div>
 					<?php endif; ?>
 				</div>
+			<?php endif; ?>
 
+			<?php if ( $can_cache ) : ?>
 				<div class="pix-admin-card">
 					<h2>
 						<?php esc_html_e( 'Cache & Performance', 'pix-gallery-ratings' ); ?>

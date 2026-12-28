@@ -1,5 +1,15 @@
 # pix-gallery-ratings
 
+## 1.19.2
+
+### Patch Changes
+
+- **Fix Delegated Role & WP-Admin Capability Access Gaps** (`includes/admin-settings.php`, `includes/cache-dashboard.php`, `includes/cache.php`, `includes/roles-manager.php`, `includes/upload-page.php`, `includes/review-queue.php`, `includes/dashboard-widgets.php`):
+  - Allowed `edit_theme_options` users to access **Pix Gallery → Overview** (Theme & Cache cards) and **Cache & Performance** (submenu, page render, `option_page_capability_pix_cache_settings_group`, and admin bar Cache menu), matching `pix_current_user_can_manage_cache()`.
+  - Enforced `read` lockout protection in `pix_rest_roles_save()` whenever a role retains any wp-admin Pix/management capability (`pix_manage_roles`, `pix_view_audit_log`, `pix_upload_artworks`, `pix_approve_artworks`, `manage_categories`, `edit_theme_options`).
+  - Gated **Upload Artwork** and **Review Queue** submenu registration on `pix_current_user_can_upload()` / `pix_current_user_can_approve()` to prevent dead 403 menu links when required WP core capabilities are missing.
+  - Broadened `pix_dashboard_can_view_overview()` to include delegated Upload, Role Manager, Audit Log, and Tag Cleanup capabilities, gated `edit.php` widget links on `edit_posts`, added Audit Log / Tag Cleanup footer links, and gated the **WordPress Users** button on `list_users`.
+
 ## 1.19.1
 
 ### Patch Changes
