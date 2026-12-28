@@ -397,7 +397,9 @@ function pix_ratings_render_admin_overview_page(): void {
 					<?php else : ?>
 						<p><?php esc_html_e( 'The companion Pix Gallery theme is not active. Content ratings and shortcodes continue to work with any WordPress theme.', 'pix-gallery-ratings' ); ?></p>
 						<div class="pix-admin-actions">
-							<a class="button" href="<?php echo esc_url( admin_url( 'themes.php' ) ); ?>"><?php esc_html_e( 'Manage Themes', 'pix-gallery-ratings' ); ?></a>
+							<?php if ( current_user_can( 'switch_themes' ) ) : ?>
+								<a class="button" href="<?php echo esc_url( admin_url( 'themes.php' ) ); ?>"><?php esc_html_e( 'Manage Themes', 'pix-gallery-ratings' ); ?></a>
+							<?php endif; ?>
 						</div>
 					<?php endif; ?>
 				</div>

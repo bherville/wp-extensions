@@ -225,6 +225,12 @@ function pix_get_wp_core_post_capabilities(): array {
 			'label'       => __( 'Manage Categories & Tags', 'pix-gallery-ratings' ),
 			'description' => __( 'Create, rename, and organize categories and taxonomy terms.', 'pix-gallery-ratings' ),
 		),
+		array(
+			'slug'        => 'edit_theme_options',
+			'label'       => __( 'Manage Theme & Cache Settings', 'pix-gallery-ratings' ),
+			'description' => __( 'Access Pix Gallery → Theme Settings, Cache & Performance dashboard, and WordPress Customizer/Menus. Administrator-only toggle.', 'pix-gallery-ratings' ),
+			'admin_only'  => true,
+		),
 	);
 }
 
@@ -997,6 +1003,10 @@ function pix_rest_roles_save( WP_REST_Request $request ) {
 			continue;
 		}
 
+		if ( 'edit_theme_options' === $cap_slug && ! $can_admin ) {
+			continue;
+		}
+
 		if ( ! in_array( $cap_slug, $allowed_caps, true ) ) {
 			continue;
 		}
@@ -1105,7 +1115,7 @@ function pix_rest_roles_create( WP_REST_Request $request ) {
 				if ( in_array( $cap_slug, $protected, true ) && ! $can_admin ) {
 					continue;
 				}
-				if ( 'pix_manage_roles' === $cap_slug && ! $can_admin ) {
+				if ( in_array( $cap_slug, array( 'pix_manage_roles', 'edit_theme_options' ), true ) && ! $can_admin ) {
 					continue;
 				}
 				$initial_caps[ $cap_slug ] = true;

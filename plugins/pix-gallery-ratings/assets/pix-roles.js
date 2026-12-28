@@ -512,9 +512,10 @@
 		function renderCapRow(cap, role, extraOptions) {
 			extraOptions = extraOptions || {};
 			var isLocked = (role.lockedCaps || []).indexOf(cap.slug) !== -1;
+			var isAdminOnlyLocked = Boolean(cap.admin_only) && !state.data.isAdmin;
 			var isNonAdminEditingAdmin = !state.data.isAdmin && role.slug === 'administrator';
 			var isChecked = Boolean(state.draftCaps[cap.slug]);
-			var disabled = state.busy || isLocked || isNonAdminEditingAdmin;
+			var disabled = state.busy || isLocked || isAdminOnlyLocked || isNonAdminEditingAdmin;
 
 			var missingWp = [];
 			if (isChecked && Array.isArray(cap.requires_wp) && cap.requires_wp.length) {
@@ -531,6 +532,8 @@
 			];
 			if (isLocked) {
 				labelChildren.push(el('span', { className: 'pix-cap-lock-pill', text: 'Locked on Admin' }));
+			} else if (isAdminOnlyLocked) {
+				labelChildren.push(el('span', { className: 'pix-cap-lock-pill', text: 'Admin Only' }));
 			}
 			if (missingWp.length) {
 				labelChildren.push(el('span', {
@@ -539,12 +542,16 @@
 				}));
 			}
 
-			return el('div', { className: 'pix-cap-row' + (isLocked ? ' is-locked' : '') }, [
+			var switchTitle = isLocked
+				? 'Locked to prevent administrator lockout'
+				: (isAdminOnlyLocked ? 'Only Administrators can toggle this capability' : cap.slug);
+
+			return el('div', { className: 'pix-cap-row' + (isLocked || isAdminOnlyLocked ? ' is-locked' : '') }, [
 				el('div', { className: 'pix-cap-info' }, [
 					el('div', { className: 'pix-cap-label-row' }, labelChildren),
 					cap.description ? el('div', { className: 'pix-cap-desc', text: cap.description }) : null
 				]),
-				el('label', { className: 'pix-switch', title: isLocked ? 'Locked to prevent administrator lockout' : cap.slug }, [
+				el('label', { className: 'pix-switch', title: switchTitle }, [
 					el('input', {
 						type: 'checkbox',
 						checked: isChecked,

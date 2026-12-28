@@ -1,5 +1,13 @@
 # pix-gallery
 
+## 1.18.2
+
+### Patch Changes
+
+- **Gate Standalone Fallback Admin Links** (`inc/dashboard-widgets.php`, `inc/admin-menu.php`):
+  - Rendered KPI tiles in the standalone Dashboard Overview widget as static tiles when the user lacks `edit_posts`.
+  - Gated standalone Overview links to `options-reading.php` and **Ratings & Content Settings** on `manage_options`, and **Manage Plugins** (`plugins.php`) on `activate_plugins`.
+
 ## 1.18.1
 
 ### Patch Changes

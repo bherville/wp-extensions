@@ -295,9 +295,15 @@ function pix_theme_render_admin_overview_page(): void {
 					?>
 				</p>
 				<div class="pix-admin-actions">
-					<a class="button" href="<?php echo esc_url( $plugin_active ? admin_url( 'admin.php?page=pix-gallery-ratings' ) : admin_url( 'plugins.php' ) ); ?>">
-						<?php echo esc_html( $plugin_active ? __( 'Ratings & Content Settings', 'pix-gallery' ) : __( 'Manage Plugins', 'pix-gallery' ) ); ?>
-					</a>
+					<?php if ( $plugin_active && current_user_can( 'manage_options' ) ) : ?>
+						<a class="button" href="<?php echo esc_url( admin_url( 'admin.php?page=pix-gallery-ratings' ) ); ?>">
+							<?php esc_html_e( 'Ratings & Content Settings', 'pix-gallery' ); ?>
+						</a>
+					<?php elseif ( ! $plugin_active && current_user_can( 'activate_plugins' ) ) : ?>
+						<a class="button" href="<?php echo esc_url( admin_url( 'plugins.php' ) ); ?>">
+							<?php esc_html_e( 'Manage Plugins', 'pix-gallery' ); ?>
+						</a>
+					<?php endif; ?>
 				</div>
 			</div>
 
@@ -307,7 +313,9 @@ function pix_theme_render_admin_overview_page(): void {
 					<a class="button" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'View Gallery', 'pix-gallery' ); ?></a>
 					<a class="button" href="<?php echo esc_url( admin_url( 'customize.php' ) ); ?>"><?php esc_html_e( 'Customize Site Identity', 'pix-gallery' ); ?></a>
 					<a class="button" href="<?php echo esc_url( admin_url( 'nav-menus.php' ) ); ?>"><?php esc_html_e( 'Navigation Menus', 'pix-gallery' ); ?></a>
-					<a class="button" href="<?php echo esc_url( admin_url( 'options-reading.php' ) ); ?>"><?php esc_html_e( 'Reading Settings', 'pix-gallery' ); ?></a>
+					<?php if ( current_user_can( 'manage_options' ) ) : ?>
+						<a class="button" href="<?php echo esc_url( admin_url( 'options-reading.php' ) ); ?>"><?php esc_html_e( 'Reading Settings', 'pix-gallery' ); ?></a>
+					<?php endif; ?>
 				</div>
 			</div>
 

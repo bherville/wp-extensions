@@ -98,10 +98,11 @@ add_action( 'admin_enqueue_scripts', 'pix_theme_dashboard_enqueue_assets' );
  * Render the standalone Pix Gallery Overview widget (KPIs, recent artworks, quick links).
  */
 function pix_theme_render_dashboard_overview_widget(): void {
-	$counts    = wp_count_posts( 'post' );
-	$published = ( is_object( $counts ) && isset( $counts->publish ) ) ? (int) $counts->publish : 0;
-	$pending   = ( is_object( $counts ) && isset( $counts->pending ) ) ? (int) $counts->pending : 0;
-	$draft     = ( is_object( $counts ) && isset( $counts->draft ) ) ? (int) $counts->draft : 0;
+	$counts         = wp_count_posts( 'post' );
+	$published      = ( is_object( $counts ) && isset( $counts->publish ) ) ? (int) $counts->publish : 0;
+	$pending        = ( is_object( $counts ) && isset( $counts->pending ) ) ? (int) $counts->pending : 0;
+	$draft          = ( is_object( $counts ) && isset( $counts->draft ) ) ? (int) $counts->draft : 0;
+	$can_edit_posts = current_user_can( 'edit_posts' );
 
 	$recent = get_posts(
 		array(
@@ -118,18 +119,33 @@ function pix_theme_render_dashboard_overview_widget(): void {
 	?>
 	<div class="pix-dw">
 		<div class="pix-dw-kpis pix-dw-kpis-3">
-			<a class="pix-dw-kpi" href="<?php echo esc_url( admin_url( 'edit.php?post_status=publish&post_type=post' ) ); ?>">
-				<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $published ) ); ?></span>
-				<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Published', 'pix-gallery' ); ?></span>
-			</a>
-			<a class="pix-dw-kpi<?php echo $pending > 0 ? ' is-attention' : ''; ?>" href="<?php echo esc_url( admin_url( 'edit.php?post_status=pending&post_type=post' ) ); ?>">
-				<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $pending ) ); ?></span>
-				<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Pending Review', 'pix-gallery' ); ?></span>
-			</a>
-			<a class="pix-dw-kpi" href="<?php echo esc_url( admin_url( 'edit.php?post_status=draft&post_type=post' ) ); ?>">
-				<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $draft ) ); ?></span>
-				<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Drafts', 'pix-gallery' ); ?></span>
-			</a>
+			<?php if ( $can_edit_posts ) : ?>
+				<a class="pix-dw-kpi" href="<?php echo esc_url( admin_url( 'edit.php?post_status=publish&post_type=post' ) ); ?>">
+					<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $published ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Published', 'pix-gallery' ); ?></span>
+				</a>
+				<a class="pix-dw-kpi<?php echo $pending > 0 ? ' is-attention' : ''; ?>" href="<?php echo esc_url( admin_url( 'edit.php?post_status=pending&post_type=post' ) ); ?>">
+					<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $pending ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Pending Review', 'pix-gallery' ); ?></span>
+				</a>
+				<a class="pix-dw-kpi" href="<?php echo esc_url( admin_url( 'edit.php?post_status=draft&post_type=post' ) ); ?>">
+					<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $draft ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Drafts', 'pix-gallery' ); ?></span>
+				</a>
+			<?php else : ?>
+				<div class="pix-dw-kpi is-static">
+					<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $published ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Published', 'pix-gallery' ); ?></span>
+				</div>
+				<div class="pix-dw-kpi is-static<?php echo $pending > 0 ? ' is-attention' : ''; ?>">
+					<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $pending ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Pending Review', 'pix-gallery' ); ?></span>
+				</div>
+				<div class="pix-dw-kpi is-static">
+					<span class="pix-dw-kpi-val"><?php echo esc_html( number_format_i18n( $draft ) ); ?></span>
+					<span class="pix-dw-kpi-lbl"><?php esc_html_e( 'Drafts', 'pix-gallery' ); ?></span>
+				</div>
+			<?php endif; ?>
 		</div>
 
 		<?php if ( ! empty( $recent ) ) : ?>

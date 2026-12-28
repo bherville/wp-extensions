@@ -240,6 +240,21 @@ t_assert( str_contains( $cache_dash_src, 'option_page_capability_pix_cache_setti
 t_assert( str_contains( $upload_src, '! pix_current_user_can_upload()' ) && str_contains( $review_src, '! pix_current_user_can_approve()' ), 'Upload and Review submenus match render capability checks' );
 t_assert( str_contains( $roles_src, "\$role->add_cap( 'read' );" ) && str_contains( $roles_src, "current_user_can( 'list_users' )" ), 'Role Manager enforces read on wp-admin roles and gates users.php link' );
 t_assert( str_contains( $widgets_src, 'pix_current_user_can_manage_roles' ) && str_contains( $widgets_src, 'pix_current_user_can_view_audit_log' ), 'Dashboard Overview widget includes delegated Role/Audit capabilities' );
+$wp_core_caps = pix_get_wp_core_post_capabilities();
+$has_eto_cap  = false;
+foreach ( $wp_core_caps as $cap_def ) {
+	if ( 'edit_theme_options' === ( $cap_def['slug'] ?? '' ) && ! empty( $cap_def['admin_only'] ) ) {
+		$has_eto_cap = true;
+		break;
+	}
+}
+$theme_dw_src   = (string) file_get_contents( $theme . '/inc/dashboard-widgets.php' );
+$theme_menu_src = (string) file_get_contents( $theme . '/inc/admin-menu.php' );
+t_assert( $has_eto_cap, 'Role Manager exposes edit_theme_options as admin_only' );
+t_assert( str_contains( $roles_src, "'edit_theme_options' === \$cap_slug && ! \$can_admin" ) && str_contains( $roles_src, "array( 'pix_manage_roles', 'edit_theme_options' )" ), 'Role Manager blocks non-admins from mutating or cloning edit_theme_options' );
+t_assert( str_contains( $admin_settings_src, "current_user_can( 'switch_themes' )" ), 'Overview gates Manage Themes button on switch_themes' );
+t_assert( str_contains( $theme_dw_src, "\$can_edit_posts = current_user_can( 'edit_posts' );" ), 'Standalone theme Dashboard widget gates edit.php links on edit_posts' );
+t_assert( str_contains( $theme_menu_src, "current_user_can( 'activate_plugins' )" ) && str_contains( $theme_menu_src, "current_user_can( 'manage_options' )" ), 'Standalone theme Overview gates plugins.php and options-reading.php links' );
 t_assert( file_exists( $plugin . '/assets/pix-admin-ui.css' ) && file_exists( $theme . '/assets/css/pix-admin-ui.css' ), 'Shared pix-admin-ui.css exists in both plugin and theme' );
 
 echo "\nResults: {$passed} passed, {$failed} failed.\n";

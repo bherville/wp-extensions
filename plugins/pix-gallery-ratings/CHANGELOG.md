@@ -1,5 +1,13 @@
 # pix-gallery-ratings
 
+## 1.19.3
+
+### Patch Changes
+
+- **Role Manager `edit_theme_options` Toggle & Theme Link Gate** (`includes/roles-manager.php`, `assets/pix-roles.js`, `includes/admin-settings.php`):
+  - Added `edit_theme_options` (**Manage Theme & Cache Settings**) to the Role Manager WordPress Core Capabilities accordion as an **Administrator-only** toggle (`admin_only: true`), enforced both client-side and server-side on save and role clone.
+  - Gated the **Manage Themes** (`themes.php`) button on the Overview page's inactive-theme card on `switch_themes`.
+
 ## 1.19.2
 
 ### Patch Changes
