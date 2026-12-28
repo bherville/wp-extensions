@@ -1,5 +1,17 @@
 # pix-gallery-ratings
 
+## 1.16.0
+
+### Minor Changes
+
+- **WordPress Abilities API & Built-In MCP Integration** (`includes/abilities.php`):
+  - Registered the `pix-gallery` ability category and 11 `pix/*` abilities with `meta.show_in_rest = true` and `meta.mcp = { public: true, type: 'tool' }` so WordPress 7.2+, Jetpack MCP, and any MCP Adapter expose them automatically with zero separate server:
+    - Read/Discovery: `pix/get-gallery-stats`, `pix/list-artworks`, `pix/get-artwork`, `pix/list-review-queue`, `pix/get-cache-stats`, `pix/list-roles`.
+    - Moderation & Operations: `pix/approve-artwork`, `pix/update-artwork`, `pix/trash-artwork`, `pix/reclassify-artwork` (with explicit-rating confirmation guard), `pix/purge-cache`.
+  - Safely no-ops on older WordPress installs lacking the Abilities API.
+- **Fix Role Manager REST `permission_callback` TypeError** (`includes/roles-manager.php`):
+  - Wrapped `pix_current_user_can_manage_roles()` in a zero-arg closure across all 8 `/pix/v1/roles/*` routes so PHP 8.3 does not throw a `TypeError` when WordPress passes `WP_REST_Request` as argument #1.
+
 ## 1.15.1
 
 ### Patch Changes

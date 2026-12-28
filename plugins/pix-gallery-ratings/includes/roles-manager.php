@@ -770,12 +770,16 @@ function pix_roles_nocache_response( $data, int $status = 200 ): WP_REST_Respons
  * Register Role Manager REST API routes under pix/v1/roles/*.
  */
 function pix_register_roles_rest_routes(): void {
+	$perm_manage_roles = static function (): bool {
+		return pix_current_user_can_manage_roles();
+	};
+
 	register_rest_route(
 		'pix/v1',
 		'/roles/state',
 		array(
 			'methods'             => WP_REST_Server::READABLE,
-			'permission_callback' => 'pix_current_user_can_manage_roles',
+			'permission_callback' => $perm_manage_roles,
 			'args'                => array(
 				'search'   => array(
 					'type'              => 'string',
@@ -817,7 +821,7 @@ function pix_register_roles_rest_routes(): void {
 		'/roles/save',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_current_user_can_manage_roles',
+			'permission_callback' => $perm_manage_roles,
 			'args'                => array(
 				'role' => array(
 					'required'          => true,
@@ -843,7 +847,7 @@ function pix_register_roles_rest_routes(): void {
 		'/roles/create',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_current_user_can_manage_roles',
+			'permission_callback' => $perm_manage_roles,
 			'args'                => array(
 				'name'       => array(
 					'required'          => true,
@@ -871,7 +875,7 @@ function pix_register_roles_rest_routes(): void {
 		'/roles/delete',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_current_user_can_manage_roles',
+			'permission_callback' => $perm_manage_roles,
 			'args'                => array(
 				'role'        => array(
 					'required'          => true,
@@ -894,7 +898,7 @@ function pix_register_roles_rest_routes(): void {
 		'/roles/reset-defaults',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_current_user_can_manage_roles',
+			'permission_callback' => $perm_manage_roles,
 			'callback'            => 'pix_rest_roles_reset_defaults',
 		)
 	);
@@ -904,7 +908,7 @@ function pix_register_roles_rest_routes(): void {
 		'/roles/capabilities/create',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_current_user_can_manage_roles',
+			'permission_callback' => $perm_manage_roles,
 			'args'                => array(
 				'slug'        => array(
 					'required'          => true,
@@ -932,7 +936,7 @@ function pix_register_roles_rest_routes(): void {
 		'/roles/capabilities/delete',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_current_user_can_manage_roles',
+			'permission_callback' => $perm_manage_roles,
 			'args'                => array(
 				'slug' => array(
 					'required'          => true,
@@ -949,7 +953,7 @@ function pix_register_roles_rest_routes(): void {
 		'/roles/users/assign',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
-			'permission_callback' => 'pix_current_user_can_manage_roles',
+			'permission_callback' => $perm_manage_roles,
 			'args'                => array(
 				'user_id' => array(
 					'required'          => true,
