@@ -188,6 +188,7 @@ function pix_register_abilities(): void {
 				'type'                 => 'object',
 				'properties'           => array(),
 				'additionalProperties' => false,
+				'default'              => array(),
 			),
 			'output_schema'       => array(
 				'type' => 'object',
@@ -245,6 +246,7 @@ function pix_register_abilities(): void {
 					'include_restricted' => array( 'type' => 'boolean', 'default' => false, 'description' => __( 'Editors only: bypass personal rating ceiling.', 'pix-gallery-ratings' ) ),
 				),
 				'additionalProperties' => false,
+				'default'              => array(),
 			),
 			'output_schema'       => array(
 				'type' => 'object',
@@ -417,6 +419,7 @@ function pix_register_abilities(): void {
 					'per_page' => array( 'type' => 'integer', 'minimum' => 1, 'maximum' => 50, 'default' => 25 ),
 				),
 				'additionalProperties' => false,
+				'default'              => array(),
 			),
 			'output_schema'       => array(
 				'type' => 'object',
@@ -770,6 +773,7 @@ function pix_register_abilities(): void {
 				'type'                 => 'object',
 				'properties'           => array(),
 				'additionalProperties' => false,
+				'default'              => array(),
 			),
 			'output_schema'       => array(
 				'type' => 'object',
@@ -797,6 +801,7 @@ function pix_register_abilities(): void {
 					'reason' => array( 'type' => 'string', 'default' => '' ),
 				),
 				'additionalProperties' => false,
+				'default'              => array(),
 			),
 			'output_schema'       => array(
 				'type' => 'object',
@@ -833,6 +838,7 @@ function pix_register_abilities(): void {
 				'type'                 => 'object',
 				'properties'           => array(),
 				'additionalProperties' => false,
+				'default'              => array(),
 			),
 			'output_schema'       => array(
 				'type' => 'object',

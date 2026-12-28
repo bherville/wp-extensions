@@ -1,5 +1,11 @@
 # pix-gallery-ratings
 
+## 1.16.1
+
+### Patch Changes
+
+- Add `'default' => array()` to optional/no-input `pix/*` ability `input_schema` definitions so calling `GET /wp-json/wp-abilities/v1/abilities/pix/<name>/run` without query args defaults cleanly instead of returning `400 ability_invalid_input`.
+
 ## 1.16.0
 
 ### Minor Changes
