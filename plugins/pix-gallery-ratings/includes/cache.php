@@ -456,6 +456,9 @@ function pix_bump_cache_generation( bool $force = false, string $reason = '' ): 
 
 	if ( $force ) {
 		$stats['purges_manual'] = (int) ( $stats['purges_manual'] ?? 0 ) + 1;
+		if ( function_exists( 'pix_log_audit_event' ) ) {
+			pix_log_audit_event( 'cache_purged', 'cache', $next, 'Cache generation #' . $next, array( 'reason' => $clean_reason ) );
+		}
 	} else {
 		$stats['purges_auto'] = (int) ( $stats['purges_auto'] ?? 0 ) + 1;
 	}
@@ -545,14 +548,23 @@ function pix_get_viewer_cache_bucket( ?int $user_id = null, ?bool $can_bulk = nu
 		$can_bulk = function_exists( 'pix_theme_current_user_can_bulk_manage' ) && pix_theme_current_user_can_bulk_manage();
 	}
 
+	$muted_tags = isset( $prefs['muted_tags'] ) && is_array( $prefs['muted_tags'] ) ? $prefs['muted_tags'] : array();
+	$muted_cats = isset( $prefs['muted_categories'] ) && is_array( $prefs['muted_categories'] ) ? $prefs['muted_categories'] : array();
+	sort( $muted_tags );
+	sort( $muted_cats );
+	$mute_mode  = isset( $prefs['mute_mode'] ) ? (string) $prefs['mute_mode'] : 'hide';
+
 	$payload = array(
-		'v'       => 2,
-		'auth'    => ! empty( $prefs['is_logged_in'] ) ? 1 : 0,
-		'allowed' => $allowed,
-		'ma'      => (string) $prefs['ma_mode'],
-		'ai'      => (string) $prefs['ai_filter'],
-		'bulk'    => $can_bulk ? 1 : 0,
-		'ppp'     => max( 1, (int) get_option( 'posts_per_page', 10 ) ),
+		'v'          => 3,
+		'auth'       => ! empty( $prefs['is_logged_in'] ) ? 1 : 0,
+		'allowed'    => $allowed,
+		'ma'         => (string) $prefs['ma_mode'],
+		'ai'         => (string) $prefs['ai_filter'],
+		'bulk'       => $can_bulk ? 1 : 0,
+		'ppp'        => max( 1, (int) get_option( 'posts_per_page', 10 ) ),
+		'muted_tags' => $muted_tags,
+		'muted_cats' => $muted_cats,
+		'mute_mode'  => $mute_mode,
 	);
 
 	return substr( sha1( (string) wp_json_encode( $payload ) ), 0, 16 );
@@ -906,6 +918,8 @@ function pix_cache_on_option_change( string $option ): void {
 		'pix_ratings_flush_rewrite',
 		'pix_roles_seeded_version',
 		'pix_bookmark_counts_built',
+		'pix_shared_collections_index',
+		'pix_audit_db_version',
 	);
 
 	if ( 'posts_per_page' === $option || ( str_starts_with( $option, 'pix_' ) && ! in_array( $option, $ignored, true ) ) ) {

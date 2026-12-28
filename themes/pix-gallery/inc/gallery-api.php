@@ -493,6 +493,12 @@ function pix_theme_build_gallery_query_args( array $filters, int $per_page, int 
 			);
 		}
 
+		if ( function_exists( 'pix_build_muted_tax_clauses' ) ) {
+			foreach ( pix_build_muted_tax_clauses() as $muted_clause ) {
+				$tax_clauses[] = $muted_clause;
+			}
+		}
+
 		if ( ! empty( $ratings_req ) ) {
 			$valid_req   = array();
 			$allowed_req = array();

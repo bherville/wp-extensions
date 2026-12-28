@@ -1,0 +1,224 @@
+<?php
+/**
+ * Zero-dependency PHP unit & static-safety test suite for Pix Gallery.
+ * Run with: php tests/php/run-tests.php
+ */
+
+declare( strict_types=1 );
+
+require __DIR__ . '/wp-stubs.php';
+
+$root   = dirname( __DIR__, 2 );
+$plugin = $root . '/plugins/pix-gallery-ratings';
+$theme  = $root . '/themes/pix-gallery';
+
+require_once $plugin . '/includes/taxonomies.php';
+require_once $plugin . '/includes/user-preferences.php';
+require_once $plugin . '/includes/muted-filters.php';
+require_once $plugin . '/includes/cache.php';
+require_once $plugin . '/includes/query-filter.php';
+require_once $plugin . '/includes/bookmarks.php';
+require_once $plugin . '/includes/collections.php';
+require_once $plugin . '/includes/duplicate-detection.php';
+require_once $plugin . '/includes/roles-manager.php';
+require_once $plugin . '/includes/abilities.php';
+
+$passed = 0;
+$failed = 0;
+
+function t_assert( bool $cond, string $name, string $detail = '' ): void {
+	global $passed, $failed;
+	if ( $cond ) {
+		++$passed;
+		echo "  [PASS] {$name}\n";
+	} else {
+		++$failed;
+		echo "  [FAIL] {$name}" . ( '' !== $detail ? " — {$detail}" : '' ) . "\n";
+	}
+}
+
+function reset_fixtures(): void {
+	$GLOBALS['__wp_options']   = array(
+		'pix_guest_max_rating'        => 'pg-13',
+		'pix_default_user_max_rating' => 'pg-13',
+		'pix_default_user_ma_mode'    => 'disabled',
+		'pix_enable_fragment_cache'   => '1',
+		'pix_cache_generation'        => 1,
+		'posts_per_page'              => 20,
+	);
+	$GLOBALS['__wp_user_meta'] = array();
+	$GLOBALS['__wp_post_meta'] = array();
+	$GLOBALS['__wp_posts']     = array();
+	$GLOBALS['__wp_terms']     = array();
+	$GLOBALS['__wp_obj_terms'] = array();
+	$GLOBALS['__wp_cache']     = array();
+	$GLOBALS['__wp_abilities'] = array();
+	$GLOBALS['__wp_user_id']   = 0;
+	$GLOBALS['__wp_caps']      = array();
+	$GLOBALS['__wp_users']     = array( 1 => new WP_User( 1, 'alice', 'Alice' ) );
+	$GLOBALS['__wp_cache_gen_bumped_once'] = false;
+	$GLOBALS['pix_cache_gen_bumped_once']  = false;
+	unset( $GLOBALS['pix_cache_gen_memo'], $GLOBALS['pix_cache_cfg_memo'] );
+	pix_reset_prefs_memo();
+
+	$GLOBALS['__wp_terms']['post_tag']['gore']   = new WP_Term( 10, 'Gore', 'gore', 'post_tag', 3 );
+	$GLOBALS['__wp_terms']['category']['horror'] = new WP_Term( 20, 'Horror', 'horror', 'category', 2 );
+
+	$GLOBALS['__wp_posts'][101] = new WP_Post( array( 'ID' => 101, 'post_title' => 'Safe Art', 'post_status' => 'publish' ) );
+	$GLOBALS['__wp_posts'][102] = new WP_Post( array( 'ID' => 102, 'post_title' => 'Explicit Art', 'post_status' => 'publish' ) );
+	$GLOBALS['__wp_posts'][103] = new WP_Post( array( 'ID' => 103, 'post_title' => 'Muted Tag Art', 'post_status' => 'publish' ) );
+
+	$GLOBALS['__wp_obj_terms'][101]['age_rating'] = array( new WP_Term( 1, 'G', 'g', 'age_rating' ) );
+	$GLOBALS['__wp_obj_terms'][102]['age_rating'] = array( new WP_Term( 2, 'MA', 'ma', 'age_rating' ) );
+	$GLOBALS['__wp_obj_terms'][103]['age_rating'] = array( new WP_Term( 3, 'PG', 'pg', 'age_rating' ) );
+	$GLOBALS['__wp_obj_terms'][103]['post_tag']   = array( $GLOBALS['__wp_terms']['post_tag']['gore'] );
+}
+
+echo "\n1. Ratings & Muted Filters\n";
+reset_fixtures();
+$GLOBALS['__wp_options']['pix_guest_max_rating'] = 'ma';
+t_assert( 'r' === pix_get_guest_max_rating(), 'Guest ceiling capped at R even if option set to MA' );
+$GLOBALS['__wp_options']['pix_guest_max_rating'] = 'pg-13';
+$guest_prefs = pix_get_effective_prefs( 0 );
+t_assert( ! in_array( 'ma', $guest_prefs['allowed_ratings'], true ), 'Guest cannot view MA' );
+t_assert( ! in_array( 'ma-scat', $guest_prefs['allowed_ratings'], true ), 'Guest cannot view MA-Scat' );
+t_assert( pix_can_view_post( 101, 0 ), 'Guest can view G artwork' );
+t_assert( ! pix_can_view_post( 102, 0 ), 'Guest cannot view MA artwork' );
+
+$norm = pix_normalize_rating_prefs( 'pg', 'blur', 'ma_mode' );
+t_assert( 'ma' === $norm['max_rating'] && 'blur' === $norm['ma_mode'], 'Normalization lifts max_rating to MA when ma_mode=blur' );
+$norm2 = pix_normalize_rating_prefs( 'pg-13', 'show', 'max_rating' );
+t_assert( 'pg-13' === $norm2['max_rating'] && 'disabled' === $norm2['ma_mode'], 'Normalization disables MA when max_rating priority below MA' );
+
+// Muted tags hide vs blur.
+$GLOBALS['__wp_user_id'] = 1;
+pix_save_user_muted_prefs( 1, 'Gore', array(), 'hide' );
+t_assert( ! pix_can_view_post( 103, 1 ), 'Muted tag in hide mode hides matching post' );
+t_assert( ! pix_should_blur_post( 103, 1 ), 'Muted tag in hide mode does not set blur' );
+pix_save_user_muted_prefs( 1, 'gore', array(), 'blur' );
+t_assert( pix_can_view_post( 103, 1 ), 'Muted tag in blur mode keeps post viewable' );
+t_assert( pix_should_blur_post( 103, 1 ), 'Muted tag in blur mode blurs matching post' );
+
+// Explicit ?rating=ma blocked for guests.
+$GLOBALS['__wp_user_id'] = 0;
+pix_reset_prefs_memo();
+$_GET['rating'] = 'ma';
+$clauses = pix_build_rating_tax_clauses( true );
+$blocked = false;
+foreach ( $clauses as $c ) {
+	if ( ( $c['taxonomy'] ?? '' ) === 'age_rating' && ( $c['terms'] ?? array() ) === array( '__pix_blocked__' ) ) {
+		$blocked = true;
+	}
+}
+t_assert( $blocked, 'Guest ?rating=ma produces __pix_blocked__ tax clause' );
+unset( $_GET['rating'] );
+
+echo "\n2. REST Guard & Leak Prevention\n";
+reset_fixtures();
+$req   = new WP_REST_Request( 'GET', '/wp/v2/posts/102' );
+$guard = pix_guard_single_rest_post_request( null, array(), $req );
+t_assert( is_wp_error( $guard ) && 403 === ( $guard->get_error_data()['status'] ?? 0 ), 'Single REST GET blocks MA artwork for guest with 403' );
+$rest_args = pix_filter_rest_post_query( array(), new WP_REST_Request( 'GET', '/wp/v2/posts' ) );
+t_assert( ! empty( $rest_args['tax_query'] ), 'REST posts query injects NOT IN tax_query for guest' );
+$sm_args = pix_filter_sitemap_posts_query_args( array(), 'post' );
+t_assert( ! empty( $sm_args['tax_query'] ), 'Sitemap posts query excludes explicit & above-guest ratings' );
+t_assert( pix_is_post_preview_restricted( 102 ), 'OG preview restricted on MA artwork' );
+t_assert( ! pix_is_post_preview_restricted( 101 ), 'OG preview allowed on G artwork' );
+
+echo "\n3. Cache Bucket Isolation & Invalidation\n";
+reset_fixtures();
+$b_guest = pix_get_viewer_cache_bucket( 0, false );
+$GLOBALS['__wp_user_id'] = 1;
+$b_user = pix_get_viewer_cache_bucket( 1, false );
+t_assert( $b_guest !== $b_user, 'Guest and logged-in user have distinct cache buckets' );
+pix_save_user_muted_prefs( 1, 'gore', array(), 'hide' );
+$b_muted_hide = pix_get_viewer_cache_bucket( 1, false );
+t_assert( $b_muted_hide !== $b_user, 'Muted tag changes viewer cache bucket' );
+pix_save_user_muted_prefs( 1, 'gore', array(), 'blur' );
+$b_muted_blur = pix_get_viewer_cache_bucket( 1, false );
+t_assert( $b_muted_blur !== $b_muted_hide, 'Mute mode hide vs blur changes viewer cache bucket' );
+$gen_before = pix_get_cache_generation();
+$gen_after  = pix_bump_cache_generation( true, 'unit-test' );
+t_assert( $gen_after === $gen_before + 1, 'Manual cache purge increments generation atomically' );
+
+echo "\n4. Roles, Capabilities & PHP 8.3 REST permission_callback Safety\n";
+reset_fixtures();
+$all_caps = array();
+foreach ( pix_get_builtin_capability_groups() as $g ) {
+	foreach ( $g['capabilities'] as $c ) {
+		$all_caps[] = $c['slug'];
+	}
+}
+t_assert( in_array( 'pix_upload_artworks', $all_caps, true ), 'Built-in caps include pix_upload_artworks' );
+t_assert( in_array( 'pix_view_audit_log', $all_caps, true ), 'Built-in caps include pix_view_audit_log' );
+t_assert( 4 === PIX_ROLES_SCHEMA_VERSION, 'PIX_ROLES_SCHEMA_VERSION bumped to 4' );
+
+// Static check: ensure no register_rest_route passes a string permission_callback whose target takes non-WP_REST_Request arg #1.
+$php_files = array_merge(
+	glob( $plugin . '/includes/*.php' ) ?: array(),
+	glob( $theme . '/inc/*.php' ) ?: array()
+);
+$bad_callbacks = array();
+foreach ( $php_files as $file ) {
+	$src = (string) file_get_contents( $file );
+	if ( preg_match_all( "/'permission_callback'\s*=>\s*'([a-zA-Z0-9_]+)'/", $src, $m ) ) {
+		foreach ( $m[1] as $fn ) {
+			if ( function_exists( $fn ) ) {
+				$rf     = new ReflectionFunction( $fn );
+				$params = $rf->getParameters();
+				if ( ! empty( $params ) ) {
+					$type = $params[0]->getType();
+					$name = $type instanceof ReflectionNamedType ? $type->getName() : '';
+					if ( 'WP_REST_Request' !== $name ) {
+						$bad_callbacks[] = basename( $file ) . ':' . $fn . '(' . $name . ')';
+					}
+				}
+			}
+		}
+	}
+}
+t_assert( empty( $bad_callbacks ), 'No string REST permission_callback with non-WP_REST_Request arg #1', implode( ', ', $bad_callbacks ) );
+
+echo "\n5. WordPress Abilities API & MCP Schema Compliance\n";
+reset_fixtures();
+pix_register_abilities();
+$abilities = $GLOBALS['__wp_abilities'];
+t_assert( 12 === count( $abilities ), 'All 12 pix/* abilities registered (got ' . count( $abilities ) . ')' );
+t_assert( isset( $abilities['pix/get-audit-log'] ), 'pix/get-audit-log ability is registered' );
+$schema_errors = array();
+foreach ( $abilities as $slug => $cfg ) {
+	if ( empty( $cfg['meta']['show_in_rest'] ) ) {
+		$schema_errors[] = "{$slug}: missing meta.show_in_rest";
+	}
+	if ( empty( $cfg['meta']['mcp']['public'] ) ) {
+		$schema_errors[] = "{$slug}: missing meta.mcp.public";
+	}
+	$schema   = $cfg['input_schema'] ?? array();
+	$required = $schema['required'] ?? array();
+	if ( empty( $required ) && ! array_key_exists( 'default', $schema ) ) {
+		$schema_errors[] = "{$slug}: missing default=>[] on optional/no-input schema";
+	}
+}
+t_assert( empty( $schema_errors ), 'All 12 abilities satisfy REST, MCP, and default-empty-input schema rules', implode( '; ', $schema_errors ) );
+
+echo "\n6. Duplicate Detection dHash & Named Collections\n";
+reset_fixtures();
+t_assert( 0 === pix_dhash_hamming_distance( '0000000000000000', '0000000000000000' ), 'Identical dHash distance is 0' );
+t_assert( 1 === pix_dhash_hamming_distance( '0000000000000000', '0000000000000001' ), 'Single-bit dHash distance is 1' );
+t_assert( 8 === pix_dhash_hamming_distance( '00000000000000ff', '0000000000000000' ), 'Single-byte dHash distance is 8' );
+t_assert( 64 === pix_dhash_hamming_distance( 'ffffffffffffffff', '0000000000000000' ), 'Inverted dHash distance is 64' );
+t_assert( 64 === pix_dhash_hamming_distance( 'short', '0000000000000000' ), 'Invalid dHash returns 64' );
+
+$GLOBALS['__wp_user_id'] = 1;
+$col = pix_create_user_collection( 1, 'Favorites', 'Best pieces', true );
+t_assert( is_array( $col ) && ! empty( $col['share_token'] ), 'Create public collection mints share token' );
+$resolved = pix_resolve_shared_collection( (string) $col['share_token'] );
+t_assert( is_array( $resolved ) && 'Favorites' === $resolved['name'], 'Shared collection resolves via O(1) index' );
+$assigned = pix_set_post_collections( 1, 101, array( (string) $col['id'] ) );
+t_assert( is_array( $assigned ) && true === $assigned['bookmarked'], 'Assigning to collection auto-bookmarks post' );
+$updated = pix_update_user_collection( 1, (string) $col['id'], array( 'is_public' => false ) );
+t_assert( is_array( $updated ) && null === pix_resolve_shared_collection( (string) $col['share_token'] ), 'Disabling share revokes token immediately' );
+t_assert( pix_delete_user_collection( 1, (string) $col['id'] ), 'Deleting collection succeeds' );
+
+echo "\nResults: {$passed} passed, {$failed} failed.\n";
+exit( $failed > 0 ? 1 : 0 );

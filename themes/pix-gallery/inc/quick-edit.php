@@ -166,6 +166,16 @@ function pix_theme_rest_artwork_update( WP_REST_Request $request ) {
 		pix_theme_bump_cache_generation( true, 'quick-edit' );
 	}
 
+	if ( function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event(
+			'artwork_edited',
+			'post',
+			$post_id,
+			wp_strip_all_tags( get_the_title( $post_id ) ),
+			array( 'source' => 'quick_edit' )
+		);
+	}
+
 	$response = new WP_REST_Response( array( 'updated' => true, 'postId' => $post_id ), 200 );
 	$response->header( 'Cache-Control', 'no-store, no-cache, must-revalidate, private' );
 

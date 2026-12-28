@@ -97,17 +97,38 @@ function pix_count_post_images( int $post_id ): int {
  * Wrap any image HTML inside a click-to-unblur container with overlay and re-blur button.
  */
 function pix_wrap_blur_html( string $inner_html, int $post_id, string $context = 'card' ): string {
-	$rating = pix_get_post_rating( $post_id );
-	if ( 'ma-scat' === $rating['slug'] ) {
+	$rating      = pix_get_post_rating( $post_id );
+	$is_explicit = pix_is_explicit_rating( $rating['slug'] );
+	$prefs       = pix_get_effective_prefs();
+	$muted_match = ( ! $is_explicit || 'blur' !== $prefs['ma_mode'] ) && function_exists( 'pix_post_matches_muted_terms' )
+		? pix_post_matches_muted_terms( $post_id )
+		: array();
+
+	if ( 'ma-scat' === $rating['slug'] && $is_explicit && 'blur' === $prefs['ma_mode'] ) {
 		$label = __( 'MA-Scat · Explicit', 'pix-gallery-ratings' );
-	} elseif ( 'ma' === $rating['slug'] ) {
+		$cta   = ( 'card' === $context )
+			? __( 'Click to unblur', 'pix-gallery-ratings' )
+			: __( 'Click to reveal explicit artwork', 'pix-gallery-ratings' );
+	} elseif ( 'ma' === $rating['slug'] && $is_explicit && 'blur' === $prefs['ma_mode'] ) {
 		$label = __( 'MA · Explicit', 'pix-gallery-ratings' );
+		$cta   = ( 'card' === $context )
+			? __( 'Click to unblur', 'pix-gallery-ratings' )
+			: __( 'Click to reveal explicit artwork', 'pix-gallery-ratings' );
+	} elseif ( ! empty( $muted_match ) ) {
+		$label = sprintf(
+			/* translators: %s: Matched muted tag/category */
+			__( 'Muted · %s', 'pix-gallery-ratings' ),
+			$muted_match[0]
+		);
+		$cta   = ( 'card' === $context )
+			? __( 'Click to reveal', 'pix-gallery-ratings' )
+			: __( 'Click to reveal muted artwork', 'pix-gallery-ratings' );
 	} else {
 		$label = $rating['name'];
+		$cta   = ( 'card' === $context )
+			? __( 'Click to unblur', 'pix-gallery-ratings' )
+			: __( 'Click to reveal artwork', 'pix-gallery-ratings' );
 	}
-	$cta    = ( 'card' === $context )
-		? __( 'Click to unblur', 'pix-gallery-ratings' )
-		: __( 'Click to reveal explicit artwork', 'pix-gallery-ratings' );
 
 	return sprintf(
 		'<div class="pix-blur-wrap pix-blur-context-%1$s is-blurred" data-pix-post="%2$d">'
@@ -225,6 +246,36 @@ function pix_filter_single_post_content( string $content ): string {
 
 	if ( ! pix_can_view_post( $post_id ) ) {
 		$rating = pix_get_post_rating( $post_id );
+		$prefs  = pix_get_effective_prefs();
+		if ( ! in_array( $rating['slug'], $prefs['disallowed_ratings'], true ) && function_exists( 'pix_post_matches_muted_terms' ) ) {
+			$matched = pix_post_matches_muted_terms( $post_id );
+			if ( ! empty( $matched ) ) {
+				return sprintf(
+					'<div class="pix-restricted-card">'
+					. '<span class="pix-badge pix-badge-origin">%1$s</span>'
+					. '<h2>%2$s</h2>'
+					. '<p>%3$s</p>'
+					. '<div class="pix-prefs-actions">'
+					. '<a class="pix-btn pix-btn-primary" href="%4$s">%5$s</a>'
+					. '<a class="pix-btn pix-btn-secondary" href="%6$s">%7$s</a>'
+					. '</div>'
+					. '</div>',
+					esc_html__( 'Muted', 'pix-gallery-ratings' ),
+					esc_html__( 'Hidden by Your Muted Tags or Categories', 'pix-gallery-ratings' ),
+					esc_html(
+						sprintf(
+							/* translators: %s: Matched tag or category names */
+							__( 'This artwork matches your muted filters: %s.', 'pix-gallery-ratings' ),
+							implode( ', ', $matched )
+						)
+					),
+					esc_url( pix_get_preferences_page_url() ),
+					esc_html__( 'Manage Content Preferences', 'pix-gallery-ratings' ),
+					esc_url( home_url( '/' ) ),
+					esc_html__( 'Back to Gallery', 'pix-gallery-ratings' )
+				);
+			}
+		}
 		return pix_render_restricted_notice( $rating['slug'], 'post' );
 	}
 

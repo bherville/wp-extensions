@@ -116,13 +116,22 @@ function pix_render_bookmark_button( int $post_id, string $context = 'stage', bo
 	}
 
 	return sprintf(
-		'<button type="button" class="pix-bookmark-btn pix-bookmark-context-stage%s" data-pix-bookmark-post="%d" aria-pressed="%s" aria-label="%s">%s<span class="pix-bookmark-label">%s</span></button>',
+		'<div class="pix-bookmark-stage-group">'
+		. '<button type="button" class="pix-bookmark-btn pix-bookmark-context-stage%s" data-pix-bookmark-post="%d" aria-pressed="%s" aria-label="%s">%s<span class="pix-bookmark-label">%s</span></button>'
+		. '<button type="button" class="pix-collection-picker-btn" data-pix-collection-picker="%d" aria-haspopup="true" aria-expanded="false" title="%s">'
+		. '<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true"><path d="M22 19a2 2 0 0 1-2 2H4a2 2 0 0 1-2-2V5a2 2 0 0 1 2-2h5l2 3h9a2 2 0 0 1 2 2z"></path></svg>'
+		. '<span>%s</span>'
+		. '</button>'
+		. '</div>',
 		esc_attr( $state_cls ),
 		$post_id,
 		esc_attr( $pressed ),
 		esc_attr( $aria_label ),
 		$svg,
-		esc_html( $label_text )
+		esc_html( $label_text ),
+		$post_id,
+		esc_attr__( 'Add or remove from collections', 'pix-gallery-ratings' ),
+		esc_html__( 'Collections', 'pix-gallery-ratings' )
 	);
 }
 
@@ -179,6 +188,9 @@ function pix_rest_toggle_bookmark( WP_REST_Request $request ) {
 		unset( $bookmarks[ $existing_index ] );
 		$bookmarks      = array_values( $bookmarks );
 		$now_bookmarked = false;
+		if ( function_exists( 'pix_remove_post_from_all_collections' ) ) {
+			pix_remove_post_from_all_collections( $user_id, $post_id );
+		}
 	} else {
 		if ( ! pix_can_view_post( $post_id, $user_id ) ) {
 			return new WP_Error(
@@ -253,6 +265,109 @@ add_action( 'rest_api_init', 'pix_maybe_rebuild_bookmark_counts' );
  * Shortcode [pix_bookmarks] rendering the signed-in user's saved artworks.
  */
 function pix_render_bookmarks_shortcode(): string {
+	// Shared public collection view (?collection=<token>) works for guests and signed-in viewers alike.
+	if ( isset( $_GET['collection'] ) && function_exists( 'pix_resolve_shared_collection' ) ) {
+		$share_token = sanitize_text_field( (string) wp_unslash( $_GET['collection'] ) );
+		$shared_col  = pix_resolve_shared_collection( $share_token );
+
+		if ( null === $shared_col ) {
+			return '<div class="pix-bookmarks-empty"><h2>'
+				. esc_html__( 'Shared collection not found', 'pix-gallery-ratings' )
+				. '</h2><p>'
+				. esc_html__( 'This link may have been disabled or deleted by its owner.', 'pix-gallery-ratings' )
+				. '</p><div class="pix-prefs-actions" style="justify-content:center;"><a class="pix-btn pix-btn-primary" href="'
+				. esc_url( home_url( '/' ) )
+				. '">'
+				. esc_html__( 'Browse Gallery', 'pix-gallery-ratings' )
+				. '</a></div></div>';
+		}
+
+		$shared_ids  = array_values( array_filter( array_map( 'absint', (array) ( $shared_col['post_ids'] ?? array() ) ) ) );
+		$shared_q    = ! empty( $shared_ids )
+			? new WP_Query(
+				array(
+					'post_type'               => 'post',
+					'post_status'             => 'publish',
+					'post__in'                => $shared_ids,
+					'orderby'                 => 'post__in',
+					'posts_per_page'          => 48,
+					'ignore_sticky_posts'     => true,
+					'pix_apply_rating_filter' => true,
+				)
+			)
+			: null;
+		$found_count = ( $shared_q instanceof WP_Query ) ? (int) $shared_q->found_posts : 0;
+		$hidden_diff = max( 0, count( $shared_ids ) - $found_count );
+
+		ob_start();
+		?>
+		<div class="pix-bookmarks-wrap pix-shared-collection-wrap">
+			<div class="pix-col-header-card">
+				<div>
+					<span class="pix-prefs-eyebrow">
+						<?php
+						printf(
+							/* translators: %s: Collection owner display name */
+							esc_html__( 'Shared Collection by %s', 'pix-gallery-ratings' ),
+							esc_html( (string) $shared_col['owner_name'] )
+						);
+						?>
+					</span>
+					<h2 class="pix-col-title"><?php echo esc_html( (string) $shared_col['name'] ); ?></h2>
+					<?php if ( '' !== (string) $shared_col['description'] ) : ?>
+						<p class="pix-col-desc"><?php echo esc_html( (string) $shared_col['description'] ); ?></p>
+					<?php endif; ?>
+				</div>
+				<a class="pix-btn pix-btn-secondary" href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'Back to Gallery', 'pix-gallery-ratings' ); ?></a>
+			</div>
+			<?php if ( $hidden_diff > 0 ) : ?>
+				<div class="pix-notice" role="status">
+					<?php
+					printf(
+						/* translators: %d: Number of hidden items */
+						esc_html( _n( '%d artwork in this collection is hidden by your content rating or mute settings.', '%d artworks in this collection are hidden by your content rating or mute settings.', $hidden_diff, 'pix-gallery-ratings' ) ),
+						$hidden_diff
+					);
+					?>
+				</div>
+			<?php endif; ?>
+			<?php if ( $shared_q instanceof WP_Query && $shared_q->have_posts() ) : ?>
+				<?php $has_theme_card = '' !== locate_template( 'template-parts/artwork-card.php' ); ?>
+				<section class="pix-grid <?php echo $has_theme_card ? '' : 'pix-bookmarks-grid'; ?>">
+					<?php
+					while ( $shared_q->have_posts() ) :
+						$shared_q->the_post();
+						if ( $has_theme_card ) {
+							get_template_part( 'template-parts/artwork-card' );
+						} else {
+							$pid = get_the_ID();
+							$url = pix_get_artwork_image_url( $pid, 'medium' );
+							?>
+							<article class="pix-bookmark-fallback-card">
+								<a href="<?php the_permalink(); ?>">
+									<?php if ( '' !== $url ) : ?>
+										<img src="<?php echo esc_url( $url ); ?>" alt="<?php the_title_attribute(); ?>" loading="lazy" />
+									<?php endif; ?>
+									<span><?php the_title(); ?></span>
+								</a>
+							</article>
+							<?php
+						}
+					endwhile;
+					wp_reset_postdata();
+					?>
+				</section>
+			<?php else : ?>
+				<div class="pix-bookmarks-empty">
+					<h2><?php esc_html_e( 'No visible artworks in this collection', 'pix-gallery-ratings' ); ?></h2>
+					<p><?php esc_html_e( 'This collection is empty or its artworks are hidden by your content preferences.', 'pix-gallery-ratings' ); ?></p>
+				</div>
+			<?php endif; ?>
+		</div>
+		<?php
+		return (string) ob_get_clean();
+	}
+
 	if ( ! is_user_logged_in() ) {
 		$current_url = is_singular() ? get_permalink() : ( pix_get_bookmarks_page_url() ?: home_url( '/' ) );
 		$login_url   = wp_login_url( $current_url );
@@ -263,7 +378,7 @@ function pix_render_bookmarks_shortcode(): string {
 			<div class="pix-prefs-header">
 				<span class="pix-prefs-eyebrow"><?php esc_html_e( 'Bookmarks', 'pix-gallery-ratings' ); ?></span>
 				<h2><?php esc_html_e( 'Sign in to view your saved artworks', 'pix-gallery-ratings' ); ?></h2>
-				<p><?php esc_html_e( 'Save your favorite pieces from the gallery and revisit them here anytime.', 'pix-gallery-ratings' ); ?></p>
+				<p><?php esc_html_e( 'Save your favorite pieces from the gallery and organize them into collections.', 'pix-gallery-ratings' ); ?></p>
 			</div>
 			<div class="pix-prefs-actions">
 				<a class="pix-btn pix-btn-primary" href="<?php echo esc_url( $login_url ); ?>">
@@ -278,68 +393,83 @@ function pix_render_bookmarks_shortcode(): string {
 		return (string) ob_get_clean();
 	}
 
-	$ids = pix_get_user_bookmarks( get_current_user_id() );
-	if ( empty( $ids ) ) {
-		ob_start();
-		?>
-		<div class="pix-bookmarks-empty">
-			<h2><?php esc_html_e( 'No bookmarks yet', 'pix-gallery-ratings' ); ?></h2>
-			<p><?php esc_html_e( 'Click the bookmark icon on any artwork card or gallery page to save it here.', 'pix-gallery-ratings' ); ?></p>
-			<div class="pix-prefs-actions" style="justify-content:center;">
-				<a class="pix-btn pix-btn-primary" href="<?php echo esc_url( home_url( '/' ) ); ?>">
-					<?php esc_html_e( 'Browse Gallery', 'pix-gallery-ratings' ); ?>
-				</a>
-			</div>
-		</div>
-		<?php
-		return (string) ob_get_clean();
+	$user_id        = get_current_user_id();
+	$all_ids        = pix_get_user_bookmarks( $user_id );
+	$collections    = function_exists( 'pix_get_user_collections' ) ? pix_get_user_collections( $user_id ) : array();
+	$active_col_id  = isset( $_GET['col'] ) ? sanitize_key( (string) wp_unslash( $_GET['col'] ) ) : '';
+	$active_col     = null;
+	if ( '' !== $active_col_id ) {
+		foreach ( $collections as $c ) {
+			if ( $c['id'] === $active_col_id ) {
+				$active_col = $c;
+				break;
+			}
+		}
 	}
 
-	$query = new WP_Query(
-		array(
-			'post_type'               => 'post',
-			'post_status'             => 'publish',
-			'post__in'                => $ids,
-			'orderby'                 => 'post__in',
-			'posts_per_page'          => 48,
-			'ignore_sticky_posts'     => true,
-			'pix_apply_rating_filter' => true,
-		)
-	);
+	$ids      = ( null !== $active_col ) ? (array) $active_col['post_ids'] : $all_ids;
+	$base_url = pix_get_bookmarks_page_url() ?: home_url( '/bookmarks/' );
 
 	ob_start();
 	?>
-	<div class="pix-bookmarks-wrap" data-pix-bookmarks-page="1">
-		<?php if ( $query->have_posts() ) : ?>
-			<?php $has_theme_card = '' !== locate_template( 'template-parts/artwork-card.php' ); ?>
-			<section class="pix-grid <?php echo $has_theme_card ? '' : 'pix-bookmarks-grid'; ?>" aria-label="<?php esc_attr_e( 'Bookmarked artworks', 'pix-gallery-ratings' ); ?>">
-				<?php
-				while ( $query->have_posts() ) :
-					$query->the_post();
-					if ( $has_theme_card ) {
-						get_template_part( 'template-parts/artwork-card' );
-					} else {
-						$pid = get_the_ID();
-						$url = pix_get_artwork_image_url( $pid, 'medium' );
-						?>
-						<article id="post-<?php echo esc_attr( (string) $pid ); ?>" class="pix-bookmark-fallback-card">
-							<a href="<?php the_permalink(); ?>">
-								<?php if ( '' !== $url ) : ?>
-									<img src="<?php echo esc_url( $url ); ?>" alt="<?php the_title_attribute(); ?>" loading="lazy" />
-								<?php endif; ?>
-								<span><?php the_title(); ?></span>
-							</a>
-							<?php echo pix_render_bookmark_button( $pid, 'card' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
-						</article>
-						<?php
-					}
-				endwhile;
-				wp_reset_postdata();
-				?>
-			</section>
-			<div class="pix-bookmarks-empty" data-pix-bookmarks-empty hidden>
-				<h2><?php esc_html_e( 'No bookmarks yet', 'pix-gallery-ratings' ); ?></h2>
-				<p><?php esc_html_e( 'Click the bookmark icon on any artwork card or gallery page to save it here.', 'pix-gallery-ratings' ); ?></p>
+	<div class="pix-bookmarks-wrap" data-pix-bookmarks-page="1"<?php echo null !== $active_col ? ' data-pix-active-collection="' . esc_attr( (string) $active_col['id'] ) . '"' : ''; ?>>
+		<?php if ( function_exists( 'pix_get_user_collections' ) ) : ?>
+			<div class="pix-collections-bar" data-pix-collections-bar>
+				<div class="pix-collections-pills">
+					<a class="pix-col-pill<?php echo null === $active_col ? ' is-active' : ''; ?>" href="<?php echo esc_url( $base_url ); ?>">
+						<?php esc_html_e( 'All Saved', 'pix-gallery-ratings' ); ?>
+						<span class="pix-col-pill-count"><?php echo esc_html( (string) count( $all_ids ) ); ?></span>
+					</a>
+					<?php foreach ( $collections as $col ) : ?>
+						<a
+							class="pix-col-pill<?php echo ( null !== $active_col && $active_col['id'] === $col['id'] ) ? ' is-active' : ''; ?>"
+							href="<?php echo esc_url( add_query_arg( 'col', $col['id'], $base_url ) ); ?>"
+						>
+							<?php echo esc_html( (string) $col['name'] ); ?>
+							<?php if ( ! empty( $col['is_public'] ) ) : ?>
+								<span class="pix-col-public-dot" title="<?php esc_attr_e( 'Shared public link active', 'pix-gallery-ratings' ); ?>"></span>
+							<?php endif; ?>
+							<span class="pix-col-pill-count"><?php echo esc_html( (string) count( (array) $col['post_ids'] ) ); ?></span>
+						</a>
+					<?php endforeach; ?>
+				</div>
+				<button type="button" class="pix-btn pix-btn-secondary pix-col-new-btn" data-pix-col-create-btn>
+					+ <?php esc_html_e( 'New Collection', 'pix-gallery-ratings' ); ?>
+				</button>
+			</div>
+
+			<?php if ( null !== $active_col ) : ?>
+				<?php $share_url = ! empty( $active_col['is_public'] ) ? pix_get_collection_share_url( (string) $active_col['share_token'] ) : ''; ?>
+				<div class="pix-col-manage-bar" data-pix-col-manage="<?php echo esc_attr( (string) $active_col['id'] ); ?>">
+					<div class="pix-col-manage-info">
+						<strong><?php echo esc_html( (string) $active_col['name'] ); ?></strong>
+						<?php if ( '' !== (string) $active_col['description'] ) : ?>
+							<span class="pix-col-manage-desc"><?php echo esc_html( (string) $active_col['description'] ); ?></span>
+						<?php endif; ?>
+					</div>
+					<div class="pix-col-manage-actions">
+						<label class="pix-col-share-toggle">
+							<input type="checkbox" data-pix-col-public-toggle="<?php echo esc_attr( (string) $active_col['id'] ); ?>" <?php checked( ! empty( $active_col['is_public'] ) ); ?> />
+							<span><?php esc_html_e( 'Shareable Link', 'pix-gallery-ratings' ); ?></span>
+						</label>
+						<button type="button" class="pix-btn pix-btn-secondary pix-btn-sm" data-pix-col-copy-share="<?php echo esc_url( $share_url ); ?>"<?php echo '' === $share_url ? ' hidden' : ''; ?>>
+							<?php esc_html_e( 'Copy Link', 'pix-gallery-ratings' ); ?>
+						</button>
+						<button type="button" class="pix-btn pix-btn-secondary pix-btn-sm" data-pix-col-rename="<?php echo esc_attr( (string) $active_col['id'] ); ?>" data-pix-col-current-name="<?php echo esc_attr( (string) $active_col['name'] ); ?>">
+							<?php esc_html_e( 'Rename', 'pix-gallery-ratings' ); ?>
+						</button>
+						<button type="button" class="pix-btn pix-btn-danger-outline pix-btn-sm" data-pix-col-delete="<?php echo esc_attr( (string) $active_col['id'] ); ?>" data-pix-col-redirect="<?php echo esc_url( $base_url ); ?>">
+							<?php esc_html_e( 'Delete', 'pix-gallery-ratings' ); ?>
+						</button>
+					</div>
+				</div>
+			<?php endif; ?>
+		<?php endif; ?>
+
+		<?php if ( empty( $ids ) ) : ?>
+			<div class="pix-bookmarks-empty">
+				<h2><?php echo null !== $active_col ? esc_html__( 'This collection is empty', 'pix-gallery-ratings' ) : esc_html__( 'No bookmarks yet', 'pix-gallery-ratings' ); ?></h2>
+				<p><?php echo null !== $active_col ? esc_html__( 'Open any artwork and click Collections to add it here.', 'pix-gallery-ratings' ) : esc_html__( 'Click the bookmark icon on any artwork card or gallery page to save it here.', 'pix-gallery-ratings' ); ?></p>
 				<div class="pix-prefs-actions" style="justify-content:center;">
 					<a class="pix-btn pix-btn-primary" href="<?php echo esc_url( home_url( '/' ) ); ?>">
 						<?php esc_html_e( 'Browse Gallery', 'pix-gallery-ratings' ); ?>
@@ -347,18 +477,69 @@ function pix_render_bookmarks_shortcode(): string {
 				</div>
 			</div>
 		<?php else : ?>
-			<div class="pix-bookmarks-empty">
-				<h2><?php esc_html_e( 'Your saved artworks are hidden by your current rating ceiling', 'pix-gallery-ratings' ); ?></h2>
-				<p><?php esc_html_e( 'Adjust your allowed age ratings in Content Preferences to view them again.', 'pix-gallery-ratings' ); ?></p>
-				<div class="pix-prefs-actions" style="justify-content:center;">
-					<a class="pix-btn pix-btn-primary" href="<?php echo esc_url( pix_get_preferences_page_url() ); ?>">
-						<?php esc_html_e( 'Content Preferences', 'pix-gallery-ratings' ); ?>
-					</a>
-					<a class="pix-btn pix-btn-secondary" href="<?php echo esc_url( home_url( '/' ) ); ?>">
-						<?php esc_html_e( 'Browse Gallery', 'pix-gallery-ratings' ); ?>
-					</a>
+			<?php
+			$query = new WP_Query(
+				array(
+					'post_type'               => 'post',
+					'post_status'             => 'publish',
+					'post__in'                => $ids,
+					'orderby'                 => 'post__in',
+					'posts_per_page'          => 48,
+					'ignore_sticky_posts'     => true,
+					'pix_apply_rating_filter' => true,
+				)
+			);
+			?>
+			<?php if ( $query->have_posts() ) : ?>
+				<?php $has_theme_card = '' !== locate_template( 'template-parts/artwork-card.php' ); ?>
+				<section class="pix-grid <?php echo $has_theme_card ? '' : 'pix-bookmarks-grid'; ?>" aria-label="<?php esc_attr_e( 'Bookmarked artworks', 'pix-gallery-ratings' ); ?>">
+					<?php
+					while ( $query->have_posts() ) :
+						$query->the_post();
+						if ( $has_theme_card ) {
+							get_template_part( 'template-parts/artwork-card' );
+						} else {
+							$pid = get_the_ID();
+							$url = pix_get_artwork_image_url( $pid, 'medium' );
+							?>
+							<article id="post-<?php echo esc_attr( (string) $pid ); ?>" class="pix-bookmark-fallback-card">
+								<a href="<?php the_permalink(); ?>">
+									<?php if ( '' !== $url ) : ?>
+										<img src="<?php echo esc_url( $url ); ?>" alt="<?php the_title_attribute(); ?>" loading="lazy" />
+									<?php endif; ?>
+									<span><?php the_title(); ?></span>
+								</a>
+								<?php echo pix_render_bookmark_button( $pid, 'card' ); // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?>
+							</article>
+							<?php
+						}
+					endwhile;
+					wp_reset_postdata();
+					?>
+				</section>
+				<div class="pix-bookmarks-empty" data-pix-bookmarks-empty hidden>
+					<h2><?php esc_html_e( 'No bookmarks yet', 'pix-gallery-ratings' ); ?></h2>
+					<p><?php esc_html_e( 'Click the bookmark icon on any artwork card or gallery page to save it here.', 'pix-gallery-ratings' ); ?></p>
+					<div class="pix-prefs-actions" style="justify-content:center;">
+						<a class="pix-btn pix-btn-primary" href="<?php echo esc_url( home_url( '/' ) ); ?>">
+							<?php esc_html_e( 'Browse Gallery', 'pix-gallery-ratings' ); ?>
+						</a>
+					</div>
 				</div>
-			</div>
+			<?php else : ?>
+				<div class="pix-bookmarks-empty">
+					<h2><?php esc_html_e( 'Your saved artworks are hidden by your current content preferences', 'pix-gallery-ratings' ); ?></h2>
+					<p><?php esc_html_e( 'Adjust your allowed age ratings or muted tags in Content Preferences to view them again.', 'pix-gallery-ratings' ); ?></p>
+					<div class="pix-prefs-actions" style="justify-content:center;">
+						<a class="pix-btn pix-btn-primary" href="<?php echo esc_url( pix_get_preferences_page_url() ); ?>">
+							<?php esc_html_e( 'Content Preferences', 'pix-gallery-ratings' ); ?>
+						</a>
+						<a class="pix-btn pix-btn-secondary" href="<?php echo esc_url( home_url( '/' ) ); ?>">
+							<?php esc_html_e( 'Browse Gallery', 'pix-gallery-ratings' ); ?>
+						</a>
+					</div>
+				</div>
+			<?php endif; ?>
 		<?php endif; ?>
 	</div>
 	<?php

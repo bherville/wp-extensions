@@ -191,6 +191,14 @@ function pix_get_effective_prefs( ?int $user_id = null ): array {
 		}
 	}
 
+	$muted_prefs = function_exists( 'pix_get_user_muted_prefs' )
+		? pix_get_user_muted_prefs( $user_id )
+		: array(
+			'muted_tags'       => array(),
+			'muted_categories' => array(),
+			'mute_mode'        => 'hide',
+		);
+
 	$result = array(
 		'is_logged_in'       => $is_logged_in,
 		'max_rating'         => $max_rating,
@@ -199,6 +207,9 @@ function pix_get_effective_prefs( ?int $user_id = null ): array {
 		'ai_filter'          => $ai_filter,
 		'allowed_ratings'    => $allowed_ratings,
 		'disallowed_ratings' => $disallowed_ratings,
+		'muted_tags'         => $muted_prefs['muted_tags'],
+		'muted_categories'   => $muted_prefs['muted_categories'],
+		'mute_mode'          => $muted_prefs['mute_mode'],
 	);
 
 	if ( ! isset( $GLOBALS['pix_effective_prefs_memo'] ) || ! is_array( $GLOBALS['pix_effective_prefs_memo'] ) ) {
@@ -270,20 +281,33 @@ function pix_can_view_post( int $post_id, ?int $user_id = null ): bool {
 	$rating = pix_get_post_rating( $post_id );
 	$prefs  = pix_get_effective_prefs( $user_id );
 
-	return ! in_array( $rating['slug'], $prefs['disallowed_ratings'], true );
-}
-
-/**
- * Check whether an MA post should be rendered blurred by default for the user.
- */
-function pix_should_blur_post( int $post_id, ?int $user_id = null ): bool {
-	$rating = pix_get_post_rating( $post_id );
-	if ( ! pix_is_explicit_rating( $rating['slug'] ) ) {
+	if ( in_array( $rating['slug'], $prefs['disallowed_ratings'], true ) ) {
 		return false;
 	}
 
-	$prefs = pix_get_effective_prefs( $user_id );
-	return 'blur' === $prefs['ma_mode'];
+	if ( function_exists( 'pix_is_post_muted_hidden' ) && pix_is_post_muted_hidden( $post_id, $user_id ) ) {
+		return false;
+	}
+
+	return true;
+}
+
+/**
+ * Check whether an MA post or muted-tag post should be rendered blurred by default for the user.
+ */
+function pix_should_blur_post( int $post_id, ?int $user_id = null ): bool {
+	$rating = pix_get_post_rating( $post_id );
+	$prefs  = pix_get_effective_prefs( $user_id );
+
+	if ( pix_is_explicit_rating( $rating['slug'] ) && 'blur' === $prefs['ma_mode'] ) {
+		return true;
+	}
+
+	if ( function_exists( 'pix_is_post_muted_blurred' ) && pix_is_post_muted_blurred( $post_id, $user_id ) ) {
+		return true;
+	}
+
+	return false;
 }
 
 /**
@@ -428,6 +452,75 @@ function pix_render_profile_fields( WP_User $user ): void {
 				</td>
 			</tr>
 		<?php endif; ?>
+		<?php if ( function_exists( 'pix_get_mute_modes' ) ) : ?>
+			<?php
+			$mute_modes    = pix_get_mute_modes();
+			$profile_cats  = get_terms(
+				array(
+					'taxonomy'   => 'category',
+					'hide_empty' => false,
+					'orderby'    => 'name',
+					'order'      => 'ASC',
+				)
+			);
+			$muted_tags_s  = implode( ', ', $prefs['muted_tags'] );
+			?>
+			<tr>
+				<th scope="row">
+					<label for="pix_muted_tags"><?php esc_html_e( 'Muted Tags', 'pix-gallery-ratings' ); ?></label>
+				</th>
+				<td>
+					<input
+						type="text"
+						class="regular-text"
+						name="pix_muted_tags"
+						id="pix_muted_tags"
+						value="<?php echo esc_attr( $muted_tags_s ); ?>"
+						placeholder="<?php esc_attr_e( 'e.g. gore, mecha, sketch', 'pix-gallery-ratings' ); ?>"
+						data-pix-autocomplete="post_tag"
+						autocomplete="off"
+					/>
+					<p class="description">
+						<?php esc_html_e( 'Comma-separated tag names or slugs to hide or blur across the gallery.', 'pix-gallery-ratings' ); ?>
+					</p>
+				</td>
+			</tr>
+			<?php if ( is_array( $profile_cats ) && ! empty( $profile_cats ) ) : ?>
+				<tr>
+					<th scope="row"><?php esc_html_e( 'Muted Categories', 'pix-gallery-ratings' ); ?></th>
+					<td>
+						<fieldset>
+							<?php foreach ( $profile_cats as $cat_term ) : ?>
+								<?php if ( ! $cat_term instanceof WP_Term || 'uncategorized' === $cat_term->slug ) { continue; } ?>
+								<label style="display:inline-block; margin-right:14px; margin-bottom:6px;">
+									<input
+										type="checkbox"
+										name="pix_muted_categories[]"
+										value="<?php echo esc_attr( $cat_term->slug ); ?>"
+										<?php checked( in_array( $cat_term->slug, $prefs['muted_categories'], true ) ); ?>
+									/>
+									<?php echo esc_html( $cat_term->name ); ?>
+								</label>
+							<?php endforeach; ?>
+						</fieldset>
+					</td>
+				</tr>
+			<?php endif; ?>
+			<tr>
+				<th scope="row"><?php esc_html_e( 'Muted Content Behavior', 'pix-gallery-ratings' ); ?></th>
+				<td>
+					<fieldset>
+						<?php foreach ( $mute_modes as $mk => $mm ) : ?>
+							<label style="display:block; margin-bottom:6px;">
+								<input type="radio" name="pix_mute_mode" value="<?php echo esc_attr( $mk ); ?>" <?php checked( $prefs['mute_mode'], $mk ); ?> />
+								<strong><?php echo esc_html( $mm['label'] ); ?></strong> —
+								<span class="description"><?php echo esc_html( $mm['description'] ); ?></span>
+							</label>
+						<?php endforeach; ?>
+					</fieldset>
+				</td>
+			</tr>
+		<?php endif; ?>
 	</table>
 	<script>
 	(function() {
@@ -510,6 +603,16 @@ function pix_save_profile_fields( int $user_id ): void {
 		}
 	}
 
+	if ( function_exists( 'pix_save_user_muted_prefs' ) ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
+		$raw_muted_tags = isset( $_POST['pix_muted_tags'] ) ? wp_unslash( $_POST['pix_muted_tags'] ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
+		$raw_muted_cats = isset( $_POST['pix_muted_categories'] ) ? wp_unslash( $_POST['pix_muted_categories'] ) : array();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
+		$raw_mute_mode  = isset( $_POST['pix_mute_mode'] ) ? sanitize_key( (string) wp_unslash( $_POST['pix_mute_mode'] ) ) : 'hide';
+		pix_save_user_muted_prefs( $user_id, $raw_muted_tags, $raw_muted_cats, $raw_mute_mode );
+	}
+
 	pix_reset_prefs_memo();
 }
 add_action( 'personal_options_update', 'pix_save_profile_fields' );
@@ -556,6 +659,16 @@ function pix_handle_frontend_prefs_submission(): void {
 		} else {
 			update_user_meta( $user_id, 'pix_preferred_ai_agent', $preferred_agent );
 		}
+	}
+
+	if ( function_exists( 'pix_save_user_muted_prefs' ) ) {
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
+		$raw_muted_tags = isset( $_POST['pix_muted_tags'] ) ? wp_unslash( $_POST['pix_muted_tags'] ) : '';
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
+		$raw_muted_cats = isset( $_POST['pix_muted_categories'] ) ? wp_unslash( $_POST['pix_muted_categories'] ) : array();
+		// phpcs:ignore WordPress.Security.NonceVerification.Missing -- Nonce verified above.
+		$raw_mute_mode  = isset( $_POST['pix_mute_mode'] ) ? sanitize_key( (string) wp_unslash( $_POST['pix_mute_mode'] ) ) : 'hide';
+		pix_save_user_muted_prefs( $user_id, $raw_muted_tags, $raw_muted_cats, $raw_mute_mode );
 	}
 
 	pix_reset_prefs_memo();
@@ -817,6 +930,91 @@ function pix_render_frontend_prefs_shortcode(): string {
 					</fieldset>
 				<?php endif; ?>
 			</section>
+
+			<?php if ( function_exists( 'pix_get_mute_modes' ) ) : ?>
+				<?php
+				$mute_modes  = pix_get_mute_modes();
+				$prefs_cats  = get_terms(
+					array(
+						'taxonomy'   => 'category',
+						'hide_empty' => false,
+						'orderby'    => 'name',
+						'order'      => 'ASC',
+					)
+				);
+				$muted_csv   = implode( ', ', $prefs['muted_tags'] );
+				?>
+				<section class="pix-prefs-group" aria-labelledby="pix-group-muted-heading">
+					<div class="pix-prefs-group-head">
+						<h3 id="pix-group-muted-heading"><?php esc_html_e( 'Muted Tags & Categories', 'pix-gallery-ratings' ); ?></h3>
+						<p><?php esc_html_e( 'Fine-tune your gallery feed by hiding or blurring specific tags and categories beyond age ratings.', 'pix-gallery-ratings' ); ?></p>
+					</div>
+
+					<fieldset class="pix-prefs-subsection">
+						<legend class="pix-prefs-subhead"><?php esc_html_e( 'Mute Behavior', 'pix-gallery-ratings' ); ?></legend>
+						<div class="pix-radio-grid pix-ai-grid">
+							<?php foreach ( $mute_modes as $mk => $mm ) : ?>
+								<label class="pix-radio-card <?php echo ( $prefs['mute_mode'] === $mk ) ? 'is-selected' : ''; ?>">
+									<input
+										type="radio"
+										name="pix_mute_mode"
+										value="<?php echo esc_attr( $mk ); ?>"
+										<?php checked( $prefs['mute_mode'], $mk ); ?>
+									/>
+									<span class="pix-radio-card-title"><?php echo esc_html( $mm['label'] ); ?></span>
+									<span class="pix-radio-card-desc"><?php echo esc_html( $mm['description'] ); ?></span>
+								</label>
+							<?php endforeach; ?>
+						</div>
+					</fieldset>
+
+					<fieldset class="pix-prefs-subsection">
+						<legend class="pix-prefs-subhead"><?php esc_html_e( 'Muted Tags', 'pix-gallery-ratings' ); ?></legend>
+						<p class="pix-prefs-subdesc"><?php esc_html_e( 'Type comma-separated tags (autocomplete enabled). Matching artworks will follow your mute behavior above.', 'pix-gallery-ratings' ); ?></p>
+						<input
+							type="text"
+							id="pix_muted_tags"
+							name="pix_muted_tags"
+							class="pix-prefs-text-input"
+							value="<?php echo esc_attr( $muted_csv ); ?>"
+							placeholder="<?php esc_attr_e( 'e.g. gore, mecha, sketch', 'pix-gallery-ratings' ); ?>"
+							data-pix-autocomplete="post_tag"
+							data-pix-muted-tags-input="1"
+							autocomplete="off"
+						/>
+						<div class="pix-muted-chip-list" data-pix-muted-chip-list aria-live="polite">
+							<?php foreach ( $prefs['muted_tags'] as $mtag ) : ?>
+								<span class="pix-muted-chip" data-slug="<?php echo esc_attr( $mtag ); ?>">
+									#<?php echo esc_html( $mtag ); ?>
+									<button type="button" class="pix-muted-chip-remove" data-pix-remove-muted="<?php echo esc_attr( $mtag ); ?>" aria-label="<?php echo esc_attr( sprintf( __( 'Remove %s', 'pix-gallery-ratings' ), $mtag ) ); ?>">&times;</button>
+								</span>
+							<?php endforeach; ?>
+						</div>
+					</fieldset>
+
+					<?php if ( is_array( $prefs_cats ) && ! empty( $prefs_cats ) ) : ?>
+						<fieldset class="pix-prefs-subsection">
+							<legend class="pix-prefs-subhead"><?php esc_html_e( 'Muted Categories', 'pix-gallery-ratings' ); ?></legend>
+							<p class="pix-prefs-subdesc"><?php esc_html_e( 'Select any categories you prefer not to see unmasked in your gallery.', 'pix-gallery-ratings' ); ?></p>
+							<div class="pix-muted-cat-grid">
+								<?php foreach ( $prefs_cats as $cat_term ) : ?>
+									<?php if ( ! $cat_term instanceof WP_Term || 'uncategorized' === $cat_term->slug ) { continue; } ?>
+									<?php $is_muted_cat = in_array( $cat_term->slug, $prefs['muted_categories'], true ); ?>
+									<label class="pix-muted-cat-pill<?php echo $is_muted_cat ? ' is-selected' : ''; ?>">
+										<input
+											type="checkbox"
+											name="pix_muted_categories[]"
+											value="<?php echo esc_attr( $cat_term->slug ); ?>"
+											<?php checked( $is_muted_cat ); ?>
+										/>
+										<span><?php echo esc_html( $cat_term->name ); ?></span>
+									</label>
+								<?php endforeach; ?>
+							</div>
+						</fieldset>
+					<?php endif; ?>
+				</section>
+			<?php endif; ?>
 
 			<div class="pix-prefs-actions">
 				<button type="submit" class="pix-btn pix-btn-primary">

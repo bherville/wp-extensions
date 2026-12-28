@@ -35,6 +35,9 @@ jobs:
       - name: Check WordPress header & constant version sync
         run: npm run check-versions
 
+      - name: Run automated tests (JS + PHP)
+        run: npm test
+
       - name: Lint and package WordPress extensions
         env:
           NX_DAEMON: 'false'

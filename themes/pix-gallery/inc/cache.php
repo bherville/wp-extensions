@@ -1132,7 +1132,7 @@ function pix_theme_register_standalone_cache_hooks(): void {
 	add_action(
 		'updated_option',
 		static function ( string $option ): void {
-			$ignored = array( 'pix_cache_generation', 'pix_cache_stats_snapshot', 'pix_cache_track_stats', 'pix_bookmark_counts_built' );
+			$ignored = array( 'pix_cache_generation', 'pix_cache_stats_snapshot', 'pix_cache_track_stats', 'pix_bookmark_counts_built', 'pix_shared_collections_index', 'pix_audit_db_version' );
 			if ( 'posts_per_page' === $option || ( str_starts_with( $option, 'pix_' ) && ! in_array( $option, $ignored, true ) ) ) {
 				pix_theme_reset_cache_config_memo();
 				/* translators: %s: Option name */

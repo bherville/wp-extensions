@@ -228,6 +228,8 @@
 			tags.name = 'tags';
 			tags.value = post.tags || '';
 			tags.placeholder = 'comma, separated, tags';
+			tags.setAttribute('data-pix-autocomplete', 'post_tag');
+			tags.setAttribute('autocomplete', 'off');
 			form.appendChild(field('Tags', tags));
 
 			var series = el('input', 'pix-qe-input');
@@ -235,6 +237,8 @@
 			series.name = 'series';
 			series.value = post.series || '';
 			series.placeholder = 'Series name (comma-separate for several)';
+			series.setAttribute('data-pix-autocomplete', 'pix_series');
+			series.setAttribute('autocomplete', 'off');
 			if ((opts.series || []).length) {
 				var list = el('datalist');
 				list.id = 'pix-qe-series-list';
@@ -291,6 +295,7 @@
 			}
 			overlay.hidden = false;
 			document.body.classList.add('pix-qe-open');
+			window.dispatchEvent(new CustomEvent('pix:init-autocomplete', { detail: { root: overlay } }));
 			var first = overlay.querySelector('input[name="title"]');
 			if (first) {
 				first.focus();

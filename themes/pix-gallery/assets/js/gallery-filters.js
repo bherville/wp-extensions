@@ -536,6 +536,9 @@
 						if (window.pixBookmarks && typeof window.pixBookmarks.hydrate === 'function') {
 							window.pixBookmarks.hydrate(grid);
 						}
+						if (window.pixGalleryLayout && typeof window.pixGalleryLayout.refresh === 'function') {
+							window.pixGalleryLayout.refresh(grid);
+						}
 					}
 					loadedPage = next.paged;
 					totalPages = Math.max(1, parseInt(data.totalPages, 10) || totalPages);
@@ -615,6 +618,9 @@
 				elResults.innerHTML = data.gridHtml;
 				if (window.pixBookmarks && typeof window.pixBookmarks.hydrate === 'function') {
 					window.pixBookmarks.hydrate(elResults);
+				}
+				if (window.pixGalleryLayout && typeof window.pixGalleryLayout.refresh === 'function') {
+					window.pixGalleryLayout.refresh(elResults);
 				}
 				animateCards();
 			}

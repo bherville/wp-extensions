@@ -425,4 +425,201 @@
 			}
 		});
 	});
+
+	// Gallery Layout (Grid / Masonry) & Card Density (Compact / Cozy / Large) controller.
+	(function initGalleryLayoutController() {
+		var masonryRaf = 0;
+		var masonryObserver = null;
+
+		function getLayout() {
+			try {
+				var saved = localStorage.getItem('pix-layout');
+				if (saved === 'grid' || saved === 'masonry') {
+					return saved;
+				}
+			} catch (e) {
+				// Ignore storage errors.
+			}
+			var attr = document.documentElement.getAttribute('data-gallery-layout');
+			return attr === 'masonry' ? 'masonry' : 'grid';
+		}
+
+		function getDensity() {
+			try {
+				var saved = localStorage.getItem('pix-density');
+				if (saved === 'compact' || saved === 'cozy' || saved === 'large') {
+					return saved;
+				}
+			} catch (e) {
+				// Ignore storage errors.
+			}
+			var attr = document.documentElement.getAttribute('data-gallery-density');
+			return (attr === 'compact' || attr === 'large') ? attr : 'cozy';
+		}
+
+		function syncButtons() {
+			var layout = getLayout();
+			var density = getDensity();
+			Array.prototype.slice.call(document.querySelectorAll('[data-pix-layout]')).forEach(function (btn) {
+				var active = btn.getAttribute('data-pix-layout') === layout;
+				btn.classList.toggle('is-active', active);
+				btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+			});
+			Array.prototype.slice.call(document.querySelectorAll('[data-pix-density]')).forEach(function (btn) {
+				var active = btn.getAttribute('data-pix-density') === density;
+				btn.classList.toggle('is-active', active);
+				btn.setAttribute('aria-pressed', active ? 'true' : 'false');
+			});
+		}
+
+		function syncImages(root, layout) {
+			var scope = root && root.querySelectorAll ? root : document;
+			var imgs = Array.prototype.slice.call(scope.querySelectorAll('.pix-card-img[data-pix-masonry-src]'));
+			imgs.forEach(function (img) {
+				if (layout === 'masonry') {
+					var mSrc = img.getAttribute('data-pix-masonry-src');
+					var mSset = img.getAttribute('data-pix-masonry-srcset');
+					if (mSrc && img.getAttribute('src') !== mSrc) {
+						img.setAttribute('src', mSrc);
+					}
+					if (mSset) {
+						img.setAttribute('srcset', mSset);
+					} else if (mSrc) {
+						img.removeAttribute('srcset');
+					}
+				} else {
+					var gSrc = img.getAttribute('data-pix-grid-src');
+					var gSset = img.getAttribute('data-pix-grid-srcset');
+					if (gSrc && img.getAttribute('src') !== gSrc) {
+						img.setAttribute('src', gSrc);
+					}
+					if (gSset) {
+						img.setAttribute('srcset', gSset);
+					}
+				}
+			});
+		}
+
+		function layoutGridMasonry(grid) {
+			if (!grid) {
+				return;
+			}
+			var isMasonry = document.documentElement.getAttribute('data-gallery-layout') === 'masonry';
+			var cards = Array.prototype.slice.call(grid.children).filter(function (el) {
+				return el.classList && el.classList.contains('pix-card');
+			});
+			if (!isMasonry) {
+				cards.forEach(function (card) {
+					card.style.gridRowEnd = '';
+				});
+				return;
+			}
+			var styles = window.getComputedStyle(grid);
+			var rowHeight = parseFloat(styles.gridAutoRows) || 4;
+			var gap = parseFloat(styles.columnGap) || parseFloat(styles.gap) || 16;
+			cards.forEach(function (card) {
+				var rect = card.getBoundingClientRect();
+				if (rect.height > 0) {
+					var span = Math.ceil((rect.height + gap) / rowHeight);
+					card.style.gridRowEnd = 'span ' + span;
+				}
+			});
+		}
+
+		function scheduleMasonryLayout() {
+			if (masonryRaf) {
+				return;
+			}
+			masonryRaf = window.requestAnimationFrame(function () {
+				masonryRaf = 0;
+				Array.prototype.slice.call(document.querySelectorAll('.pix-grid')).forEach(layoutGridMasonry);
+			});
+		}
+
+		function observeGrids() {
+			if (typeof ResizeObserver === 'undefined') {
+				return;
+			}
+			if (masonryObserver) {
+				masonryObserver.disconnect();
+			}
+			masonryObserver = new ResizeObserver(function () {
+				scheduleMasonryLayout();
+			});
+			Array.prototype.slice.call(document.querySelectorAll('.pix-grid')).forEach(function (grid) {
+				masonryObserver.observe(grid);
+			});
+		}
+
+		function applyLayout(layout, persist) {
+			var valid = layout === 'masonry' ? 'masonry' : 'grid';
+			document.documentElement.setAttribute('data-gallery-layout', valid);
+			if (persist) {
+				try {
+					localStorage.setItem('pix-layout', valid);
+				} catch (e) {
+					// Ignore storage errors.
+				}
+			}
+			syncButtons();
+			syncImages(document, valid);
+			scheduleMasonryLayout();
+		}
+
+		function applyDensity(density, persist) {
+			var valid = (density === 'compact' || density === 'large') ? density : 'cozy';
+			document.documentElement.setAttribute('data-gallery-density', valid);
+			if (persist) {
+				try {
+					localStorage.setItem('pix-density', valid);
+				} catch (e) {
+					// Ignore storage errors.
+				}
+			}
+			syncButtons();
+			scheduleMasonryLayout();
+		}
+
+		function refresh(container) {
+			var layout = document.documentElement.getAttribute('data-gallery-layout') === 'masonry' ? 'masonry' : 'grid';
+			syncImages(container || document, layout);
+			observeGrids();
+			scheduleMasonryLayout();
+		}
+
+		window.pixGalleryLayout = {
+			applyLayout: applyLayout,
+			applyDensity: applyDensity,
+			refresh: refresh,
+			relayout: scheduleMasonryLayout
+		};
+
+		document.addEventListener('click', function (e) {
+			var layoutBtn = e.target.closest('[data-pix-layout]');
+			if (layoutBtn) {
+				e.preventDefault();
+				applyLayout(layoutBtn.getAttribute('data-pix-layout'), true);
+				return;
+			}
+			var densityBtn = e.target.closest('[data-pix-density]');
+			if (densityBtn) {
+				e.preventDefault();
+				applyDensity(densityBtn.getAttribute('data-pix-density'), true);
+			}
+		});
+
+		document.addEventListener('DOMContentLoaded', function () {
+			syncButtons();
+			refresh(document);
+			window.addEventListener('resize', scheduleMasonryLayout, { passive: true });
+			window.addEventListener('pix:gallery-rendered', function () {
+				refresh(document);
+			});
+			document.addEventListener('load', function (e) {
+				if (e.target && e.target.classList && e.target.classList.contains('pix-card-img')) {
+					scheduleMasonryLayout();
+				}
+			}, true);
+		});
+	})();
 })();

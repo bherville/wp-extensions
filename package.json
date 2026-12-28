@@ -9,6 +9,9 @@
   ],
   "scripts": {
     "lint": "nx run-many -t lint",
+    "test:js": "node --test tests/js/run-tests.mjs",
+    "test:php": "php tests/php/run-tests.php",
+    "test": "npm run test:js && npm run test:php",
     "package": "nx run-many -t package",
     "sync-versions": "node scripts/sync-wp-versions.mjs",
     "check-versions": "node scripts/sync-wp-versions.mjs --check",

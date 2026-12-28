@@ -77,6 +77,15 @@
 			event.preventDefault();
 			event.stopPropagation();
 			handleBookmarkToggle(bookmarkBtn);
+			return;
+		}
+
+		// Collection picker popover trigger.
+		var pickerBtn = event.target.closest('[data-pix-collection-picker]');
+		if (pickerBtn) {
+			event.preventDefault();
+			event.stopPropagation();
+			openCollectionPicker(pickerBtn);
 		}
 	});
 
@@ -334,6 +343,339 @@
 		syncSelectedStyles();
 	}
 
+	// --- Named Bookmark Collections Picker & Manager ---
+	var userCollections = (window.pixRatingsData && Array.isArray(window.pixRatingsData.collections))
+		? window.pixRatingsData.collections.slice()
+		: [];
+	var activePopover = null;
+
+	function closeCollectionPopover() {
+		if (activePopover && activePopover.parentNode) {
+			activePopover.parentNode.removeChild(activePopover);
+		}
+		activePopover = null;
+		document.querySelectorAll('[data-pix-collection-picker]').forEach(function (el) {
+			el.setAttribute('aria-expanded', 'false');
+		});
+	}
+
+	function apiJson(url, method, body) {
+		var cfg = window.pixRatingsData || {};
+		return fetch(url, {
+			method: method || 'GET',
+			credentials: 'same-origin',
+			headers: {
+				'Content-Type': 'application/json',
+				'X-WP-Nonce': cfg.nonce || ''
+			},
+			body: body ? JSON.stringify(body) : undefined
+		}).then(function (resp) {
+			return resp.json().then(function (json) {
+				if (!resp.ok) {
+					throw new Error((json && json.message) || ('HTTP ' + resp.status));
+				}
+				return json;
+			});
+		});
+	}
+
+	function renderPopoverContent(pop, postId) {
+		pop.innerHTML = '';
+		var head = document.createElement('div');
+		head.className = 'pix-col-pop-head';
+		head.textContent = 'Save to Collections';
+		pop.appendChild(head);
+
+		var list = document.createElement('div');
+		list.className = 'pix-col-pop-list';
+
+		if (!userCollections.length) {
+			var empty = document.createElement('div');
+			empty.className = 'pix-col-pop-empty';
+			empty.textContent = 'No collections yet. Create one below.';
+			list.appendChild(empty);
+		} else {
+			userCollections.forEach(function (col) {
+				var row = document.createElement('label');
+				row.className = 'pix-col-pop-item';
+				var cb = document.createElement('input');
+				cb.type = 'checkbox';
+				cb.value = col.id;
+				cb.checked = Array.isArray(col.post_ids) && col.post_ids.indexOf(postId) !== -1;
+				cb.addEventListener('change', function () {
+					var selected = [];
+					list.querySelectorAll('input[type="checkbox"]:checked').forEach(function (c) {
+						selected.push(c.value);
+					});
+					apiJson(window.pixRatingsData.collectionsAssignUrl, 'POST', {
+						post_id: postId,
+						collection_ids: selected
+					}).then(function (res) {
+						if (Array.isArray(res.collections)) {
+							userCollections = res.collections;
+						}
+						if (typeof res.bookmarked === 'boolean') {
+							window.pixBookmarks.set(postId, res.bookmarked);
+						}
+					}).catch(function (err) {
+						cb.checked = !cb.checked;
+						window.alert(err.message || 'Could not update collection.');
+					});
+				});
+				var nameSpan = document.createElement('span');
+				nameSpan.textContent = col.name;
+				var countSpan = document.createElement('small');
+				countSpan.textContent = String(col.count || 0);
+				row.appendChild(cb);
+				row.appendChild(nameSpan);
+				row.appendChild(countSpan);
+				list.appendChild(row);
+			});
+		}
+		pop.appendChild(list);
+
+		var form = document.createElement('form');
+		form.className = 'pix-col-pop-create';
+		var input = document.createElement('input');
+		input.type = 'text';
+		input.placeholder = 'New collection name…';
+		input.maxLength = 80;
+		input.required = true;
+		var addBtn = document.createElement('button');
+		addBtn.type = 'submit';
+		addBtn.className = 'pix-btn pix-btn-primary pix-btn-sm';
+		addBtn.textContent = 'Add';
+		form.appendChild(input);
+		form.appendChild(addBtn);
+		form.addEventListener('submit', function (e) {
+			e.preventDefault();
+			var name = input.value.trim();
+			if (!name) {
+				return;
+			}
+			addBtn.disabled = true;
+			apiJson(window.pixRatingsData.collectionsUrl, 'POST', { name: name })
+				.then(function (res) {
+					var newCol = res.collection;
+					var currentIds = userCollections.filter(function (c) {
+						return Array.isArray(c.post_ids) && c.post_ids.indexOf(postId) !== -1;
+					}).map(function (c) { return c.id; });
+					if (newCol && newCol.id) {
+						currentIds.push(newCol.id);
+					}
+					return apiJson(window.pixRatingsData.collectionsAssignUrl, 'POST', {
+						post_id: postId,
+						collection_ids: currentIds
+					});
+				})
+				.then(function (res) {
+					if (Array.isArray(res.collections)) {
+						userCollections = res.collections;
+					}
+					if (typeof res.bookmarked === 'boolean') {
+						window.pixBookmarks.set(postId, res.bookmarked);
+					}
+					renderPopoverContent(pop, postId);
+				})
+				.catch(function (err) {
+					addBtn.disabled = false;
+					window.alert(err.message || 'Could not create collection.');
+				});
+		});
+		pop.appendChild(form);
+	}
+
+	function openCollectionPicker(btn) {
+		var cfg = window.pixRatingsData || {};
+		if (!cfg.isLoggedIn || !cfg.collectionsUrl) {
+			return;
+		}
+		var postId = parseInt(btn.getAttribute('data-pix-collection-picker'), 10);
+		if (!postId) {
+			return;
+		}
+		if (activePopover && activePopover.getAttribute('data-post-id') === String(postId)) {
+			closeCollectionPopover();
+			return;
+		}
+		closeCollectionPopover();
+		btn.setAttribute('aria-expanded', 'true');
+
+		var pop = document.createElement('div');
+		pop.className = 'pix-col-popover';
+		pop.setAttribute('role', 'dialog');
+		pop.setAttribute('data-post-id', String(postId));
+		renderPopoverContent(pop, postId);
+		document.body.appendChild(pop);
+
+		var rect = btn.getBoundingClientRect();
+		var popW = 260;
+		var left = Math.max(12, Math.min(window.innerWidth - popW - 12, rect.right - popW));
+		var top = rect.bottom + 8 + window.scrollY;
+		pop.style.left = (left + window.scrollX) + 'px';
+		pop.style.top = top + 'px';
+		activePopover = pop;
+	}
+
+	document.addEventListener('click', function (e) {
+		if (activePopover && !activePopover.contains(e.target) && !e.target.closest('[data-pix-collection-picker]')) {
+			closeCollectionPopover();
+		}
+	});
+	document.addEventListener('keydown', function (e) {
+		if (e.key === 'Escape' && activePopover) {
+			closeCollectionPopover();
+		}
+	});
+
+	function initCollectionsPageControls() {
+		var cfg = window.pixRatingsData || {};
+		var createBtn = document.querySelector('[data-pix-col-create-btn]');
+		if (createBtn && cfg.collectionsUrl) {
+			createBtn.addEventListener('click', function () {
+				var name = window.prompt('New collection name:');
+				if (!name || !name.trim()) {
+					return;
+				}
+				apiJson(cfg.collectionsUrl, 'POST', { name: name.trim() })
+					.then(function (res) {
+						var base = window.location.pathname;
+						if (res && res.collection && res.collection.id) {
+							window.location.href = base + '?col=' + encodeURIComponent(res.collection.id);
+						} else {
+							window.location.reload();
+						}
+					})
+					.catch(function (err) {
+						window.alert(err.message || 'Could not create collection.');
+					});
+			});
+		}
+
+		var publicToggle = document.querySelector('[data-pix-col-public-toggle]');
+		if (publicToggle && cfg.collectionsUrl) {
+			publicToggle.addEventListener('change', function () {
+				var colId = publicToggle.getAttribute('data-pix-col-public-toggle');
+				var copyBtn = document.querySelector('[data-pix-col-copy-share]');
+				apiJson(cfg.collectionsUrl + '/' + encodeURIComponent(colId), 'PATCH', {
+					is_public: publicToggle.checked
+				}).then(function (res) {
+					var shareUrl = (res && res.collection && res.collection.share_url) || '';
+					if (copyBtn) {
+						copyBtn.setAttribute('data-pix-col-copy-share', shareUrl);
+						copyBtn.hidden = !shareUrl;
+					}
+				}).catch(function (err) {
+					publicToggle.checked = !publicToggle.checked;
+					window.alert(err.message || 'Could not update share link.');
+				});
+			});
+		}
+
+		var copyShareBtn = document.querySelector('[data-pix-col-copy-share]');
+		if (copyShareBtn) {
+			copyShareBtn.addEventListener('click', function () {
+				var url = copyShareBtn.getAttribute('data-pix-col-copy-share') || '';
+				if (!url) {
+					return;
+				}
+				var done = function () {
+					copyShareBtn.textContent = 'Copied!';
+					window.setTimeout(function () {
+						copyShareBtn.textContent = 'Copy Link';
+					}, 1800);
+				};
+				if (navigator.clipboard && navigator.clipboard.writeText) {
+					navigator.clipboard.writeText(url).then(done).catch(function () { fallbackCopy(url, done); });
+				} else {
+					fallbackCopy(url, done);
+				}
+			});
+		}
+
+		var renameBtn = document.querySelector('[data-pix-col-rename]');
+		if (renameBtn && cfg.collectionsUrl) {
+			renameBtn.addEventListener('click', function () {
+				var colId = renameBtn.getAttribute('data-pix-col-rename');
+				var curName = renameBtn.getAttribute('data-pix-col-current-name') || '';
+				var nextName = window.prompt('Rename collection:', curName);
+				if (!nextName || !nextName.trim() || nextName.trim() === curName) {
+					return;
+				}
+				apiJson(cfg.collectionsUrl + '/' + encodeURIComponent(colId), 'PATCH', {
+					name: nextName.trim()
+				}).then(function () {
+					window.location.reload();
+				}).catch(function (err) {
+					window.alert(err.message || 'Could not rename collection.');
+				});
+			});
+		}
+
+		var deleteBtn = document.querySelector('[data-pix-col-delete]');
+		if (deleteBtn && cfg.collectionsUrl) {
+			deleteBtn.addEventListener('click', function () {
+				if (!window.confirm('Delete this collection? Your artworks will remain in All Saved bookmarks.')) {
+					return;
+				}
+				var colId = deleteBtn.getAttribute('data-pix-col-delete');
+				var redirect = deleteBtn.getAttribute('data-pix-col-redirect') || window.location.pathname;
+				apiJson(cfg.collectionsUrl + '/' + encodeURIComponent(colId), 'DELETE')
+					.then(function () {
+						window.location.href = redirect;
+					})
+					.catch(function (err) {
+						window.alert(err.message || 'Could not delete collection.');
+					});
+			});
+		}
+	}
+
+	function initMutedTagsChips(container) {
+		var input = container.querySelector('[data-pix-muted-tags-input]');
+		var list = container.querySelector('[data-pix-muted-chip-list]');
+		if (!input || !list) {
+			return;
+		}
+		function parseCsv() {
+			return input.value.split(',').map(function (s) {
+				return s.trim().replace(/^#/, '');
+			}).filter(Boolean);
+		}
+		function renderChips() {
+			var tags = parseCsv();
+			list.innerHTML = '';
+			tags.forEach(function (t) {
+				var chip = document.createElement('span');
+				chip.className = 'pix-muted-chip';
+				chip.textContent = '#' + t + ' ';
+				var btn = document.createElement('button');
+				btn.type = 'button';
+				btn.className = 'pix-muted-chip-remove';
+				btn.setAttribute('aria-label', 'Remove ' + t);
+				btn.innerHTML = '&times;';
+				btn.addEventListener('click', function () {
+					var remaining = parseCsv().filter(function (x) { return x !== t; });
+					input.value = remaining.join(', ');
+					renderChips();
+				});
+				chip.appendChild(btn);
+				list.appendChild(chip);
+			});
+		}
+		input.addEventListener('input', renderChips);
+		input.addEventListener('change', renderChips);
+		container.querySelectorAll('.pix-muted-cat-pill input[type="checkbox"]').forEach(function (cb) {
+			cb.addEventListener('change', function () {
+				var pill = cb.closest('.pix-muted-cat-pill');
+				if (pill) {
+					pill.classList.toggle('is-selected', cb.checked);
+				}
+			});
+		});
+		renderChips();
+	}
+
 	hydrateBookmarks(document);
 
 	window.addEventListener('pix:gallery-rendered', function () {
@@ -342,6 +684,10 @@
 
 	document.addEventListener('DOMContentLoaded', function () {
 		hydrateBookmarks(document);
-		document.querySelectorAll('[data-pix-prefs-form]').forEach(initPrefsForm);
+		document.querySelectorAll('[data-pix-prefs-form]').forEach(function (el) {
+			initPrefsForm(el);
+			initMutedTagsChips(el);
+		});
+		initCollectionsPageControls();
 	});
 })();

@@ -857,5 +857,50 @@ function pix_register_abilities(): void {
 			},
 		)
 	);
+
+	// 12. pix/get-audit-log
+	wp_register_ability(
+		'pix/get-audit-log',
+		array(
+			'label'               => __( 'Get Pix Gallery audit log', 'pix-gallery-ratings' ),
+			'description'         => __( 'Query recent moderation and administrative events (approvals, edits, unapprovals, trash actions, AI reclassifications, role changes, tag merges, and manual cache purges).', 'pix-gallery-ratings' ),
+			'category'            => 'pix-gallery',
+			'permission_callback' => static function (): bool {
+				return function_exists( 'pix_current_user_can_view_audit_log' )
+					? pix_current_user_can_view_audit_log()
+					: current_user_can( 'manage_options' );
+			},
+			'input_schema'        => array(
+				'type'                 => 'object',
+				'properties'           => array(
+					'action'      => array( 'type' => 'string', 'default' => '' ),
+					'object_type' => array( 'type' => 'string', 'default' => '' ),
+					'object_id'   => array( 'type' => 'integer', 'default' => 0 ),
+					'actor_id'    => array( 'type' => 'integer', 'default' => 0 ),
+					'search'      => array( 'type' => 'string', 'default' => '' ),
+					'date_from'   => array( 'type' => 'string', 'default' => '' ),
+					'date_to'     => array( 'type' => 'string', 'default' => '' ),
+					'per_page'    => array( 'type' => 'integer', 'default' => 30 ),
+					'page'        => array( 'type' => 'integer', 'default' => 1 ),
+				),
+				'additionalProperties' => false,
+				'default'              => array(),
+			),
+			'output_schema'       => array(
+				'type' => 'object',
+			),
+			'meta'                => pix_ability_meta( true, false, true ),
+			'execute_callback'    => static function ( $input = null ): array {
+				if ( ! function_exists( 'pix_query_audit_log' ) ) {
+					return array(
+						'items'   => array(),
+						'total'   => 0,
+						'summary' => array( 'last_24h' => 0, 'last_7d' => 0, 'total' => 0 ),
+					);
+				}
+				return pix_query_audit_log( is_array( $input ) ? $input : array() );
+			},
+		)
+	);
 }
 add_action( 'wp_abilities_api_init', 'pix_register_abilities' );

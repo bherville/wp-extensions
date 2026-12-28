@@ -32,6 +32,60 @@
 		return node;
 	}
 
+	// ---- Pure-JS SHA-256 + 8x8 perceptual dHash duplicate detection helpers ----
+	function computeFileSha256(file) {
+		if (!window.crypto || !window.crypto.subtle || !file || !file.arrayBuffer) {
+			return Promise.resolve('');
+		}
+		return file.arrayBuffer().then(function (buf) {
+			return window.crypto.subtle.digest('SHA-256', buf);
+		}).then(function (digest) {
+			var bytes = new Uint8Array(digest);
+			var hex = '';
+			for (var i = 0; i < bytes.length; i++) {
+				hex += bytes[i].toString(16).padStart(2, '0');
+			}
+			return hex;
+		}).catch(function () {
+			return '';
+		});
+	}
+
+	function computeImageDhash(objectUrl) {
+		return new Promise(function (resolve) {
+			var img = new Image();
+			img.onload = function () {
+				try {
+					var canvas = document.createElement('canvas');
+					canvas.width = 9;
+					canvas.height = 8;
+					var ctx = canvas.getContext('2d');
+					ctx.drawImage(img, 0, 0, 9, 8);
+					var data = ctx.getImageData(0, 0, 9, 8).data;
+					var bits = '';
+					for (var y = 0; y < 8; y++) {
+						for (var x = 0; x < 8; x++) {
+							var i1 = (y * 9 + x) * 4;
+							var i2 = (y * 9 + x + 1) * 4;
+							var l1 = 0.299 * data[i1] + 0.587 * data[i1 + 1] + 0.114 * data[i1 + 2];
+							var l2 = 0.299 * data[i2] + 0.587 * data[i2 + 1] + 0.114 * data[i2 + 2];
+							bits += (l1 > l2) ? '1' : '0';
+						}
+					}
+					var hex = '';
+					for (var b = 0; b < 64; b += 4) {
+						hex += parseInt(bits.slice(b, b + 4), 2).toString(16);
+					}
+					resolve(hex);
+				} catch (e) {
+					resolve('');
+				}
+			};
+			img.onerror = function () { resolve(''); };
+			img.src = objectUrl;
+		});
+	}
+
 	// ---- Pure-JS PNG AI metadata parser (tEXt, iTXt, zTXt) ----
 	function readLatin1(bytes, start, end) {
 		var out = '';
@@ -459,6 +513,83 @@
 			}
 		}
 
+		function checkDuplicatesForItem(itemObj) {
+			if (!cfg.duplicatesCheckUrl || !itemObj || !itemObj.file) {
+				return;
+			}
+			Promise.all([computeFileSha256(itemObj.file), computeImageDhash(itemObj.url)])
+				.then(function (pair) {
+					var sha256 = pair[0] || '';
+					var dhash = pair[1] || '';
+					if (!sha256 && !dhash) {
+						return null;
+					}
+					return fetch(cfg.duplicatesCheckUrl, {
+						method: 'POST',
+						credentials: 'same-origin',
+						headers: {
+							'Content-Type': 'application/json',
+							'X-WP-Nonce': cfg.nonce
+						},
+						body: JSON.stringify({ name: itemObj.file.name, sha256: sha256, dhash: dhash })
+					}).then(function (resp) { return resp.ok ? resp.json() : null; });
+				})
+				.then(function (data) {
+					if (!data || !data.has_duplicates || !Array.isArray(data.results)) {
+						return;
+					}
+					var matches = (data.results[0] && Array.isArray(data.results[0].matches)) ? data.results[0].matches : [];
+					if (!matches.length || !els.dupBanner) {
+						return;
+					}
+					renderDuplicateBanner(matches);
+				})
+				.catch(function () {
+					// Duplicate pre-check is advisory; server also verifies on submit.
+				});
+		}
+
+		function renderDuplicateBanner(matches) {
+			if (!els.dupBanner) {
+				return;
+			}
+			els.dupBanner.innerHTML = '';
+			els.dupBanner.hidden = false;
+			els.dupBanner.appendChild(el('strong', 'pix-up-dup-title', 'Possible duplicate detected'));
+			var list = el('div', 'pix-up-dup-list');
+			matches.slice(0, 4).forEach(function (m) {
+				var row = el('div', 'pix-up-dup-row');
+				if (m.thumbnail_url) {
+					var img = el('img', 'pix-up-dup-thumb');
+					img.src = m.thumbnail_url;
+					img.alt = m.title || '';
+					row.appendChild(img);
+				}
+				var info = el('div', 'pix-up-dup-info');
+				var titleLink = el('a', '', m.title || ('Post #' + m.post_id));
+				titleLink.href = m.url || m.edit_url || '#';
+				titleLink.target = '_blank';
+				titleLink.rel = 'noopener noreferrer';
+				info.appendChild(titleLink);
+				var badgeText = m.match_type === 'exact'
+					? 'Exact Match · ' + (m.status || '')
+					: 'Similar (dist ' + m.distance + ') · ' + (m.status || '');
+				info.appendChild(el('span', 'pix-up-dup-badge', badgeText));
+				row.appendChild(info);
+				list.appendChild(row);
+			});
+			els.dupBanner.appendChild(list);
+
+			var overrideLabel = el('label', 'pix-up-dup-override');
+			var cb = document.createElement('input');
+			cb.type = 'checkbox';
+			cb.checked = Boolean(els.ignoreDuplicates && els.ignoreDuplicates.checked);
+			els.ignoreDuplicates = cb;
+			overrideLabel.appendChild(cb);
+			overrideLabel.appendChild(el('span', '', 'Upload anyway (ignore duplicate warning)'));
+			els.dupBanner.appendChild(overrideLabel);
+		}
+
 		function addFiles(fileList) {
 			showError('');
 			var incoming = Array.prototype.slice.call(fileList || []);
@@ -504,6 +635,7 @@
 					pngParsedOnce = true;
 					parsePngMetadata(file).then(applyPngMeta);
 				}
+				checkDuplicatesForItem(obj);
 			});
 			renderPreviews();
 			if (skipped.length) {
@@ -653,6 +785,9 @@
 			fd.append('gen_negative_prompt', els.genNegative.value.trim());
 			fd.append('gen_show_prompt', els.genShowPrompt.checked ? '1' : '0');
 			fd.append('status', selectedStatus);
+			if (els.ignoreDuplicates && els.ignoreDuplicates.checked) {
+				fd.append('ignore_duplicates', '1');
+			}
 			if (runAi) {
 				fd.append('run_ai', '1');
 				fd.append('confirm_explicit', confirmExplicit ? '1' : '0');
@@ -776,6 +911,10 @@
 			els.pngPill.hidden = true;
 			left.appendChild(els.pngPill);
 
+			els.dupBanner = el('div', 'pix-up-dup-banner');
+			els.dupBanner.hidden = true;
+			left.appendChild(els.dupBanner);
+
 			els.previews = el('div', 'pix-up-previews');
 			left.appendChild(els.previews);
 			form.appendChild(left);
@@ -854,6 +993,8 @@
 			els.tags = el('input', 'pix-up-input');
 			els.tags.type = 'text';
 			els.tags.placeholder = 'anime, portrait, sunset (comma-separated)';
+			els.tags.setAttribute('data-pix-autocomplete', 'post_tag');
+			els.tags.setAttribute('autocomplete', 'off');
 			tagWrap.appendChild(els.tags);
 			if (popularTags.length) {
 				var qWrap = el('div', 'pix-up-quick-tags');
@@ -877,6 +1018,8 @@
 			els.series = el('input', 'pix-up-input');
 			els.series.type = 'text';
 			els.series.placeholder = 'Optional series name (comma-separate for several)';
+			els.series.setAttribute('data-pix-autocomplete', 'pix_series');
+			els.series.setAttribute('autocomplete', 'off');
 			if (seriesList.length) {
 				var dl = el('datalist');
 				dl.id = 'pix-up-series-list';
@@ -993,6 +1136,7 @@
 			syncStatusBtns();
 			form.appendChild(right);
 			root.appendChild(form);
+			window.dispatchEvent(new CustomEvent('pix:init-autocomplete', { detail: { root: root } }));
 		}
 
 		// Allow pasting images directly from clipboard anywhere on the upload page.

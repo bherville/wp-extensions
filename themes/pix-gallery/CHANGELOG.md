@@ -1,5 +1,13 @@
 # pix-gallery
 
+## 1.17.0
+
+### Minor Changes
+
+- **Gallery Layout & Density Switcher** (`functions.php`, `template-parts/filter-bar.php`, `template-parts/artwork-card.php`, `assets/js/theme.js`, `assets/js/gallery-filters.js`, `style.css`): added zero-FOUC user-saved Grid/Masonry (natural aspect ratio with uncropped `medium_large` WebP swap) and Compact/Cozy/Large card density controls.
+- **Explore Navigation Links** (`functions.php`, `header.php`, `footer.php`): added `pix_theme_get_explore_url()` and Explore links in the header and footer.
+- **Companion Integrations** (`inc/gallery-api.php`, `inc/quick-edit.php`, `inc/bulk-edit.php`, `inc/cache.php`): wired muted tag/category tax clauses into dynamic gallery & slideshow REST queries, added autocomplete attributes to quick-edit and bulk-edit tag/series inputs, added audit log hooks for quick-edit/bulk-edit/unapprove/trash actions, and ignored `pix_shared_collections_index` and `pix_audit_db_version` in cache option-change invalidation.
+
 ## 1.16.0
 
 ### Minor Changes

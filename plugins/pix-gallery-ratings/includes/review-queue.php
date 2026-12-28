@@ -674,6 +674,15 @@ function pix_rest_review_update( WP_REST_Request $request ) {
 	}
 
 	$post = get_post( $post_id );
+	if ( function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event(
+			'artwork_edited',
+			'post',
+			$post_id,
+			$post instanceof WP_Post ? wp_strip_all_tags( get_the_title( $post ) ) : '',
+			array( 'source' => 'review_queue' )
+		);
+	}
 	return rest_ensure_response(
 		array(
 			'item'            => $post instanceof WP_Post ? pix_serialize_review_item( $post ) : null,
@@ -771,9 +780,13 @@ function pix_rest_review_approve( WP_REST_Request $request ) {
 		update_post_meta( $post_id, '_pix_approved_at', $approved_t );
 
 		$published_post = get_post( $post_id );
+		$pub_title      = $published_post instanceof WP_Post ? html_entity_decode( wp_strip_all_tags( get_the_title( $published_post ) ), ENT_QUOTES, 'UTF-8' ) : '';
+		if ( function_exists( 'pix_log_audit_event' ) ) {
+			pix_log_audit_event( 'artwork_approved', 'post', $post_id, $pub_title );
+		}
 		$approved[]     = array(
 			'id'    => $post_id,
-			'title' => $published_post instanceof WP_Post ? html_entity_decode( wp_strip_all_tags( get_the_title( $published_post ) ), ENT_QUOTES, 'UTF-8' ) : '',
+			'title' => $pub_title,
 			'url'   => (string) get_permalink( $post_id ),
 		);
 	}
@@ -832,6 +845,9 @@ function pix_rest_review_trash( WP_REST_Request $request ) {
 			continue;
 		}
 
+		if ( function_exists( 'pix_log_audit_event' ) ) {
+			pix_log_audit_event( 'artwork_trashed', 'post', $post_id, wp_strip_all_tags( get_the_title( $post ) ), array( 'source' => 'review_queue' ) );
+		}
 		$trashed[] = $post_id;
 	}
 

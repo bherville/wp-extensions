@@ -1020,6 +1020,8 @@
 				type: 'text',
 				className: 'pix-review-input',
 				list: datalistId,
+				'data-pix-autocomplete': 'pix_series',
+				autocomplete: 'off',
 				value: state.draft.seriesText,
 				placeholder: 'Optional series name',
 				onInput: function (e) {
@@ -1027,6 +1029,9 @@
 					markDirty();
 				}
 			});
+			window.setTimeout(function () {
+				window.dispatchEvent(new CustomEvent('pix:init-autocomplete', { detail: { root: document } }));
+			}, 0);
 
 			var dimsPill = item.dimensions
 				? el('span', { className: 'pix-review-dims-pill' }, [

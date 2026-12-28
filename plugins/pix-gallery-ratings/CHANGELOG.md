@@ -1,5 +1,15 @@
 # pix-gallery-ratings
 
+## 1.18.0
+
+### Minor Changes
+
+- **Per-User Muted Tags & Categories** (`includes/muted-filters.php`, `user-preferences.php`, `rendering.php`, `query-filter.php`, `cache.php`): hide or blur specific tags and categories per user, enforced across browse, REST, feeds, adjacent links, slideshow, and viewer cache buckets (v3).
+- **Named Bookmark Collections** (`includes/collections.php`, `bookmarks.php`, `assets/pix-ratings.js`): organize saved artworks into named collections with a quick collection picker popover, owner management bar, and optional shareable public links (`?collection=<token>`) that honor every viewer's content rating and mute settings.
+- **Tag Autocomplete, Cleanup/Merge Tool & Explore Directory** (`includes/taxonomy-tools.php`, `assets/pix-autocomplete.js`, `assets/pix-taxonomy-tools.css`): live `/pix/v1/terms/suggest` autocomplete across upload, review, quick edit, bulk edit, and muted tags; `Pix Gallery → Tag Cleanup` admin tool with near-duplicate detection, manual merge, and unused term pruning; and a viewer-safe `/explore/` directory (`[pix_explore]`).
+- **Duplicate & Near-Duplicate Detection** (`includes/duplicate-detection.php`, `upload-page.php`, `assets/pix-upload.js`): SHA-256 + 8×8 perceptual dHash indexing, batched admin backfill compatible with Advanced Media Offloader, `/pix/v1/duplicates/check` REST route, and client/server duplicate warnings on `/upload/` with override support.
+- **Moderation & Activity Audit Log** (`includes/audit-log.php`, `roles-manager.php`, `abilities.php`): append-only `wp_pix_audit_log` table, `pix_view_audit_log` capability (schema v4), instrumentation across upload/review/AI/cache/roles/taxonomy/quick-edit/bulk-edit, `Pix Gallery → Audit Log` screen with CSV export, and 12th MCP ability `pix/get-audit-log`.
+
 ## 1.17.0
 
 ### Minor Changes

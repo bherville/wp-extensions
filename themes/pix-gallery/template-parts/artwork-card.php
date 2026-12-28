@@ -24,6 +24,30 @@ $pix_card_pos            = isset( $GLOBALS['pix_card_seq'] ) ? (int) $GLOBALS['p
 $GLOBALS['pix_card_seq'] = $pix_card_pos + 1;
 $pix_first_page          = max( 1, (int) get_query_var( 'paged' ) ) === 1;
 $pix_loading             = ( $pix_first_page && $pix_card_pos < (int) apply_filters( 'pix_theme_eager_card_count', 4 ) ) ? 'eager' : 'lazy';
+$pix_card_aspect  = '1';
+$pix_masonry_src  = '';
+$pix_masonry_sset = '';
+$pix_grid_src     = '';
+$pix_grid_sset    = '';
+
+if ( $thumb_id > 0 ) {
+	$att_meta = wp_get_attachment_metadata( $thumb_id );
+	if ( is_array( $att_meta ) && ! empty( $att_meta['width'] ) && ! empty( $att_meta['height'] ) && (int) $att_meta['height'] > 0 ) {
+		$ratio           = (float) $att_meta['width'] / (float) $att_meta['height'];
+		$ratio           = max( 0.5, min( 2.2, $ratio ) );
+		$pix_card_aspect = number_format( $ratio, 4, '.', '' );
+	}
+	$pix_grid_src    = (string) wp_get_attachment_image_url( $thumb_id, 'pix-card' );
+	$pix_grid_sset   = (string) wp_get_attachment_image_srcset( $thumb_id, 'pix-card' );
+	$pix_masonry_src = (string) wp_get_attachment_image_url( $thumb_id, 'medium_large' );
+	if ( '' === $pix_masonry_src ) {
+		$pix_masonry_src = (string) wp_get_attachment_image_url( $thumb_id, 'large' );
+	}
+	if ( '' === $pix_masonry_src ) {
+		$pix_masonry_src = (string) wp_get_attachment_image_url( $thumb_id, 'full' );
+	}
+	$pix_masonry_sset = (string) wp_get_attachment_image_srcset( $thumb_id, 'medium_large' );
+}
 ?>
 <article
 	id="post-<?php echo esc_attr( (string) $post_id ); ?>"
@@ -32,7 +56,7 @@ $pix_loading             = ( $pix_first_page && $pix_card_pos < (int) apply_filt
 	data-pix-rating="<?php echo esc_attr( $rating_slug ); ?>"
 	data-pix-title="<?php echo esc_attr( wp_strip_all_tags( $title ) ); ?>"
 >
-	<div class="pix-card-media">
+	<div class="pix-card-media" style="--pix-card-aspect: <?php echo esc_attr( $pix_card_aspect ); ?>;">
 		<?php if ( '' !== $badges_html ) : ?>
 			<div class="pix-card-badges"><?php echo $badges_html; // phpcs:ignore WordPress.Security.EscapeOutput.OutputNotEscaped ?></div>
 		<?php endif; ?>
@@ -65,17 +89,30 @@ $pix_loading             = ( $pix_first_page && $pix_card_pos < (int) apply_filt
 			<?php
 			$img_tag = '';
 			if ( $thumb_id > 0 ) {
+				$img_attrs = array(
+					'class'    => 'pix-card-img',
+					'alt'      => $title,
+					'loading'  => $pix_loading,
+					'decoding' => 'async',
+					'sizes'    => '(max-width: 600px) 50vw, (max-width: 1100px) 33vw, 260px',
+				);
+				if ( '' !== $pix_grid_src ) {
+					$img_attrs['data-pix-grid-src'] = $pix_grid_src;
+				}
+				if ( '' !== $pix_grid_sset ) {
+					$img_attrs['data-pix-grid-srcset'] = $pix_grid_sset;
+				}
+				if ( '' !== $pix_masonry_src ) {
+					$img_attrs['data-pix-masonry-src'] = $pix_masonry_src;
+				}
+				if ( '' !== $pix_masonry_sset ) {
+					$img_attrs['data-pix-masonry-srcset'] = $pix_masonry_sset;
+				}
 				$img_tag = wp_get_attachment_image(
 					$thumb_id,
 					'pix-card',
 					false,
-					array(
-						'class'    => 'pix-card-img',
-						'alt'      => $title,
-						'loading'  => $pix_loading,
-						'decoding' => 'async',
-						'sizes'    => '(max-width: 600px) 50vw, (max-width: 1100px) 33vw, 260px',
-					)
+					$img_attrs
 				);
 				if ( $pix_first_page && 0 === $pix_card_pos && '' !== $img_tag ) {
 					$img_tag = preg_replace( '/<img\s/', '<img fetchpriority="high" ', $img_tag, 1 );

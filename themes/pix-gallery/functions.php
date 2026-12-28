@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.16.0' );
+define( 'PIX_THEME_VERSION', '1.17.0' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 require_once get_template_directory() . '/inc/cache.php';
@@ -189,7 +189,7 @@ add_action( 'wp_enqueue_scripts', 'pix_theme_enqueue_assets' );
  */
 function pix_theme_early_mode_script(): void {
 	$default_mode = function_exists( 'pix_theme_get_default_mode' ) ? pix_theme_get_default_mode() : 'system';
-	echo '<script>(function(){try{var d=' . wp_json_encode( $default_mode ) . ";var p=localStorage.getItem('pix-theme');if(p!=='light'&&p!=='dark'&&p!=='system'){p=d;}var r=p==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;document.documentElement.setAttribute('data-theme-pref',p);document.documentElement.setAttribute('data-theme',r);}catch(e){}})();</script>\n";
+	echo '<script>(function(){try{var d=' . wp_json_encode( $default_mode ) . ";var p=localStorage.getItem('pix-theme');if(p!=='light'&&p!=='dark'&&p!=='system'){p=d;}var r=p==='system'?(window.matchMedia&&window.matchMedia('(prefers-color-scheme: dark)').matches?'dark':'light'):p;var h=document.documentElement;h.setAttribute('data-theme-pref',p);h.setAttribute('data-theme',r);var l=localStorage.getItem('pix-layout');if(l!=='grid'&&l!=='masonry'){l='grid';}h.setAttribute('data-gallery-layout',l);var dn=localStorage.getItem('pix-density');if(dn!=='compact'&&dn!=='cozy'&&dn!=='large'){dn='cozy';}h.setAttribute('data-gallery-density',dn);}catch(e){}})();</script>\n";
 }
 add_action( 'wp_head', 'pix_theme_early_mode_script', 1 );
 
@@ -235,6 +235,22 @@ function pix_theme_get_bookmarks_url(): string {
 function pix_theme_get_upload_url(): string {
 	if ( function_exists( 'pix_get_upload_page_url' ) ) {
 		return pix_get_upload_page_url();
+	}
+
+	return '';
+}
+
+/**
+ * Helper to fetch the front-end Explore directory page URL safely even if the plugin is inactive.
+ */
+function pix_theme_get_explore_url(): string {
+	if ( function_exists( 'pix_get_explore_page_url' ) ) {
+		return pix_get_explore_page_url();
+	}
+
+	$page = get_page_by_path( 'explore' );
+	if ( $page instanceof WP_Post && 'publish' === $page->post_status ) {
+		return (string) get_permalink( $page );
 	}
 
 	return '';

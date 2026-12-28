@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.17.0
+ * Version:           1.18.0
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,26 +13,31 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.17.0' );
+define( 'PIX_RATINGS_VERSION', '1.18.0' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
 
 require_once PIX_RATINGS_DIR . 'includes/taxonomies.php';
+require_once PIX_RATINGS_DIR . 'includes/taxonomy-tools.php';
 require_once PIX_RATINGS_DIR . 'includes/user-preferences.php';
+require_once PIX_RATINGS_DIR . 'includes/muted-filters.php';
 require_once PIX_RATINGS_DIR . 'includes/cache.php';
 require_once PIX_RATINGS_DIR . 'includes/cache-dashboard.php';
 require_once PIX_RATINGS_DIR . 'includes/dashboard-widgets.php';
 require_once PIX_RATINGS_DIR . 'includes/query-filter.php';
 require_once PIX_RATINGS_DIR . 'includes/rest-guard.php';
 require_once PIX_RATINGS_DIR . 'includes/image-optimization.php';
+require_once PIX_RATINGS_DIR . 'includes/duplicate-detection.php';
 require_once PIX_RATINGS_DIR . 'includes/search.php';
 require_once PIX_RATINGS_DIR . 'includes/rendering.php';
 require_once PIX_RATINGS_DIR . 'includes/admin-settings.php';
 require_once PIX_RATINGS_DIR . 'includes/privacy.php';
 require_once PIX_RATINGS_DIR . 'includes/generation-meta.php';
 require_once PIX_RATINGS_DIR . 'includes/bookmarks.php';
+require_once PIX_RATINGS_DIR . 'includes/collections.php';
 require_once PIX_RATINGS_DIR . 'includes/roles-manager.php';
+require_once PIX_RATINGS_DIR . 'includes/audit-log.php';
 require_once PIX_RATINGS_DIR . 'includes/review-queue.php';
 require_once PIX_RATINGS_DIR . 'includes/upload-page.php';
 require_once PIX_RATINGS_DIR . 'includes/ai-reclassify.php';
@@ -108,10 +113,14 @@ function pix_ratings_activate(): void {
 	}
 
 	pix_sync_roles_and_caps();
+	if ( function_exists( 'pix_audit_ensure_table' ) ) {
+		pix_audit_ensure_table();
+	}
 	pix_ratings_ensure_default_page( 'pix_preferences_page_id', 'preferences', __( 'Content Preferences', 'pix-gallery-ratings' ), 'pix_content_preferences', true );
 	pix_ratings_ensure_default_page( 'pix_bookmarks_page_id', 'bookmarks', __( 'Bookmarks', 'pix-gallery-ratings' ), 'pix_bookmarks', true );
 	pix_ratings_ensure_default_page( 'pix_review_page_id', 'review', __( 'Review Queue', 'pix-gallery-ratings' ), 'pix_review_queue', true );
 	pix_ratings_ensure_default_page( 'pix_upload_page_id', 'upload', __( 'Upload Artwork', 'pix-gallery-ratings' ), 'pix_upload_artwork', true );
+	pix_ratings_ensure_default_page( 'pix_explore_page_id', 'explore', __( 'Explore', 'pix-gallery-ratings' ), 'pix_explore', true );
 	pix_ratings_ensure_default_page( 'pix_roles_page_id', 'roles', __( 'Roles & Permissions', 'pix-gallery-ratings' ), 'pix_role_manager', true );
 
 	update_option( 'pix_ratings_flush_rewrite', '1' );
@@ -138,10 +147,14 @@ function pix_ratings_maybe_upgrade(): void {
 	if ( $installed_version !== PIX_RATINGS_VERSION ) {
 		pix_seed_default_terms();
 		pix_sync_roles_and_caps();
+		if ( function_exists( 'pix_audit_ensure_table' ) ) {
+			pix_audit_ensure_table();
+		}
 		pix_ratings_ensure_default_page( 'pix_preferences_page_id', 'preferences', __( 'Content Preferences', 'pix-gallery-ratings' ), 'pix_content_preferences', false );
 		pix_ratings_ensure_default_page( 'pix_bookmarks_page_id', 'bookmarks', __( 'Bookmarks', 'pix-gallery-ratings' ), 'pix_bookmarks', false );
 		pix_ratings_ensure_default_page( 'pix_review_page_id', 'review', __( 'Review Queue', 'pix-gallery-ratings' ), 'pix_review_queue', false );
 		pix_ratings_ensure_default_page( 'pix_upload_page_id', 'upload', __( 'Upload Artwork', 'pix-gallery-ratings' ), 'pix_upload_artwork', version_compare( $installed_version, '1.15.0', '<' ) );
+		pix_ratings_ensure_default_page( 'pix_explore_page_id', 'explore', __( 'Explore', 'pix-gallery-ratings' ), 'pix_explore', version_compare( $installed_version, '1.18.0', '<' ) );
 		pix_ratings_ensure_default_page( 'pix_roles_page_id', 'roles', __( 'Roles & Permissions', 'pix-gallery-ratings' ), 'pix_role_manager', version_compare( $installed_version, '1.9.0', '<' ) );
 		update_option( 'pix_ratings_version', PIX_RATINGS_VERSION );
 		$needs_flush = true;
@@ -176,15 +189,38 @@ function pix_ratings_enqueue_assets(): void {
 		true
 	);
 
+	if ( is_user_logged_in() ) {
+		wp_enqueue_script(
+			'pix-autocomplete',
+			PIX_RATINGS_URL . 'assets/pix-autocomplete.js',
+			array(),
+			PIX_RATINGS_VERSION,
+			true
+		);
+		wp_localize_script(
+			'pix-autocomplete',
+			'pixAutocompleteConfig',
+			array(
+				'suggestUrl' => esc_url_raw( rest_url( 'pix/v1/terms/suggest' ) ),
+				'nonce'      => wp_create_nonce( 'wp_rest' ),
+			)
+		);
+	}
+
 	wp_localize_script(
 		'pix-ratings',
 		'pixRatingsData',
 		array(
-			'toggleUrl'     => esc_url_raw( rest_url( 'pix/v1/bookmarks/toggle' ) ),
-			'nonce'         => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
-			'isLoggedIn'    => is_user_logged_in(),
-			'loginUrl'      => wp_login_url( is_singular() ? get_permalink() : home_url( '/' ) ),
-			'bookmarkedIds' => is_user_logged_in() ? pix_get_user_bookmarks() : array(),
+			'toggleUrl'            => esc_url_raw( rest_url( 'pix/v1/bookmarks/toggle' ) ),
+			'collectionsUrl'       => esc_url_raw( rest_url( 'pix/v1/collections' ) ),
+			'collectionsAssignUrl' => esc_url_raw( rest_url( 'pix/v1/collections/assign' ) ),
+			'nonce'                => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
+			'isLoggedIn'           => is_user_logged_in(),
+			'loginUrl'             => wp_login_url( is_singular() ? get_permalink() : home_url( '/' ) ),
+			'bookmarkedIds'        => is_user_logged_in() ? pix_get_user_bookmarks() : array(),
+			'collections'          => ( is_user_logged_in() && function_exists( 'pix_get_user_collections' ) )
+				? array_map( 'pix_serialize_collection', pix_get_user_collections() )
+				: array(),
 		)
 	);
 
@@ -257,11 +293,12 @@ function pix_ratings_enqueue_assets(): void {
 			'pix-upload',
 			'pixUploadConfig',
 			array(
-				'uploadUrl' => esc_url_raw( rest_url( 'pix/v1/upload' ) ),
-				'nonce'     => wp_create_nonce( 'wp_rest' ),
-				'homeUrl'   => esc_url_raw( home_url( '/' ) ),
-				'reviewUrl' => esc_url_raw( pix_get_review_page_url() ),
-				'options'   => pix_get_upload_form_options(),
+				'uploadUrl'          => esc_url_raw( rest_url( 'pix/v1/upload' ) ),
+				'duplicatesCheckUrl' => esc_url_raw( rest_url( 'pix/v1/duplicates/check' ) ),
+				'nonce'              => wp_create_nonce( 'wp_rest' ),
+				'homeUrl'            => esc_url_raw( home_url( '/' ) ),
+				'reviewUrl'          => esc_url_raw( pix_get_review_page_url() ),
+				'options'            => pix_get_upload_form_options(),
 			)
 		);
 	}

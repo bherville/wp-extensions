@@ -20,6 +20,12 @@ defined( 'ABSPATH' ) || exit;
 		</div>
 		<nav class="pix-footer-links" aria-label="<?php esc_attr_e( 'Footer links', 'pix-gallery' ); ?>">
 			<a href="<?php echo esc_url( home_url( '/' ) ); ?>"><?php esc_html_e( 'Gallery', 'pix-gallery' ); ?></a>
+			<?php
+			$pix_footer_explore_url = function_exists( 'pix_theme_get_explore_url' ) ? pix_theme_get_explore_url() : '';
+			if ( '' !== $pix_footer_explore_url ) :
+				?>
+				<a href="<?php echo esc_url( $pix_footer_explore_url ); ?>"><?php esc_html_e( 'Explore', 'pix-gallery' ); ?></a>
+			<?php endif; ?>
 			<?php if ( function_exists( 'pix_get_effective_prefs' ) ) : ?>
 				<a href="<?php echo esc_url( pix_theme_get_preferences_url() ); ?>"><?php esc_html_e( 'Content Preferences', 'pix-gallery' ); ?></a>
 			<?php endif; ?>

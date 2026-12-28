@@ -826,6 +826,20 @@ function pix_reclassify_post_with_ai( int $post_id, ?string $provider_override =
 		return new WP_Error( 'pix_invalid_post', __( 'Artwork not found.', 'pix-gallery-ratings' ), array( 'status' => 404 ) );
 	}
 
+	if ( function_exists( 'pix_log_audit_event' ) ) {
+		$new_rating = function_exists( 'pix_get_post_rating' ) ? (string) ( pix_get_post_rating( $post_id )['slug'] ?? '' ) : '';
+		pix_log_audit_event(
+			'artwork_reclassified',
+			'post',
+			$post_id,
+			wp_strip_all_tags( get_the_title( $updated_post ) ),
+			array(
+				'provider' => $effective['id'],
+				'rating'   => $new_rating,
+			)
+		);
+	}
+
 	return array(
 		'item'           => pix_serialize_review_item( $updated_post ),
 		'provider_id'    => $effective['id'],

@@ -353,6 +353,32 @@ function pix_rest_handle_web_upload( WP_REST_Request $request ) {
 		}
 	}
 
+	// Server-side duplicate detection (exact SHA-256 + 8x8 perceptual dHash) unless overridden.
+	$ignore_duplicates = rest_sanitize_boolean( $request->get_param( 'ignore_duplicates' ) );
+	if ( ! $ignore_duplicates && function_exists( 'pix_compute_image_hashes' ) && function_exists( 'pix_find_duplicate_artworks' ) ) {
+		$dup_matches = array();
+		foreach ( $files as $file ) {
+			$hashes  = pix_compute_image_hashes( $file['tmp_name'] );
+			$matches = pix_find_duplicate_artworks( $hashes['sha256'], $hashes['dhash'] );
+			if ( ! empty( $matches ) ) {
+				foreach ( $matches as $m ) {
+					$m['source_file'] = $file['name'];
+					$dup_matches[]    = $m;
+				}
+			}
+		}
+		if ( ! empty( $dup_matches ) ) {
+			return new WP_Error(
+				'pix_duplicate_detected',
+				__( 'A matching or very similar artwork already exists in the gallery. Check "Upload anyway" to override.', 'pix-gallery-ratings' ),
+				array(
+					'status'  => 409,
+					'matches' => array_slice( $dup_matches, 0, 5 ),
+				)
+			);
+		}
+	}
+
 	// Sanitize post metadata.
 	$title = sanitize_text_field( (string) $request->get_param( 'title' ) );
 	if ( '' === $title ) {
@@ -503,6 +529,18 @@ function pix_rest_handle_web_upload( WP_REST_Request $request ) {
 	}
 	set_post_thumbnail( $post_id, $attachment_ids[0] );
 
+	// Ensure exact SHA-256 and perceptual dHash are synced onto the post.
+	if ( function_exists( 'pix_index_attachment_hashes' ) ) {
+		foreach ( $attachment_ids as $att_id ) {
+			if ( '' === (string) get_post_meta( $att_id, '_pix_file_sha256', true ) ) {
+				pix_index_attachment_hashes( $att_id );
+			}
+		}
+		if ( function_exists( 'pix_sync_primary_hashes_to_post' ) ) {
+			pix_sync_primary_hashes_to_post( $post_id, $attachment_ids[0] );
+		}
+	}
+
 	// Assign taxonomies.
 	if ( taxonomy_exists( 'age_rating' ) ) {
 		wp_set_object_terms( $post_id, array( $age_rating ), 'age_rating', false );
@@ -583,6 +621,20 @@ function pix_rest_handle_web_upload( WP_REST_Request $request ) {
 
 	if ( function_exists( 'pix_bump_cache_generation' ) ) {
 		pix_bump_cache_generation( false, 'web-upload' );
+	}
+
+	if ( function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event(
+			'artwork_uploaded',
+			'post',
+			$post_id,
+			$title,
+			array(
+				'image_count' => count( $attachment_ids ),
+				'status'      => $target_status,
+				'rating'      => $age_rating,
+			)
+		);
 	}
 
 	$thumb_url = (string) wp_get_attachment_image_url( $attachment_ids[0], 'pix-card' );

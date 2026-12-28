@@ -74,6 +74,18 @@ $pix_default_mode = function_exists( 'pix_theme_get_default_mode' ) ? pix_theme_
 			);
 			?>
 
+			<?php
+			$pix_explore_url = function_exists( 'pix_theme_get_explore_url' ) ? pix_theme_get_explore_url() : '';
+			if ( '' !== $pix_explore_url ) :
+				?>
+				<a class="pix-icon-link pix-explore-nav-link" href="<?php echo esc_url( $pix_explore_url ); ?>" title="<?php esc_attr_e( 'Explore Categories, Series & Tags', 'pix-gallery' ); ?>" aria-label="<?php esc_attr_e( 'Explore', 'pix-gallery' ); ?>">
+					<svg width="15" height="15" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+						<circle cx="12" cy="12" r="10"></circle>
+						<polygon points="16.24 7.76 14.12 14.12 7.76 16.24 9.88 9.88 16.24 7.76"></polygon>
+					</svg>
+				</a>
+			<?php endif; ?>
+
 			<div class="pix-theme-switcher" role="group" aria-label="<?php esc_attr_e( 'Theme mode', 'pix-gallery' ); ?>">
 				<button type="button" class="pix-theme-opt<?php echo 'system' === $pix_default_mode ? ' is-active' : ''; ?>" data-theme-value="system" aria-pressed="<?php echo 'system' === $pix_default_mode ? 'true' : 'false'; ?>" aria-label="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>">
 					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

@@ -100,6 +100,12 @@ function pix_build_rating_tax_clauses( bool $include_get_filters = true ): array
 		);
 	}
 
+	if ( function_exists( 'pix_build_muted_tax_clauses' ) ) {
+		foreach ( pix_build_muted_tax_clauses() as $muted_clause ) {
+			$clauses[] = $muted_clause;
+		}
+	}
+
 	if ( $include_get_filters ) {
 		// ?rating=<slug[,slug]> — only honor values allowed by the user's preferences.
 		if ( isset( $_GET['rating'] ) ) {
@@ -291,8 +297,10 @@ function pix_filter_rest_post_query( array $args, WP_REST_Request $request ): ar
 		return $args;
 	}
 
-	$prefs = pix_get_effective_prefs();
-	if ( empty( $prefs['disallowed_ratings'] ) ) {
+	$prefs      = pix_get_effective_prefs();
+	$has_rating = ! empty( $prefs['disallowed_ratings'] );
+	$muted_cls  = function_exists( 'pix_build_muted_tax_clauses' ) ? pix_build_muted_tax_clauses() : array();
+	if ( ! $has_rating && empty( $muted_cls ) ) {
 		return $args;
 	}
 
@@ -304,12 +312,17 @@ function pix_filter_rest_post_query( array $args, WP_REST_Request $request ): ar
 		}
 		$merged[] = $clause;
 	}
-	$merged[] = array(
-		'taxonomy' => 'age_rating',
-		'field'    => 'slug',
-		'terms'    => $prefs['disallowed_ratings'],
-		'operator' => 'NOT IN',
-	);
+	if ( $has_rating ) {
+		$merged[] = array(
+			'taxonomy' => 'age_rating',
+			'field'    => 'slug',
+			'terms'    => $prefs['disallowed_ratings'],
+			'operator' => 'NOT IN',
+		);
+	}
+	foreach ( $muted_cls as $muted_clause ) {
+		$merged[] = $muted_clause;
+	}
 
 	$args['tax_query'] = $merged;
 	return $args;
@@ -576,29 +589,73 @@ function pix_filter_adjacent_post_where( string $where ): string {
 		return $where;
 	}
 
-	$prefs = pix_get_effective_prefs();
-	if ( empty( $prefs['disallowed_ratings'] ) ) {
+	$prefs      = pix_get_effective_prefs();
+	$muted_tags = array();
+	$muted_cats = array();
+	if ( function_exists( 'pix_get_user_muted_prefs' ) ) {
+		$mp = pix_get_user_muted_prefs();
+		if ( 'hide' === $mp['mute_mode'] ) {
+			$muted_tags = array_values( array_unique( array_map( 'sanitize_title', $mp['muted_tags'] ) ) );
+			$muted_cats = array_values( array_unique( array_map( 'sanitize_title', $mp['muted_categories'] ) ) );
+		}
+	}
+
+	if ( empty( $prefs['disallowed_ratings'] ) && empty( $muted_tags ) && empty( $muted_cats ) ) {
 		return $where;
 	}
 
 	global $wpdb;
-	$disallowed   = array_values( array_unique( array_map( 'sanitize_key', $prefs['disallowed_ratings'] ) ) );
-	$placeholders = implode( ', ', array_fill( 0, count( $disallowed ), '%s' ) );
+	if ( ! empty( $prefs['disallowed_ratings'] ) ) {
+		$disallowed   = array_values( array_unique( array_map( 'sanitize_key', $prefs['disallowed_ratings'] ) ) );
+		$placeholders = implode( ', ', array_fill( 0, count( $disallowed ), '%s' ) );
 
-	// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
-	$clause = $wpdb->prepare(
-		" AND NOT EXISTS (
-			SELECT 1 FROM {$wpdb->term_relationships} AS pix_tr
-			INNER JOIN {$wpdb->term_taxonomy} AS pix_tt ON pix_tr.term_taxonomy_id = pix_tt.term_taxonomy_id
-			INNER JOIN {$wpdb->terms} AS pix_t ON pix_tt.term_id = pix_t.term_id
-			WHERE pix_tr.object_id = p.ID
-				AND pix_tt.taxonomy = 'age_rating'
-				AND pix_t.slug IN ({$placeholders})
-		)",
-		$disallowed
-	);
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$where .= $wpdb->prepare(
+			" AND NOT EXISTS (
+				SELECT 1 FROM {$wpdb->term_relationships} AS pix_tr
+				INNER JOIN {$wpdb->term_taxonomy} AS pix_tt ON pix_tr.term_taxonomy_id = pix_tt.term_taxonomy_id
+				INNER JOIN {$wpdb->terms} AS pix_t ON pix_tt.term_id = pix_t.term_id
+				WHERE pix_tr.object_id = p.ID
+					AND pix_tt.taxonomy = 'age_rating'
+					AND pix_t.slug IN ({$placeholders})
+			)",
+			$disallowed
+		);
+	}
 
-	return $where . $clause;
+	if ( ! empty( $muted_tags ) ) {
+		$placeholders = implode( ', ', array_fill( 0, count( $muted_tags ), '%s' ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$where .= $wpdb->prepare(
+			" AND NOT EXISTS (
+				SELECT 1 FROM {$wpdb->term_relationships} AS pix_mtr
+				INNER JOIN {$wpdb->term_taxonomy} AS pix_mtt ON pix_mtr.term_taxonomy_id = pix_mtt.term_taxonomy_id
+				INNER JOIN {$wpdb->terms} AS pix_mt ON pix_mtt.term_id = pix_mt.term_id
+				WHERE pix_mtr.object_id = p.ID
+					AND pix_mtt.taxonomy = 'post_tag'
+					AND pix_mt.slug IN ({$placeholders})
+			)",
+			$muted_tags
+		);
+	}
+
+	if ( ! empty( $muted_cats ) ) {
+		$placeholders = implode( ', ', array_fill( 0, count( $muted_cats ), '%s' ) );
+		// phpcs:ignore WordPress.DB.PreparedSQL.InterpolatedNotPrepared,WordPress.DB.PreparedSQLPlaceholders.UnfinishedPrepare
+		$where .= $wpdb->prepare(
+			" AND NOT EXISTS (
+				SELECT 1 FROM {$wpdb->term_relationships} AS pix_ctr
+				INNER JOIN {$wpdb->term_taxonomy} AS pix_ctt ON pix_ctr.term_taxonomy_id = pix_ctt.term_taxonomy_id
+				INNER JOIN {$wpdb->terms} AS pix_ct ON pix_ctt.term_id = pix_ct.term_id
+				WHERE pix_ctr.object_id = p.ID
+					AND pix_ctt.taxonomy = 'category'
+					AND pix_ct.slug IN ({$placeholders})
+			)",
+			$muted_cats
+		);
+	}
+
+	return $where;
 }
 add_filter( 'get_previous_post_where', 'pix_filter_adjacent_post_where', 20 );
 add_filter( 'get_next_post_where', 'pix_filter_adjacent_post_where', 20 );

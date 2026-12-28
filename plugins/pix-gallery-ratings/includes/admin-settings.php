@@ -258,6 +258,16 @@ function pix_register_settings(): void {
 
 	register_setting(
 		'pix_ratings_settings_group',
+		'pix_explore_page_id',
+		array(
+			'type'              => 'integer',
+			'default'           => 0,
+			'sanitize_callback' => 'absint',
+		)
+	);
+
+	register_setting(
+		'pix_ratings_settings_group',
 		'pix_review_page_id',
 		array(
 			'type'              => 'integer',
@@ -526,6 +536,8 @@ function pix_render_settings_page(): void {
 	$bookmarks_page_id = absint( get_option( 'pix_bookmarks_page_id', 0 ) );
 	$review_page_id    = absint( get_option( 'pix_review_page_id', 0 ) );
 	$upload_page_id    = absint( get_option( 'pix_upload_page_id', 0 ) );
+	$explore_page_id   = absint( get_option( 'pix_explore_page_id', 0 ) );
+	$explore_url       = function_exists( 'pix_get_explore_page_url' ) ? pix_get_explore_page_url() : '';
 	$upload_url        = function_exists( 'pix_get_upload_page_url' ) ? pix_get_upload_page_url() : '';
 	$roles_page_id     = absint( get_option( 'pix_roles_page_id', 0 ) );
 	$roles_url         = function_exists( 'pix_get_roles_page_url' ) ? pix_get_roles_page_url() : '';
@@ -686,6 +698,32 @@ function pix_render_settings_page(): void {
 						<?php endif; ?>
 						<p class="description">
 							<?php esc_html_e( 'Page containing the [pix_upload_artwork] shortcode (falls back to slug "upload"). Grant the "Upload Artworks (Web UI)" capability in the Role Manager to allow access.', 'pix-gallery-ratings' ); ?>
+						</p>
+					</td>
+				</tr>
+				<tr>
+					<th scope="row">
+						<label for="pix_explore_page_id"><?php esc_html_e( 'Explore Directory Page', 'pix-gallery-ratings' ); ?></label>
+					</th>
+					<td>
+						<?php
+						wp_dropdown_pages(
+							array(
+								'name'              => 'pix_explore_page_id',
+								'id'                => 'pix_explore_page_id',
+								'selected'          => $explore_page_id,
+								'show_option_none'  => __( '— Auto-detect by slug —', 'pix-gallery-ratings' ),
+								'option_none_value' => '0',
+							)
+						);
+						if ( '' !== $explore_url ) :
+							?>
+							<a class="button button-secondary" style="margin-left:8px;" href="<?php echo esc_url( $explore_url ); ?>">
+								<?php esc_html_e( 'Open Explore →', 'pix-gallery-ratings' ); ?>
+							</a>
+						<?php endif; ?>
+						<p class="description">
+							<?php esc_html_e( 'Page containing the [pix_explore] shortcode for browsing categories, series, AI models, and tags with viewer-safe counts.', 'pix-gallery-ratings' ); ?>
 						</p>
 					</td>
 				</tr>

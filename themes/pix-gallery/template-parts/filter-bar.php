@@ -164,6 +164,32 @@ $pix_origin_form_val = implode(
 		<?php endif; ?>
 
 		<div class="pix-filter-utilities">
+			<div class="pix-view-switchers" role="group" aria-label="<?php esc_attr_e( 'Gallery layout and density', 'pix-gallery' ); ?>">
+				<div class="pix-segmented-ctrl pix-layout-switcher" role="group" aria-label="<?php esc_attr_e( 'Layout mode', 'pix-gallery' ); ?>">
+					<button type="button" class="pix-seg-btn is-active" data-pix-layout="grid" aria-pressed="true" title="<?php esc_attr_e( 'Square grid', 'pix-gallery' ); ?>" aria-label="<?php esc_attr_e( 'Square grid', 'pix-gallery' ); ?>">
+						<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+							<rect x="3" y="3" width="7" height="7" rx="1"></rect>
+							<rect x="14" y="3" width="7" height="7" rx="1"></rect>
+							<rect x="3" y="14" width="7" height="7" rx="1"></rect>
+							<rect x="14" y="14" width="7" height="7" rx="1"></rect>
+						</svg>
+					</button>
+					<button type="button" class="pix-seg-btn" data-pix-layout="masonry" aria-pressed="false" title="<?php esc_attr_e( 'Masonry (natural aspect)', 'pix-gallery' ); ?>" aria-label="<?php esc_attr_e( 'Masonry layout', 'pix-gallery' ); ?>">
+						<svg width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" aria-hidden="true">
+							<rect x="3" y="3" width="7" height="11" rx="1"></rect>
+							<rect x="14" y="3" width="7" height="7" rx="1"></rect>
+							<rect x="3" y="17" width="7" height="4" rx="1"></rect>
+							<rect x="14" y="13" width="7" height="8" rx="1"></rect>
+						</svg>
+					</button>
+				</div>
+				<div class="pix-segmented-ctrl pix-density-switcher" role="group" aria-label="<?php esc_attr_e( 'Card density', 'pix-gallery' ); ?>">
+					<button type="button" class="pix-seg-btn" data-pix-density="compact" aria-pressed="false" title="<?php esc_attr_e( 'Compact cards', 'pix-gallery' ); ?>"><?php esc_html_e( 'S', 'pix-gallery' ); ?></button>
+					<button type="button" class="pix-seg-btn is-active" data-pix-density="cozy" aria-pressed="true" title="<?php esc_attr_e( 'Cozy cards', 'pix-gallery' ); ?>"><?php esc_html_e( 'M', 'pix-gallery' ); ?></button>
+					<button type="button" class="pix-seg-btn" data-pix-density="large" aria-pressed="false" title="<?php esc_attr_e( 'Large cards', 'pix-gallery' ); ?>"><?php esc_html_e( 'L', 'pix-gallery' ); ?></button>
+				</div>
+			</div>
+
 			<form class="pix-sort-wrap" method="get" action="<?php echo esc_url( home_url( '/' ) ); ?>">
 				<?php if ( '' !== $pix_state['s'] ) : ?>
 					<input type="hidden" name="s" value="<?php echo esc_attr( (string) $pix_state['s'] ); ?>" />

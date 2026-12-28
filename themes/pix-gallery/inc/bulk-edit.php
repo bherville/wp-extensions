@@ -543,6 +543,25 @@ function pix_theme_rest_bulk_update( WP_REST_Request $request ): WP_REST_Respons
 		);
 	}
 
+	if ( ! empty( $updated ) && function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event(
+			'artwork_bulk_edited',
+			'post',
+			count( $updated ) === 1 ? (int) $updated[0] : 0,
+			sprintf( '%d artwork(s)', count( $updated ) ),
+			array( 'post_ids' => array_slice( $updated, 0, 50 ) )
+		);
+	}
+	if ( ! empty( $moved_to_pending ) && function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event(
+			'artwork_unapproved',
+			'post',
+			count( $moved_to_pending ) === 1 ? (int) $moved_to_pending[0] : 0,
+			sprintf( '%d artwork(s)', count( $moved_to_pending ) ),
+			array( 'post_ids' => array_slice( $moved_to_pending, 0, 50 ) )
+		);
+	}
+
 	$response = new WP_REST_Response(
 		array(
 			'updated'         => $updated,
@@ -602,6 +621,9 @@ function pix_theme_rest_bulk_trash( WP_REST_Request $request ): WP_REST_Response
 			continue;
 		}
 
+		if ( function_exists( 'pix_log_audit_event' ) ) {
+			pix_log_audit_event( 'artwork_trashed', 'post', $post_id, wp_strip_all_tags( get_the_title( $post ) ), array( 'source' => 'bulk_edit' ) );
+		}
 		$trashed[] = $post_id;
 	}
 
@@ -810,6 +832,8 @@ function pix_theme_render_bulk_edit_ui(): void {
 								type="text"
 								class="pix-bulk-input"
 								data-pix-bulk-series-input
+								data-pix-autocomplete="pix_series"
+								autocomplete="off"
 								list="pix-bulk-series-datalist"
 								placeholder="<?php esc_attr_e( 'Series name', 'pix-gallery' ); ?>"
 								hidden
@@ -832,6 +856,8 @@ function pix_theme_render_bulk_edit_ui(): void {
 						type="text"
 						class="pix-bulk-input"
 						data-pix-bulk-tags-add
+						data-pix-autocomplete="post_tag"
+						autocomplete="off"
 						placeholder="<?php esc_attr_e( 'comma-separated, e.g. portrait, sunlit', 'pix-gallery' ); ?>"
 					/>
 				</div>
@@ -843,6 +869,8 @@ function pix_theme_render_bulk_edit_ui(): void {
 						type="text"
 						class="pix-bulk-input"
 						data-pix-bulk-tags-remove
+						data-pix-autocomplete="post_tag"
+						autocomplete="off"
 						placeholder="<?php esc_attr_e( 'comma-separated tags to remove', 'pix-gallery' ); ?>"
 					/>
 				</div>

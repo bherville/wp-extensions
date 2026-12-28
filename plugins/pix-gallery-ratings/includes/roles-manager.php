@@ -9,7 +9,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_ROLES_SCHEMA_VERSION', 3 );
+define( 'PIX_ROLES_SCHEMA_VERSION', 4 );
 
 /**
  * Return the built-in Pix capability groups and definitions.
@@ -128,6 +128,12 @@ function pix_get_builtin_capability_groups(): array {
 					'slug'        => 'pix_manage_roles',
 					'label'       => __( 'Manage Roles & Permissions', 'pix-gallery-ratings' ),
 					'description' => __( 'Access /roles/, manage role capabilities, create/delete custom roles and permissions, and assign user roles.', 'pix-gallery-ratings' ),
+					'requires_wp' => array( 'read' ),
+				),
+				array(
+					'slug'        => 'pix_view_audit_log',
+					'label'       => __( 'View Moderation Audit Log', 'pix-gallery-ratings' ),
+					'description' => __( 'Inspect and export the Pix Gallery moderation and activity audit log (also exposed via pix/get-audit-log ability).', 'pix-gallery-ratings' ),
 					'requires_wp' => array( 'read' ),
 				),
 			),
@@ -292,6 +298,7 @@ function pix_get_default_pix_roles(): array {
 		'edit_others_posts'           => true,
 		'edit_published_posts'        => true,
 		'pix_edit_published_artworks' => true,
+		'pix_view_audit_log'          => true,
 	);
 
 	return array(
@@ -328,6 +335,7 @@ function pix_get_default_wp_role_pix_caps(): array {
 			'pix_trash_published_artworks',
 			'pix_use_ai_reclassify',
 			'pix_manage_roles',
+			'pix_view_audit_log',
 		),
 		'editor'        => array(
 			'pix_upload_artworks',
@@ -1071,6 +1079,10 @@ function pix_rest_roles_save( WP_REST_Request $request ) {
 		}
 	}
 
+	if ( function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event( 'role_updated', 'role', 0, $role_slug );
+	}
+
 	return pix_roles_nocache_response(
 		array(
 			'saved' => $role_slug,
@@ -1143,6 +1155,10 @@ function pix_rest_roles_create( WP_REST_Request $request ) {
 			__( 'Could not create the custom role.', 'pix-gallery-ratings' ),
 			array( 'status' => 500 )
 		);
+	}
+
+	if ( function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event( 'role_created', 'role', 0, $slug, array( 'name' => $name, 'clone_from' => $clone_from ) );
 	}
 
 	return pix_roles_nocache_response(
@@ -1219,6 +1235,10 @@ function pix_rest_roles_delete( WP_REST_Request $request ) {
 
 	remove_role( $role_slug );
 
+	if ( function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event( 'role_deleted', 'role', 0, $role_slug, array( 'reassigned' => $reassigned_count, 'reassign_to' => $reassign_to ) );
+	}
+
 	return pix_roles_nocache_response(
 		array(
 			'deleted'    => $role_slug,
@@ -1293,6 +1313,10 @@ function pix_rest_roles_cap_create( WP_REST_Request $request ) {
 	);
 	update_option( 'pix_custom_capabilities', $custom );
 
+	if ( function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event( 'cap_created', 'capability', 0, $slug, array( 'label' => $label ) );
+	}
+
 	return pix_roles_nocache_response(
 		array(
 			'created' => $slug,
@@ -1329,6 +1353,10 @@ function pix_rest_roles_cap_delete( WP_REST_Request $request ) {
 		if ( $role instanceof WP_Role ) {
 			$role->remove_cap( $slug );
 		}
+	}
+
+	if ( function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event( 'cap_deleted', 'capability', 0, $slug );
 	}
 
 	return pix_roles_nocache_response(
@@ -1412,6 +1440,19 @@ function pix_rest_roles_user_assign( WP_REST_Request $request ) {
 	}
 
 	$user->set_role( $role_slug );
+
+	if ( function_exists( 'pix_log_audit_event' ) ) {
+		pix_log_audit_event(
+			'user_role_assigned',
+			'user',
+			(int) $user->ID,
+			$user->user_login,
+			array(
+				'from' => $current_roles,
+				'to'   => $role_slug,
+			)
+		);
+	}
 
 	return pix_roles_nocache_response(
 		array(
