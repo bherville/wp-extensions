@@ -216,10 +216,12 @@ function pix_theme_collect_post_slideshow_items( WP_Post $post ): array {
 				? pix_is_explicit_rating( $rating['slug'] )
 				: in_array( $rating['slug'], array( 'ma', 'ma-scat' ), true );
 
-			if ( 'ma-scat' === $rating['slug'] ) {
-				$blur_label = __( 'MA-Scat · Explicit', 'pix-gallery' );
-			} elseif ( 'ma' === $rating['slug'] ) {
-				$blur_label = __( 'MA · Explicit', 'pix-gallery' );
+			if ( $is_explicit ) {
+				$blur_label = sprintf(
+					/* translators: %s: Rating label */
+					__( '%s · Explicit', 'pix-gallery' ),
+					$rating['label']
+				);
 			} else {
 				$blur_label = $rating['name'];
 			}

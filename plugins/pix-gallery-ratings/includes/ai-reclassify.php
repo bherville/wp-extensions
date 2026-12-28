@@ -608,29 +608,36 @@ function pix_reclassify_post_with_ai( int $post_id, ?string $provider_override =
 
 	$gen_meta = pix_get_generation_meta( $post_id, true );
 
-	$rating_keys = array_keys( pix_get_rating_levels() );
-	$origin_keys = array_keys( pix_get_ai_origins() );
+	$rating_defs = pix_get_rating_levels();
+	$origin_defs = pix_get_ai_origins();
+	$rating_keys = array_keys( $rating_defs );
+	$origin_keys = array_keys( $origin_defs );
+
+	$rubric_lines = array( 'Strict age_rating rubric:' );
+	foreach ( $rating_defs as $r_slug => $r_meta ) {
+		$r_desc         = '' !== trim( (string) ( $r_meta['description'] ?? '' ) ) ? trim( (string) $r_meta['description'] ) : (string) ( $r_meta['name'] ?? $r_slug );
+		$rubric_lines[] = '- "' . $r_slug . '": ' . $r_desc;
+	}
+	$origin_list_str = '"' . implode( '", "', $origin_keys ) . '"';
 
 	$system_instruction = implode(
 		"\n",
-		array(
-			'You are an artwork cataloging assistant for a Pixiv-style gallery.',
-			'Inspect the attached artwork image and return ONLY a JSON object matching the schema.',
-			'',
-			'Strict age_rating rubric:',
-			'- "g": General audiences, completely safe for all ages.',
-			'- "pg": Mild fantasy themes, stylized action, or light mood.',
-			'- "pg-13": Suggestive poses/outfits, swimwear, mild blood, or teen themes.',
-			'- "r": Mature themes, partial/artistic nudity, exposed underwear, non-explicit sensuality, or strong violence.',
-			'- "ma": Sexually explicit adult content.',
-			'- "ma-scat": Sexually explicit or fetish adult content involving scat themes.',
-			'',
-			'ai_origin values: "ai-generated", "ai-assisted", "human". If embedded AI generation metadata is present, assign "ai-generated" unless clearly human/assisted.',
-			'',
-			'Visual-first rule: Always trust the VISIBLE IMAGE PIXELS over existing title, tags, or prompt text whenever they conflict.',
-			'Ignore quality/aesthetic prompt boilerplate (such as masterpiece, best-quality, newest, highres, absurdres, very-awa, score-9, source-anime).',
-			'Select 1 to 2 exact category slugs strictly from the available categories list.',
-			'Return 6 to 12 concise lowercase kebab-case tags without "#", reusing existing site tags when they accurately describe the image.',
+		array_merge(
+			array(
+				'You are an artwork cataloging assistant for a Pixiv-style gallery.',
+				'Inspect the attached artwork image and return ONLY a JSON object matching the schema.',
+				'',
+			),
+			$rubric_lines,
+			array(
+				'',
+				'ai_origin values: ' . $origin_list_str . '. If embedded AI generation metadata is present, assign "ai-generated" unless clearly human/assisted.',
+				'',
+				'Visual-first rule: Always trust the VISIBLE IMAGE PIXELS over existing title, tags, or prompt text whenever they conflict.',
+				'Ignore quality/aesthetic prompt boilerplate (such as masterpiece, best-quality, newest, highres, absurdres, very-awa, score-9, source-anime).',
+				'Select 1 to 2 exact category slugs strictly from the available categories list.',
+				'Return 6 to 12 concise lowercase kebab-case tags without "#", reusing existing site tags when they accurately describe the image.',
+			)
 		)
 	);
 

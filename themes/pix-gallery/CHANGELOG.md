@@ -1,5 +1,13 @@
 # pix-gallery
 
+## 1.18.3
+
+### Patch Changes
+
+- **Dynamic Explicit Rating Blur Label & Cache Ignore** (`inc/slideshow.php`, `inc/cache.php`):
+  - Replaced hardcoded `MA-Scat · Explicit` slideshow blur label with the live rating term label (`%s · Explicit`).
+  - Added `pix_seeded_default_terms` to cache option-change `$ignored` list.
+
 ## 1.18.2
 
 ### Patch Changes

@@ -1,5 +1,14 @@
 # pix-gallery-ratings
 
+## 1.20.0
+
+### Minor Changes
+
+- **Dynamic Live `age_rating` & `ai_origin` Taxonomies** (`includes/taxonomies.php`, `pix-gallery-ratings.php`, `includes/rendering.php`, `includes/user-preferences.php`, `includes/ai-reclassify.php`, `includes/cache.php`):
+  - Replaced hardcoded rating/origin definitions in `pix_get_rating_levels()` and `pix_get_ai_origins()` with live WordPress taxonomy queries (`get_terms`) backed by durable term metadata (`_pix_rating_level`, `_pix_rating_explicit`, `_pix_rating_color`, `_pix_origin_short_label`, `_pix_origin_color`).
+  - Added wp-admin term meta fields for `age_rating` and `ai_origin`, automatic slug-rename migration across site options and user `pix_max_rating` preferences (`edited_age_rating`), dynamic inline badge/pill CSS (`pix_get_dynamic_taxonomy_badge_css()`), and dynamic blur overlay & AI rubric labels (removing hardcoded `MA-Scat` strings).
+  - Updated `pix_seed_default_terms()` to track seeded defaults in `pix_seeded_default_terms` (ignored by cache invalidation) so renamed or deleted default terms are never resurrected.
+
 ## 1.19.4
 
 ### Patch Changes

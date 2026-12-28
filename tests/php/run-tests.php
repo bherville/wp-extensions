@@ -13,6 +13,7 @@ $plugin = $root . '/plugins/pix-gallery-ratings';
 $theme  = $root . '/themes/pix-gallery';
 
 require_once $plugin . '/includes/taxonomies.php';
+require_once $plugin . '/includes/rendering.php';
 require_once $plugin . '/includes/user-preferences.php';
 require_once $plugin . '/includes/muted-filters.php';
 require_once $plugin . '/includes/cache.php';
@@ -259,6 +260,34 @@ $review_js_src = (string) file_get_contents( $plugin . '/assets/pix-review.js' )
 t_assert( str_contains( $review_src, "'/review/bulk-update'" ) && str_contains( $review_src, 'function pix_rest_review_bulk_update' ), 'Review Queue registers /review/bulk-update REST endpoint' );
 t_assert( str_contains( $review_js_src, "'/bulk-update'" ) && str_contains( $review_js_src, 'renderBulkEditorPanel' ), 'Review Queue JS renders Bulk Edit panel wired to /bulk-update' );
 t_assert( file_exists( $plugin . '/assets/pix-admin-ui.css' ) && file_exists( $theme . '/assets/css/pix-admin-ui.css' ), 'Shared pix-admin-ui.css exists in both plugin and theme' );
+
+echo "\n8. Dynamic Rating & Origin Taxonomies\n";
+reset_fixtures();
+$GLOBALS['__wp_term_meta'] = array();
+pix_reset_taxonomy_memos();
+$t_g = new WP_Term( 3, 'G', 'g', 'age_rating', 0 );
+$t_ma = new WP_Term( 8, 'MA', 'ma', 'age_rating', 4 );
+$t_ext = new WP_Term( 63, 'MA-Extreme', 'ma-extreme', 'age_rating', 1 );
+$GLOBALS['__wp_terms']['age_rating'] = array( 'g' => $t_g, 'ma' => $t_ma, 'ma-extreme' => $t_ext );
+$GLOBALS['__wp_term_meta'][63] = array(
+	'_pix_rating_level'    => 6,
+	'_pix_rating_explicit' => '1',
+	'_pix_rating_color'    => '#881337',
+);
+$dyn_levels = pix_get_rating_levels();
+t_assert( isset( $dyn_levels['ma-extreme'] ) && 'MA-Extreme' === $dyn_levels['ma-extreme']['label'], 'Live renamed term MA-Extreme appears in pix_get_rating_levels()' );
+t_assert( ! isset( $dyn_levels['ma-scat'] ), 'Old hardcoded ma-scat slug does not appear when renamed live' );
+t_assert( 6 === (int) $dyn_levels['ma-extreme']['level'] && pix_is_explicit_rating( 'ma-extreme' ), 'Renamed MA-Extreme retains level 6 and explicit flag' );
+$dyn_css = pix_get_dynamic_taxonomy_badge_css();
+t_assert( str_contains( $dyn_css, '.pix-rating-ma-extreme{background:#881337;}' ), 'Dynamic badge CSS includes .pix-rating-ma-extreme' );
+$GLOBALS['__wp_user_id'] = 1;
+$GLOBALS['__wp_user_meta'][1]['pix_max_rating'] = 'ma-extreme';
+$GLOBALS['__wp_user_meta'][1]['pix_ma_mode']    = 'blur';
+$GLOBALS['__wp_obj_terms'][501]['age_rating']   = array( $t_ext );
+pix_reset_prefs_memo();
+$blur_html = pix_wrap_blur_html( '<img src="x.png" alt="x" />', 501, 'card' );
+t_assert( str_contains( $blur_html, 'MA-Extreme · Explicit' ) && ! str_contains( $blur_html, 'MA-Scat' ), 'Blur overlay uses live MA-Extreme label (no hardcoded MA-Scat)' );
+pix_reset_taxonomy_memos();
 
 echo "\nResults: {$passed} passed, {$failed} failed.\n";
 exit( $failed > 0 ? 1 : 0 );

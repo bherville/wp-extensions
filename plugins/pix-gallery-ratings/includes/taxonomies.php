@@ -8,13 +8,13 @@
 defined( 'ABSPATH' ) || exit;
 
 /**
- * Ordered age rating definitions from safest (1) to most explicit (5).
+ * Baseline default age rating definitions used for initial seeding and fallbacks.
  *
- * @return array<string, array{slug: string, label: string, name: string, description: string, level: int, color: string}>
+ * @return array<string, array{slug: string, label: string, name: string, description: string, level: int, color: string, is_explicit: bool}>
  */
-function pix_get_rating_levels(): array {
+function pix_get_default_rating_definitions(): array {
 	return array(
-		'g'     => array(
+		'g'       => array(
 			'slug'        => 'g',
 			'label'       => 'G',
 			'name'        => 'G — General',
@@ -23,7 +23,7 @@ function pix_get_rating_levels(): array {
 			'color'       => '#16a34a',
 			'is_explicit' => false,
 		),
-		'pg'    => array(
+		'pg'      => array(
 			'slug'        => 'pg',
 			'label'       => 'PG',
 			'name'        => 'PG — Parental Guidance',
@@ -32,7 +32,7 @@ function pix_get_rating_levels(): array {
 			'color'       => '#0284c7',
 			'is_explicit' => false,
 		),
-		'pg-13' => array(
+		'pg-13'   => array(
 			'slug'        => 'pg-13',
 			'label'       => 'PG-13',
 			'name'        => 'PG-13 — Teens 13+',
@@ -41,7 +41,7 @@ function pix_get_rating_levels(): array {
 			'color'       => '#d97706',
 			'is_explicit' => false,
 		),
-		'r'     => array(
+		'r'       => array(
 			'slug'        => 'r',
 			'label'       => 'R',
 			'name'        => 'R — Mature',
@@ -50,7 +50,7 @@ function pix_get_rating_levels(): array {
 			'color'       => '#ea580c',
 			'is_explicit' => false,
 		),
-		'ma'    => array(
+		'ma'      => array(
 			'slug'        => 'ma',
 			'label'       => 'MA',
 			'name'        => 'MA — Explicit',
@@ -72,6 +72,182 @@ function pix_get_rating_levels(): array {
 }
 
 /**
+ * Fallback badge color derived from numeric rating level.
+ */
+function pix_default_rating_color_for_level( int $level ): string {
+	if ( $level >= 6 ) {
+		return '#881337';
+	}
+	if ( 5 === $level ) {
+		return '#e11d48';
+	}
+	if ( 4 === $level ) {
+		return '#ea580c';
+	}
+	if ( 3 === $level ) {
+		return '#d97706';
+	}
+	if ( 2 === $level ) {
+		return '#0284c7';
+	}
+	return '#16a34a';
+}
+
+/**
+ * Heuristic rating level for live terms without _pix_rating_level term meta.
+ */
+function pix_infer_rating_level_from_slug( string $slug, string $name ): int {
+	$defaults = pix_get_default_rating_definitions();
+	if ( isset( $defaults[ $slug ] ) ) {
+		return (int) $defaults[ $slug ]['level'];
+	}
+	$hay = strtolower( $slug . ' ' . $name );
+	if ( preg_match( '/\b(?:ma[\-_ ]|extreme|scat|explicit|nsfw|18\+|nc[\-_ ]?17|adult|hentai|x)\b/', $hay ) ) {
+		return 6;
+	}
+	if ( preg_match( '/\b(?:r[\-_ ]|mature|17\+)\b/', $hay ) ) {
+		return 4;
+	}
+	if ( preg_match( '/\b(?:pg[\-_ ]?13|13\+|teen)\b/', $hay ) ) {
+		return 3;
+	}
+	if ( preg_match( '/\bpg\b/', $hay ) ) {
+		return 2;
+	}
+	if ( preg_match( '/\b(?:g|general|safe|sfw)\b/', $hay ) ) {
+		return 1;
+	}
+	return 5;
+}
+
+/**
+ * Sanitize a hex color string, returning empty string if invalid.
+ */
+function pix_sanitize_badge_hex_color( string $color ): string {
+	$color = trim( $color );
+	if ( '' === $color ) {
+		return '';
+	}
+	if ( function_exists( 'sanitize_hex_color' ) ) {
+		$clean = sanitize_hex_color( $color );
+		return is_string( $clean ) ? $clean : '';
+	}
+	return preg_match( '/^#([a-f0-9]{3}|[a-f0-9]{6})$/i', $color ) ? strtolower( $color ) : '';
+}
+
+/**
+ * Ordered live age rating definitions pulled from the WordPress age_rating taxonomy.
+ *
+ * Falls back to pix_get_default_rating_definitions() only before the taxonomy has any terms.
+ *
+ * @return array<string, array{slug: string, label: string, name: string, description: string, level: int, color: string, is_explicit: bool, term_id?: int}>
+ */
+function pix_get_rating_levels(): array {
+	if ( isset( $GLOBALS['pix_rating_levels_memo'] ) && is_array( $GLOBALS['pix_rating_levels_memo'] ) ) {
+		return $GLOBALS['pix_rating_levels_memo'];
+	}
+
+	$defaults = pix_get_default_rating_definitions();
+
+	if ( ! taxonomy_exists( 'age_rating' ) || ! function_exists( 'get_terms' ) ) {
+		return $defaults;
+	}
+
+	$terms = get_terms(
+		array(
+			'taxonomy'   => 'age_rating',
+			'hide_empty' => false,
+		)
+	);
+
+	if ( is_wp_error( $terms ) || empty( $terms ) || ! is_array( $terms ) ) {
+		return $defaults;
+	}
+
+	$items = array();
+	foreach ( $terms as $term ) {
+		if ( ! $term instanceof WP_Term ) {
+			continue;
+		}
+		$slug = sanitize_key( $term->slug );
+		if ( '' === $slug ) {
+			continue;
+		}
+		$tid = (int) $term->term_id;
+		$def = $defaults[ $slug ] ?? null;
+
+		$raw_level = function_exists( 'get_term_meta' ) ? get_term_meta( $tid, '_pix_rating_level', true ) : '';
+		if ( '' !== $raw_level && is_numeric( $raw_level ) ) {
+			$level = max( 1, min( 20, (int) $raw_level ) );
+		} else {
+			$level = null !== $def ? (int) $def['level'] : pix_infer_rating_level_from_slug( $slug, $term->name );
+		}
+
+		$raw_explicit = function_exists( 'get_term_meta' ) ? (string) get_term_meta( $tid, '_pix_rating_explicit', true ) : '';
+		if ( '1' === $raw_explicit ) {
+			$is_explicit = true;
+		} elseif ( '0' === $raw_explicit ) {
+			$is_explicit = false;
+		} else {
+			$is_explicit = null !== $def ? ! empty( $def['is_explicit'] ) : ( $level >= 5 );
+		}
+
+		$raw_color = function_exists( 'get_term_meta' ) ? (string) get_term_meta( $tid, '_pix_rating_color', true ) : '';
+		$color     = pix_sanitize_badge_hex_color( $raw_color );
+		if ( '' === $color ) {
+			$color = null !== $def ? (string) $def['color'] : pix_default_rating_color_for_level( $level );
+		}
+
+		$label = trim( (string) $term->name );
+		if ( '' === $label ) {
+			$label = strtoupper( $slug );
+		}
+
+		// Preserve full descriptive name only when the live term name still matches the default label.
+		if ( false !== strpos( $label, '—' ) ) {
+			$name = $label;
+		} elseif ( null !== $def && strtolower( $label ) === strtolower( (string) $def['label'] ) ) {
+			$name = (string) $def['name'];
+		} else {
+			$name = $label;
+		}
+
+		$desc = trim( (string) $term->description );
+		if ( '' === $desc && null !== $def ) {
+			$desc = (string) $def['description'];
+		}
+
+		$items[ $slug ] = array(
+			'slug'        => $slug,
+			'label'       => $label,
+			'name'        => $name,
+			'description' => $desc,
+			'level'       => $level,
+			'color'       => $color,
+			'is_explicit' => $is_explicit,
+			'term_id'     => $tid,
+		);
+	}
+
+	if ( empty( $items ) ) {
+		return $defaults;
+	}
+
+	uasort(
+		$items,
+		static function ( array $a, array $b ): int {
+			if ( (int) $a['level'] !== (int) $b['level'] ) {
+				return (int) $a['level'] <=> (int) $b['level'];
+			}
+			return (int) ( $a['term_id'] ?? 0 ) <=> (int) ( $b['term_id'] ?? 0 );
+		}
+	);
+
+	$GLOBALS['pix_rating_levels_memo'] = $items;
+	return $items;
+}
+
+/**
  * Determine whether a rating slug is an explicit (login-required, MA-mode governed) tier.
  */
 function pix_is_explicit_rating( string $slug ): bool {
@@ -85,11 +261,11 @@ function pix_is_explicit_rating( string $slug ): bool {
 }
 
 /**
- * AI origin definitions for indicating whether an image is AI-generated.
+ * Baseline default AI origin definitions used for initial seeding and fallbacks.
  *
  * @return array<string, array{slug: string, label: string, name: string, description: string, color: string}>
  */
-function pix_get_ai_origins(): array {
+function pix_get_default_origin_definitions(): array {
 	return array(
 		'ai-generated' => array(
 			'slug'        => 'ai-generated',
@@ -114,6 +290,361 @@ function pix_get_ai_origins(): array {
 		),
 	);
 }
+
+/**
+ * Live AI origin definitions pulled from the WordPress ai_origin taxonomy.
+ *
+ * @return array<string, array{slug: string, label: string, name: string, description: string, color: string, term_id?: int}>
+ */
+function pix_get_ai_origins(): array {
+	if ( isset( $GLOBALS['pix_ai_origins_memo'] ) && is_array( $GLOBALS['pix_ai_origins_memo'] ) ) {
+		return $GLOBALS['pix_ai_origins_memo'];
+	}
+
+	$defaults = pix_get_default_origin_definitions();
+
+	if ( ! taxonomy_exists( 'ai_origin' ) || ! function_exists( 'get_terms' ) ) {
+		return $defaults;
+	}
+
+	$terms = get_terms(
+		array(
+			'taxonomy'   => 'ai_origin',
+			'hide_empty' => false,
+		)
+	);
+
+	if ( is_wp_error( $terms ) || empty( $terms ) || ! is_array( $terms ) ) {
+		return $defaults;
+	}
+
+	$items = array();
+	foreach ( $terms as $term ) {
+		if ( ! $term instanceof WP_Term ) {
+			continue;
+		}
+		$slug = sanitize_key( $term->slug );
+		if ( '' === $slug ) {
+			continue;
+		}
+		$tid  = (int) $term->term_id;
+		$def  = $defaults[ $slug ] ?? null;
+		$name = trim( (string) $term->name );
+		if ( '' === $name ) {
+			$name = $slug;
+		}
+
+		$raw_short = function_exists( 'get_term_meta' ) ? trim( (string) get_term_meta( $tid, '_pix_origin_short_label', true ) ) : '';
+		if ( '' !== $raw_short ) {
+			$label = $raw_short;
+		} elseif ( null !== $def && strtolower( $name ) === strtolower( (string) $def['name'] ) ) {
+			$label = (string) $def['label'];
+		} else {
+			$label = $name;
+		}
+
+		$raw_color = function_exists( 'get_term_meta' ) ? (string) get_term_meta( $tid, '_pix_origin_color', true ) : '';
+		$color     = pix_sanitize_badge_hex_color( $raw_color );
+		if ( '' === $color ) {
+			$color = null !== $def ? (string) $def['color'] : '#6b7280';
+		}
+
+		$desc = trim( (string) $term->description );
+		if ( '' === $desc && null !== $def ) {
+			$desc = (string) $def['description'];
+		}
+
+		$items[ $slug ] = array(
+			'slug'        => $slug,
+			'label'       => $label,
+			'name'        => $name,
+			'description' => $desc,
+			'color'       => $color,
+			'term_id'     => $tid,
+		);
+	}
+
+	if ( empty( $items ) ) {
+		return $defaults;
+	}
+
+	$order = array_keys( $defaults );
+	uksort(
+		$items,
+		static function ( string $a, string $b ) use ( $order ): int {
+			$ia = array_search( $a, $order, true );
+			$ib = array_search( $b, $order, true );
+			$oa = false === $ia ? 999 : (int) $ia;
+			$ob = false === $ib ? 999 : (int) $ib;
+			if ( $oa !== $ob ) {
+				return $oa <=> $ob;
+			}
+			return strcmp( $a, $b );
+		}
+	);
+
+	$GLOBALS['pix_ai_origins_memo'] = $items;
+	return $items;
+}
+
+/**
+ * Clear in-request taxonomy and preference memos whenever terms change.
+ */
+function pix_reset_taxonomy_memos(): void {
+	unset( $GLOBALS['pix_rating_levels_memo'], $GLOBALS['pix_ai_origins_memo'] );
+	if ( function_exists( 'pix_reset_prefs_memo' ) ) {
+		pix_reset_prefs_memo();
+	}
+}
+add_action( 'created_term', 'pix_reset_taxonomy_memos', 5, 0 );
+add_action( 'edited_term', 'pix_reset_taxonomy_memos', 5, 0 );
+add_action( 'delete_term', 'pix_reset_taxonomy_memos', 5, 0 );
+add_action( 'saved_term', 'pix_reset_taxonomy_memos', 5, 0 );
+
+/**
+ * Remember the previous slug before an age_rating term is edited so renames can migrate settings.
+ */
+function pix_capture_old_rating_slug( int $term_id, string $taxonomy ): void {
+	if ( 'age_rating' !== $taxonomy || ! function_exists( 'get_term' ) ) {
+		return;
+	}
+	$term = get_term( $term_id, 'age_rating' );
+	if ( $term instanceof WP_Term ) {
+		$GLOBALS['pix_renaming_rating_slugs'][ $term_id ] = sanitize_key( $term->slug );
+	}
+}
+add_action( 'edit_terms', 'pix_capture_old_rating_slug', 5, 2 );
+
+/**
+ * Migrate stored rating-slug options and user preferences when an age_rating term slug is renamed.
+ */
+function pix_migrate_renamed_rating_slug( string $old_slug, string $new_slug ): int {
+	$old_slug = sanitize_key( $old_slug );
+	$new_slug = sanitize_key( $new_slug );
+	if ( '' === $old_slug || '' === $new_slug || $old_slug === $new_slug ) {
+		return 0;
+	}
+
+	foreach ( array( 'pix_guest_max_rating', 'pix_default_user_max_rating', 'pix_ai_warn_min_rating' ) as $opt_key ) {
+		if ( sanitize_key( (string) get_option( $opt_key, '' ) ) === $old_slug ) {
+			update_option( $opt_key, $new_slug );
+		}
+	}
+
+	$updated_users = 0;
+	global $wpdb;
+	if ( isset( $wpdb ) && is_object( $wpdb ) && ! empty( $wpdb->usermeta ) ) {
+		// phpcs:ignore WordPress.DB.DirectDatabaseQuery.DirectQuery,WordPress.DB.DirectDatabaseQuery.NoCaching
+		$res = $wpdb->update(
+			$wpdb->usermeta,
+			array( 'meta_value' => $new_slug ),
+			array(
+				'meta_key'   => 'pix_max_rating',
+				'meta_value' => $old_slug,
+			),
+			array( '%s' ),
+			array( '%s', '%s' )
+		);
+		if ( is_int( $res ) && $res > 0 ) {
+			$updated_users = $res;
+		}
+	}
+
+	pix_reset_taxonomy_memos();
+	if ( function_exists( 'wp_cache_flush' ) ) {
+		wp_cache_flush();
+	}
+	if ( function_exists( 'pix_bump_cache_generation' ) ) {
+		pix_bump_cache_generation( false, 'Rating slug renamed: ' . $old_slug . ' -> ' . $new_slug );
+	}
+
+	return $updated_users;
+}
+
+/**
+ * Trigger rating-slug migration after editing an age_rating term.
+ */
+function pix_on_edited_age_rating_slug_check( int $term_id ): void {
+	$old_slug = $GLOBALS['pix_renaming_rating_slugs'][ $term_id ] ?? '';
+	unset( $GLOBALS['pix_renaming_rating_slugs'][ $term_id ] );
+	if ( '' === $old_slug || ! function_exists( 'get_term' ) ) {
+		return;
+	}
+	$term = get_term( $term_id, 'age_rating' );
+	if ( $term instanceof WP_Term && sanitize_key( $term->slug ) !== $old_slug ) {
+		pix_migrate_renamed_rating_slug( $old_slug, sanitize_key( $term->slug ) );
+	}
+}
+add_action( 'edited_age_rating', 'pix_on_edited_age_rating_slug_check', 10, 1 );
+
+/**
+ * Generate inline CSS for live age_rating and ai_origin badge & selected-pill colors.
+ */
+function pix_get_dynamic_taxonomy_badge_css(): string {
+	$rules = array();
+	foreach ( pix_get_rating_levels() as $slug => $meta ) {
+		$color = pix_sanitize_badge_hex_color( (string) ( $meta['color'] ?? '' ) );
+		if ( '' === $color ) {
+			continue;
+		}
+		$esc     = esc_attr( $slug );
+		$rules[] = ".pix-rating-{$esc}{background:{$color};}";
+		$rules[] = ".pix-review-choice-pill.is-selected.pix-rating-{$esc},.pix-up-pill.is-selected.pix-rating-{$esc},.pix-bulk-pill.is-selected.pix-rating-{$esc}{background:{$color};border-color:{$color};color:#fff;}";
+	}
+	foreach ( pix_get_ai_origins() as $slug => $meta ) {
+		$color = pix_sanitize_badge_hex_color( (string) ( $meta['color'] ?? '' ) );
+		if ( '' === $color ) {
+			continue;
+		}
+		$esc     = esc_attr( $slug );
+		$rules[] = ".pix-origin-{$esc}{background:{$color};}";
+		$rules[] = ".pix-review-choice-pill.is-selected.pix-origin-{$esc},.pix-up-pill.is-selected.pix-origin-{$esc},.pix-bulk-pill.is-selected.pix-origin-{$esc}{background:{$color};border-color:{$color};color:#fff;}";
+	}
+	return implode( "\n", $rules );
+}
+
+/**
+ * Render custom metadata fields on the Add Age Rating screen.
+ */
+function pix_age_rating_add_term_fields(): void {
+	?>
+	<div class="form-field">
+		<label for="pix_rating_level"><?php esc_html_e( 'Severity Level', 'pix-gallery-ratings' ); ?></label>
+		<input type="number" name="pix_rating_level" id="pix_rating_level" min="1" max="20" value="5" />
+		<p class="description"><?php esc_html_e( 'Ordering & ceiling rank (1 = safest, 5+ = explicit by default).', 'pix-gallery-ratings' ); ?></p>
+	</div>
+	<div class="form-field">
+		<label><input type="checkbox" name="pix_rating_explicit" value="1" checked /> <?php esc_html_e( 'Explicit / login-required (governed by MA display mode)', 'pix-gallery-ratings' ); ?></label>
+	</div>
+	<div class="form-field">
+		<label for="pix_rating_color"><?php esc_html_e( 'Badge Color', 'pix-gallery-ratings' ); ?></label>
+		<input type="color" name="pix_rating_color" id="pix_rating_color" value="#e11d48" />
+	</div>
+	<?php
+}
+add_action( 'age_rating_add_form_fields', 'pix_age_rating_add_term_fields' );
+
+/**
+ * Render custom metadata fields on the Edit Age Rating screen.
+ */
+function pix_age_rating_edit_term_fields( WP_Term $term ): void {
+	$levels      = pix_get_rating_levels();
+	$slug        = sanitize_key( $term->slug );
+	$cur_level   = isset( $levels[ $slug ] ) ? (int) $levels[ $slug ]['level'] : pix_infer_rating_level_from_slug( $slug, $term->name );
+	$cur_exp     = isset( $levels[ $slug ] ) ? ! empty( $levels[ $slug ]['is_explicit'] ) : ( $cur_level >= 5 );
+	$cur_color   = isset( $levels[ $slug ]['color'] ) ? (string) $levels[ $slug ]['color'] : pix_default_rating_color_for_level( $cur_level );
+	?>
+	<tr class="form-field">
+		<th scope="row"><label for="pix_rating_level"><?php esc_html_e( 'Severity Level', 'pix-gallery-ratings' ); ?></label></th>
+		<td>
+			<input type="number" name="pix_rating_level" id="pix_rating_level" min="1" max="20" value="<?php echo esc_attr( (string) $cur_level ); ?>" />
+			<p class="description"><?php esc_html_e( 'Ordering & ceiling rank (1 = safest, 5+ = explicit by default).', 'pix-gallery-ratings' ); ?></p>
+		</td>
+	</tr>
+	<tr class="form-field">
+		<th scope="row"><?php esc_html_e( 'Explicit Tier', 'pix-gallery-ratings' ); ?></th>
+		<td>
+			<label><input type="checkbox" name="pix_rating_explicit" value="1" <?php checked( $cur_exp ); ?> /> <?php esc_html_e( 'Login-required and governed by user MA display mode (hide/blur/show).', 'pix-gallery-ratings' ); ?></label>
+		</td>
+	</tr>
+	<tr class="form-field">
+		<th scope="row"><label for="pix_rating_color"><?php esc_html_e( 'Badge Color', 'pix-gallery-ratings' ); ?></label></th>
+		<td>
+			<input type="color" name="pix_rating_color" id="pix_rating_color" value="<?php echo esc_attr( $cur_color ); ?>" />
+		</td>
+	</tr>
+	<?php
+}
+add_action( 'age_rating_edit_form_fields', 'pix_age_rating_edit_term_fields' );
+
+/**
+ * Save custom metadata fields for age_rating terms.
+ */
+function pix_save_age_rating_term_fields( int $term_id ): void {
+	if ( ! current_user_can( 'manage_categories' ) ) {
+		return;
+	}
+	if ( isset( $_POST['pix_rating_level'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$level = max( 1, min( 20, absint( wp_unslash( $_POST['pix_rating_level'] ) ) ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		update_term_meta( $term_id, '_pix_rating_level', $level );
+		$explicit = ! empty( $_POST['pix_rating_explicit'] ) ? '1' : '0'; // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		update_term_meta( $term_id, '_pix_rating_explicit', $explicit );
+	}
+	if ( isset( $_POST['pix_rating_color'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$color = pix_sanitize_badge_hex_color( (string) wp_unslash( $_POST['pix_rating_color'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		if ( '' !== $color ) {
+			update_term_meta( $term_id, '_pix_rating_color', $color );
+		}
+	}
+	pix_reset_taxonomy_memos();
+}
+add_action( 'created_age_rating', 'pix_save_age_rating_term_fields', 10, 1 );
+add_action( 'edited_age_rating', 'pix_save_age_rating_term_fields', 12, 1 );
+
+/**
+ * Render custom metadata fields on the Add AI Origin screen.
+ */
+function pix_ai_origin_add_term_fields(): void {
+	?>
+	<div class="form-field">
+		<label for="pix_origin_short_label"><?php esc_html_e( 'Compact Badge Label', 'pix-gallery-ratings' ); ?></label>
+		<input type="text" name="pix_origin_short_label" id="pix_origin_short_label" placeholder="AI" />
+		<p class="description"><?php esc_html_e( 'Short label shown on artwork card corner badges (optional).', 'pix-gallery-ratings' ); ?></p>
+	</div>
+	<div class="form-field">
+		<label for="pix_origin_color"><?php esc_html_e( 'Badge Color', 'pix-gallery-ratings' ); ?></label>
+		<input type="color" name="pix_origin_color" id="pix_origin_color" value="#7c3aed" />
+	</div>
+	<?php
+}
+add_action( 'ai_origin_add_form_fields', 'pix_ai_origin_add_term_fields' );
+
+/**
+ * Render custom metadata fields on the Edit AI Origin screen.
+ */
+function pix_ai_origin_edit_term_fields( WP_Term $term ): void {
+	$origins   = pix_get_ai_origins();
+	$slug      = sanitize_key( $term->slug );
+	$cur_short = isset( $origins[ $slug ]['label'] ) ? (string) $origins[ $slug ]['label'] : $term->name;
+	$cur_color = isset( $origins[ $slug ]['color'] ) ? (string) $origins[ $slug ]['color'] : '#6b7280';
+	?>
+	<tr class="form-field">
+		<th scope="row"><label for="pix_origin_short_label"><?php esc_html_e( 'Compact Badge Label', 'pix-gallery-ratings' ); ?></label></th>
+		<td>
+			<input type="text" name="pix_origin_short_label" id="pix_origin_short_label" value="<?php echo esc_attr( $cur_short ); ?>" />
+		</td>
+	</tr>
+	<tr class="form-field">
+		<th scope="row"><label for="pix_origin_color"><?php esc_html_e( 'Badge Color', 'pix-gallery-ratings' ); ?></label></th>
+		<td>
+			<input type="color" name="pix_origin_color" id="pix_origin_color" value="<?php echo esc_attr( $cur_color ); ?>" />
+		</td>
+	</tr>
+	<?php
+}
+add_action( 'ai_origin_edit_form_fields', 'pix_ai_origin_edit_term_fields' );
+
+/**
+ * Save custom metadata fields for ai_origin terms.
+ */
+function pix_save_ai_origin_term_fields( int $term_id ): void {
+	if ( ! current_user_can( 'manage_categories' ) ) {
+		return;
+	}
+	if ( isset( $_POST['pix_origin_short_label'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$short = sanitize_text_field( (string) wp_unslash( $_POST['pix_origin_short_label'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		update_term_meta( $term_id, '_pix_origin_short_label', $short );
+	}
+	if ( isset( $_POST['pix_origin_color'] ) ) { // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		$color = pix_sanitize_badge_hex_color( (string) wp_unslash( $_POST['pix_origin_color'] ) ); // phpcs:ignore WordPress.Security.NonceVerification.Missing
+		if ( '' !== $color ) {
+			update_term_meta( $term_id, '_pix_origin_color', $color );
+		}
+	}
+	pix_reset_taxonomy_memos();
+}
+add_action( 'created_ai_origin', 'pix_save_ai_origin_term_fields', 10, 1 );
+add_action( 'edited_ai_origin', 'pix_save_ai_origin_term_fields', 12, 1 );
 
 /**
  * Register age_rating and ai_origin taxonomies on standard posts.
@@ -238,13 +769,26 @@ function pix_register_taxonomies(): void {
 add_action( 'init', 'pix_register_taxonomies', 5 );
 
 /**
- * Idempotently seed all default age_rating and ai_origin terms.
+ * Idempotently seed default age_rating and ai_origin terms once without resurrecting renamed/deleted terms.
  */
 function pix_seed_default_terms(): void {
+	$seeded = get_option( 'pix_seeded_default_terms', array() );
+	if ( ! is_array( $seeded ) ) {
+		$seeded = array();
+	}
+	$dirty = false;
+
 	if ( taxonomy_exists( 'age_rating' ) ) {
-		foreach ( pix_get_rating_levels() as $slug => $meta ) {
-			if ( ! term_exists( $slug, 'age_rating' ) ) {
-				wp_insert_term(
+		$seeded['age_rating'] = isset( $seeded['age_rating'] ) && is_array( $seeded['age_rating'] ) ? $seeded['age_rating'] : array();
+		foreach ( pix_get_default_rating_definitions() as $slug => $meta ) {
+			if ( isset( $seeded['age_rating'][ $slug ] ) ) {
+				continue;
+			}
+			$existing = get_term_by( 'slug', $slug, 'age_rating' );
+			if ( $existing instanceof WP_Term ) {
+				$tid = (int) $existing->term_id;
+			} else {
+				$created = wp_insert_term(
 					$meta['label'],
 					'age_rating',
 					array(
@@ -252,14 +796,63 @@ function pix_seed_default_terms(): void {
 						'description' => $meta['description'],
 					)
 				);
+				if ( is_wp_error( $created ) || empty( $created['term_id'] ) ) {
+					continue;
+				}
+				$tid = (int) $created['term_id'];
+			}
+			if ( '' === (string) get_term_meta( $tid, '_pix_rating_level', true ) ) {
+				update_term_meta( $tid, '_pix_rating_level', (int) $meta['level'] );
+			}
+			if ( '' === (string) get_term_meta( $tid, '_pix_rating_explicit', true ) ) {
+				update_term_meta( $tid, '_pix_rating_explicit', ! empty( $meta['is_explicit'] ) ? '1' : '0' );
+			}
+			if ( '' === (string) get_term_meta( $tid, '_pix_rating_color', true ) ) {
+				update_term_meta( $tid, '_pix_rating_color', (string) $meta['color'] );
+			}
+			$seeded['age_rating'][ $slug ] = $tid;
+			$dirty                         = true;
+		}
+
+		// Ensure all live age_rating terms (including renamed or custom terms) carry durable term meta.
+		$live_ratings = get_terms(
+			array(
+				'taxonomy'   => 'age_rating',
+				'hide_empty' => false,
+			)
+		);
+		if ( ! is_wp_error( $live_ratings ) && is_array( $live_ratings ) ) {
+			foreach ( $live_ratings as $term ) {
+				if ( ! $term instanceof WP_Term ) {
+					continue;
+				}
+				$tid   = (int) $term->term_id;
+				$slug  = sanitize_key( $term->slug );
+				$level = pix_infer_rating_level_from_slug( $slug, $term->name );
+				if ( '' === (string) get_term_meta( $tid, '_pix_rating_level', true ) ) {
+					update_term_meta( $tid, '_pix_rating_level', $level );
+				}
+				if ( '' === (string) get_term_meta( $tid, '_pix_rating_explicit', true ) ) {
+					update_term_meta( $tid, '_pix_rating_explicit', $level >= 5 ? '1' : '0' );
+				}
+				if ( '' === (string) get_term_meta( $tid, '_pix_rating_color', true ) ) {
+					update_term_meta( $tid, '_pix_rating_color', pix_default_rating_color_for_level( $level ) );
+				}
 			}
 		}
 	}
 
 	if ( taxonomy_exists( 'ai_origin' ) ) {
-		foreach ( pix_get_ai_origins() as $slug => $meta ) {
-			if ( ! term_exists( $slug, 'ai_origin' ) ) {
-				wp_insert_term(
+		$seeded['ai_origin'] = isset( $seeded['ai_origin'] ) && is_array( $seeded['ai_origin'] ) ? $seeded['ai_origin'] : array();
+		foreach ( pix_get_default_origin_definitions() as $slug => $meta ) {
+			if ( isset( $seeded['ai_origin'][ $slug ] ) ) {
+				continue;
+			}
+			$existing = get_term_by( 'slug', $slug, 'ai_origin' );
+			if ( $existing instanceof WP_Term ) {
+				$tid = (int) $existing->term_id;
+			} else {
+				$created = wp_insert_term(
 					$meta['name'],
 					'ai_origin',
 					array(
@@ -267,9 +860,26 @@ function pix_seed_default_terms(): void {
 						'description' => $meta['description'],
 					)
 				);
+				if ( is_wp_error( $created ) || empty( $created['term_id'] ) ) {
+					continue;
+				}
+				$tid = (int) $created['term_id'];
 			}
+			if ( '' === (string) get_term_meta( $tid, '_pix_origin_short_label', true ) ) {
+				update_term_meta( $tid, '_pix_origin_short_label', (string) $meta['label'] );
+			}
+			if ( '' === (string) get_term_meta( $tid, '_pix_origin_color', true ) ) {
+				update_term_meta( $tid, '_pix_origin_color', (string) $meta['color'] );
+			}
+			$seeded['ai_origin'][ $slug ] = $tid;
+			$dirty                        = true;
 		}
 	}
+
+	if ( $dirty ) {
+		update_option( 'pix_seeded_default_terms', $seeded );
+	}
+	pix_reset_taxonomy_memos();
 }
 
 /**

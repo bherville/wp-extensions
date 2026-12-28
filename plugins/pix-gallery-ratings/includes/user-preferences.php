@@ -95,10 +95,23 @@ function pix_normalize_rating_prefs( string $max_rating, string $ma_mode, string
 	} else {
 		if ( in_array( $ma_mode, array( 'blur', 'show' ), true ) ) {
 			if ( ! pix_is_explicit_rating( $max_rating ) ) {
-				$max_rating = 'ma';
+				$fallback_explicit = 'ma';
+				foreach ( $levels as $slug => $meta ) {
+					if ( ! empty( $meta['is_explicit'] ) || ( (int) $meta['level'] >= 5 ) ) {
+						$fallback_explicit = $slug;
+						break;
+					}
+				}
+				$max_rating = isset( $levels['ma'] ) ? 'ma' : $fallback_explicit;
 			}
 		} elseif ( pix_is_explicit_rating( $max_rating ) ) {
-			$max_rating = 'r';
+			$fallback_non_explicit = 'r';
+			foreach ( $levels as $slug => $meta ) {
+				if ( empty( $meta['is_explicit'] ) && ( (int) $meta['level'] < 5 ) ) {
+					$fallback_non_explicit = $slug;
+				}
+			}
+			$max_rating = isset( $levels['r'] ) ? 'r' : $fallback_non_explicit;
 		}
 	}
 
@@ -226,14 +239,15 @@ function pix_get_effective_prefs( ?int $user_id = null ): array {
  * @return array{slug: string, label: string, name: string, description: string, level: int, color: string}
  */
 function pix_get_post_rating( int $post_id ): array {
-	$levels = pix_get_rating_levels();
-	$terms  = get_the_terms( $post_id, 'age_rating' );
+	$levels   = pix_get_rating_levels();
+	$fallback = $levels['g'] ?? reset( $levels );
+	$terms    = get_the_terms( $post_id, 'age_rating' );
 
 	if ( is_wp_error( $terms ) || empty( $terms ) ) {
-		return $levels['g'];
+		return $fallback;
 	}
 
-	$highest = $levels['g'];
+	$highest = $fallback;
 	foreach ( $terms as $term ) {
 		$slug = sanitize_key( $term->slug );
 		if ( isset( $levels[ $slug ] ) && $levels[ $slug ]['level'] >= $highest['level'] ) {

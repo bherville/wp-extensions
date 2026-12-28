@@ -104,13 +104,12 @@ function pix_wrap_blur_html( string $inner_html, int $post_id, string $context =
 		? pix_post_matches_muted_terms( $post_id )
 		: array();
 
-	if ( 'ma-scat' === $rating['slug'] && $is_explicit && 'blur' === $prefs['ma_mode'] ) {
-		$label = __( 'MA-Scat · Explicit', 'pix-gallery-ratings' );
-		$cta   = ( 'card' === $context )
-			? __( 'Click to unblur', 'pix-gallery-ratings' )
-			: __( 'Click to reveal explicit artwork', 'pix-gallery-ratings' );
-	} elseif ( 'ma' === $rating['slug'] && $is_explicit && 'blur' === $prefs['ma_mode'] ) {
-		$label = __( 'MA · Explicit', 'pix-gallery-ratings' );
+	if ( $is_explicit && 'blur' === $prefs['ma_mode'] ) {
+		$label = sprintf(
+			/* translators: %s: Rating label */
+			__( '%s · Explicit', 'pix-gallery-ratings' ),
+			$rating['label']
+		);
 		$cta   = ( 'card' === $context )
 			? __( 'Click to unblur', 'pix-gallery-ratings' )
 			: __( 'Click to reveal explicit artwork', 'pix-gallery-ratings' );
@@ -176,7 +175,7 @@ function pix_get_preferences_page_url(): string {
  */
 function pix_render_restricted_notice( string $rating_slug = 'ma', string $context = 'post', string $return_url = '' ): string {
 	$levels = pix_get_rating_levels();
-	$rating = $levels[ $rating_slug ] ?? $levels['ma'];
+	$rating = $levels[ $rating_slug ] ?? ( $levels['ma'] ?? end( $levels ) );
 	$prefs  = pix_get_effective_prefs();
 
 	$title = ( 'archive' === $context )

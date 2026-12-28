@@ -920,6 +920,7 @@ function pix_cache_on_option_change( string $option ): void {
 		'pix_bookmark_counts_built',
 		'pix_shared_collections_index',
 		'pix_audit_db_version',
+		'pix_seeded_default_terms',
 	);
 
 	if ( 'posts_per_page' === $option || ( str_starts_with( $option, 'pix_' ) && ! in_array( $option, $ignored, true ) ) ) {

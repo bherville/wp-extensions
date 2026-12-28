@@ -15,6 +15,7 @@ $GLOBALS['__wp_user_meta'] = array();
 $GLOBALS['__wp_post_meta'] = array();
 $GLOBALS['__wp_posts']     = array();
 $GLOBALS['__wp_terms']     = array(); // [taxonomy][slug] => WP_Term
+$GLOBALS['__wp_term_meta'] = array(); // [term_id][key] => val
 $GLOBALS['__wp_obj_terms'] = array(); // [post_id][taxonomy] => WP_Term[]
 $GLOBALS['__wp_cache']     = array();
 $GLOBALS['__wp_abilities'] = array();
@@ -241,6 +242,19 @@ function get_term_by( string $field, string $val, string $tax ) {
 function get_terms( array $args = array() ) {
 	$tax = (string) ( $args['taxonomy'] ?? 'post_tag' );
 	return array_values( $GLOBALS['__wp_terms'][ $tax ] ?? array() );
+}
+function get_term_meta( int $term_id, string $key = '', bool $single = false ) {
+	if ( '' === $key ) {
+		return $GLOBALS['__wp_term_meta'][ $term_id ] ?? array();
+	}
+	if ( ! isset( $GLOBALS['__wp_term_meta'][ $term_id ][ $key ] ) ) {
+		return $single ? '' : array();
+	}
+	return $GLOBALS['__wp_term_meta'][ $term_id ][ $key ];
+}
+function update_term_meta( int $term_id, string $key, $val ): bool {
+	$GLOBALS['__wp_term_meta'][ $term_id ][ $key ] = $val;
+	return true;
 }
 function wp_get_post_categories( int $pid, array $args = array() ): array { return array(); }
 function wp_get_post_tags( int $pid, array $args = array() ): array { return array(); }

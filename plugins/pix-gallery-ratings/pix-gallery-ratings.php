@@ -3,7 +3,7 @@
  * Plugin Name:       Pix Gallery & Content Ratings
  * Plugin URI:        https://github.com/bherville/wp-extensions
  * Description:       Age rating (G through MA) and AI origin taxonomies, server-side query filtering, per-user profile preferences, and click-to-unblur controls for artwork galleries.
- * Version:           1.19.4
+ * Version:           1.20.0
  * Requires at least: 6.2
  * Requires PHP:      8.0
  * Author:            Bherville
@@ -13,7 +13,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_RATINGS_VERSION', '1.19.4' );
+define( 'PIX_RATINGS_VERSION', '1.20.0' );
 define( 'PIX_RATINGS_FILE', __FILE__ );
 define( 'PIX_RATINGS_DIR', plugin_dir_path( __FILE__ ) );
 define( 'PIX_RATINGS_URL', plugin_dir_url( __FILE__ ) );
@@ -189,7 +189,11 @@ function pix_enqueue_review_app_assets(): void {
 		PIX_RATINGS_VERSION
 	);
 	$blur_radius = max( 8, min( 60, (int) get_option( 'pix_blur_radius', 24 ) ) );
-	wp_add_inline_style( 'pix-ratings', ':root { --pix-blur-radius: ' . $blur_radius . 'px; }' );
+	$inline_css  = ':root { --pix-blur-radius: ' . $blur_radius . 'px; }';
+	if ( function_exists( 'pix_get_dynamic_taxonomy_badge_css' ) ) {
+		$inline_css .= "\n" . pix_get_dynamic_taxonomy_badge_css();
+	}
+	wp_add_inline_style( 'pix-ratings', $inline_css );
 
 	wp_enqueue_script(
 		'pix-autocomplete',
@@ -368,7 +372,11 @@ function pix_ratings_enqueue_assets(): void {
 	);
 
 	$blur_radius = max( 8, min( 60, (int) get_option( 'pix_blur_radius', 24 ) ) );
-	wp_add_inline_style( 'pix-ratings', ':root { --pix-blur-radius: ' . $blur_radius . 'px; }' );
+	$inline_css  = ':root { --pix-blur-radius: ' . $blur_radius . 'px; }';
+	if ( function_exists( 'pix_get_dynamic_taxonomy_badge_css' ) ) {
+		$inline_css .= "\n" . pix_get_dynamic_taxonomy_badge_css();
+	}
+	wp_add_inline_style( 'pix-ratings', $inline_css );
 
 	wp_enqueue_script(
 		'pix-ratings',
@@ -453,7 +461,11 @@ function pix_ratings_admin_enqueue_assets( string $hook ): void {
 		PIX_RATINGS_VERSION
 	);
 	$blur_radius = max( 8, min( 60, (int) get_option( 'pix_blur_radius', 24 ) ) );
-	wp_add_inline_style( 'pix-ratings-admin', ':root { --pix-blur-radius: ' . $blur_radius . 'px; }' );
+	$inline_css  = ':root { --pix-blur-radius: ' . $blur_radius . 'px; }';
+	if ( function_exists( 'pix_get_dynamic_taxonomy_badge_css' ) ) {
+		$inline_css .= "\n" . pix_get_dynamic_taxonomy_badge_css();
+	}
+	wp_add_inline_style( 'pix-ratings-admin', $inline_css );
 
 	if ( in_array( $hook, array( 'profile.php', 'user-edit.php' ), true ) ) {
 		wp_enqueue_script(
