@@ -56,6 +56,20 @@
 		var cfg = window.pixReviewConfig || {};
 		var initial = cfg.initialQueue || {};
 
+		function defaultBulkDraft() {
+			return {
+				rating: '',
+				origin: '',
+				categories_mode: 'keep',
+				categories: [],
+				tags_add: '',
+				tags_remove: '',
+				series_mode: 'keep',
+				series: '',
+				show_prompt: 'keep'
+			};
+		}
+
 		var state = {
 			mode: 'wizard',
 			items: Array.isArray(initial.items) ? initial.items.slice() : [],
@@ -71,6 +85,9 @@
 			activeIndex: 0,
 			activeImageIndex: 0,
 			selectedIds: {},
+			lastSelectedIndex: -1,
+			bulkEditOpen: false,
+			bulkDraft: defaultBulkDraft(),
 			draft: null,
 			draftItemId: 0,
 			dirty: false,
@@ -80,6 +97,26 @@
 			aiProgress: null,
 			explicitModal: null
 		};
+
+		function hasBulkDraftChanges() {
+			var b = state.bulkDraft;
+			if (!b) {
+				return false;
+			}
+			if (b.rating !== '' || b.origin !== '' || b.show_prompt !== 'keep') {
+				return true;
+			}
+			if (b.categories_mode === 'replace' || (b.categories_mode === 'add' && b.categories.length > 0)) {
+				return true;
+			}
+			if (String(b.tags_add || '').trim() !== '' || String(b.tags_remove || '').trim() !== '') {
+				return true;
+			}
+			if (b.series_mode === 'clear' || (b.series_mode === 'set' && String(b.series || '').trim() !== '')) {
+				return true;
+			}
+			return false;
+		}
 
 		function getActiveProviderLabel() {
 			var list = Array.isArray(cfg.aiProviders) ? cfg.aiProviders : [];
@@ -207,6 +244,7 @@
 					}
 					syncHeaderCount(data.pending_total);
 					state.selectedIds = {};
+					state.lastSelectedIndex = -1;
 					if (state.activeIndex >= state.items.length) {
 						state.activeIndex = Math.max(0, state.items.length - 1);
 					}
@@ -265,6 +303,74 @@
 				state.activeIndex = Math.max(0, state.items.length - 1);
 			}
 			ensureDraft(true);
+		}
+
+		function handleBulkUpdate(ids, andApprove) {
+			if (!ids.length || state.busy || !hasBulkDraftChanges()) {
+				return;
+			}
+			var b = state.bulkDraft;
+			var payload = {
+				post_ids: ids.slice(),
+				rating: b.rating,
+				origin: b.origin,
+				categories_mode: b.categories_mode,
+				categories: b.categories.slice(),
+				tags_add: b.tags_add,
+				tags_remove: b.tags_remove,
+				series_mode: b.series_mode,
+				series: b.series,
+				show_prompt: b.show_prompt
+			};
+			var filterChanged = (state.filters.rating !== 'all' && b.rating && b.rating !== state.filters.rating)
+				|| (state.filters.origin !== 'all' && b.origin && b.origin !== state.filters.origin);
+
+			state.busy = true;
+			render();
+			apiRequest('/bulk-update', 'POST', payload)
+				.then(function (data) {
+					var updated = Array.isArray(data.updated) ? data.updated : [];
+					var failed = Array.isArray(data.failed) ? data.failed : [];
+					if (data && data.taxonomies) {
+						state.taxonomies = data.taxonomies;
+					}
+					if (data && typeof data.remaining_count === 'number') {
+						syncHeaderCount(data.remaining_count);
+					}
+					if (updated.length) {
+						var byId = {};
+						updated.forEach(function (it) { byId[it.id] = it; });
+						for (var i = 0; i < state.items.length; i++) {
+							if (byId[state.items[i].id]) {
+								state.items[i] = byId[state.items[i].id];
+							}
+						}
+						ensureDraft(true);
+						state.bulkDraft = defaultBulkDraft();
+						if (!andApprove) {
+							showToast('Updated ' + updated.length + ' pending artwork' + (updated.length === 1 ? '' : 's') + '!', 'success');
+						}
+					}
+					if (failed.length) {
+						showToast('Failed to update ' + failed.length + ' item(s): ' + (failed[0].reason || 'Unknown error'), 'error');
+					}
+					state.busy = false;
+					if (andApprove && updated.length) {
+						state.bulkEditOpen = false;
+						handleApprove(updated.map(function (it) { return it.id; }), null);
+						return;
+					}
+					if (filterChanged && updated.length) {
+						fetchQueue();
+						return;
+					}
+					render();
+				})
+				.catch(function (err) {
+					state.busy = false;
+					showToast('Bulk update failed: ' + err.message, 'error');
+					render();
+				});
 		}
 
 		function handleApprove(ids, editsPayload) {
@@ -1103,6 +1209,253 @@
 			]);
 		}
 
+		function renderBulkEditorPanel(selectedList) {
+			var b = state.bulkDraft;
+			var count = selectedList.length;
+
+			var applyBtn = el('button', {
+				type: 'button',
+				className: 'pix-review-btn pix-review-btn-save pix-review-btn-sm' + (hasBulkDraftChanges() ? ' is-dirty' : ''),
+				disabled: state.busy || !hasBulkDraftChanges(),
+				text: 'Apply Changes (' + count + ')',
+				onClick: function () { handleBulkUpdate(selectedList, false); }
+			});
+
+			var applyApproveBtn = el('button', {
+				type: 'button',
+				className: 'pix-review-btn pix-review-btn-approve pix-review-btn-sm',
+				disabled: state.busy || !hasBulkDraftChanges(),
+				text: '✓ Apply & Approve (' + count + ')',
+				onClick: function () { handleBulkUpdate(selectedList, true); }
+			});
+
+			function syncApplyButtons() {
+				var ready = !state.busy && hasBulkDraftChanges();
+				applyBtn.disabled = !ready;
+				applyApproveBtn.disabled = !ready;
+				if (hasBulkDraftChanges()) {
+					applyBtn.classList.add('is-dirty');
+				} else {
+					applyBtn.classList.remove('is-dirty');
+				}
+			}
+
+			var ratingPills = el('div', { className: 'pix-review-pill-group' },
+				[{ slug: '', label: 'Keep' }].concat(state.taxonomies.ratings || []).map(function (r) {
+					var selected = b.rating === r.slug;
+					return el('button', {
+						type: 'button',
+						className: 'pix-review-choice-pill' + (r.slug ? ' pix-rating-' + r.slug : '') + (selected ? ' is-selected' : ''),
+						'aria-pressed': selected ? 'true' : 'false',
+						text: r.label,
+						onClick: function () {
+							b.rating = r.slug;
+							render();
+						}
+					});
+				})
+			);
+
+			var originPills = el('div', { className: 'pix-review-pill-group' },
+				[{ slug: '', label: 'Keep' }, { slug: '__clear__', label: 'Clear' }].concat(state.taxonomies.origins || []).map(function (o) {
+					var selected = b.origin === o.slug;
+					var clsSlug = (o.slug && o.slug !== '__clear__') ? ' pix-origin-' + o.slug : '';
+					return el('button', {
+						type: 'button',
+						className: 'pix-review-choice-pill' + clsSlug + (selected ? ' is-selected' : ''),
+						'aria-pressed': selected ? 'true' : 'false',
+						text: o.name || o.label,
+						onClick: function () {
+							b.origin = o.slug;
+							render();
+						}
+					});
+				})
+			);
+
+			var catModeSelect = el('select', {
+				className: 'pix-review-select',
+				'aria-label': 'Categories bulk edit mode',
+				onChange: function (e) {
+					b.categories_mode = e.target.value;
+					if (b.categories_mode === 'keep') {
+						b.categories = [];
+					}
+					render();
+				}
+			}, [
+				el('option', { value: 'keep', text: 'Keep existing', selected: b.categories_mode === 'keep' }),
+				el('option', { value: 'add', text: 'Add to existing', selected: b.categories_mode === 'add' }),
+				el('option', { value: 'replace', text: 'Replace existing', selected: b.categories_mode === 'replace' })
+			]);
+
+			var catPills = (b.categories_mode !== 'keep' && (state.taxonomies.categories || []).length)
+				? el('div', { className: 'pix-review-pill-group' }, state.taxonomies.categories.map(function (c) {
+					var cid = Number(c.id);
+					var selected = b.categories.indexOf(cid) !== -1;
+					return el('button', {
+						type: 'button',
+						className: 'pix-review-choice-pill' + (selected ? ' is-selected' : ''),
+						'aria-pressed': selected ? 'true' : 'false',
+						text: c.name,
+						onClick: function () {
+							var idx = b.categories.indexOf(cid);
+							if (idx === -1) {
+								b.categories.push(cid);
+							} else {
+								b.categories.splice(idx, 1);
+							}
+							render();
+						}
+					});
+				}))
+				: null;
+
+			var tagsAddInput = el('input', {
+				type: 'text',
+				className: 'pix-review-input',
+				'data-pix-autocomplete': 'post_tag',
+				autocomplete: 'off',
+				placeholder: 'e.g. sunset, mountain',
+				value: b.tags_add,
+				onInput: function (e) {
+					b.tags_add = e.target.value;
+					syncApplyButtons();
+				}
+			});
+
+			var tagsRemoveInput = el('input', {
+				type: 'text',
+				className: 'pix-review-input',
+				'data-pix-autocomplete': 'post_tag',
+				autocomplete: 'off',
+				placeholder: 'e.g. solo, wrong-tag',
+				value: b.tags_remove,
+				onInput: function (e) {
+					b.tags_remove = e.target.value;
+					syncApplyButtons();
+				}
+			});
+
+			var seriesModeSelect = el('select', {
+				className: 'pix-review-select',
+				'aria-label': 'Series bulk edit mode',
+				onChange: function (e) {
+					b.series_mode = e.target.value;
+					if (b.series_mode !== 'set') {
+						b.series = '';
+					}
+					render();
+				}
+			}, [
+				el('option', { value: 'keep', text: 'Keep existing', selected: b.series_mode === 'keep' }),
+				el('option', { value: 'set', text: 'Set series', selected: b.series_mode === 'set' }),
+				el('option', { value: 'clear', text: 'Clear series', selected: b.series_mode === 'clear' })
+			]);
+
+			var seriesInput = b.series_mode === 'set'
+				? el('input', {
+					type: 'text',
+					className: 'pix-review-input',
+					'data-pix-autocomplete': 'pix_series',
+					autocomplete: 'off',
+					placeholder: 'Series name(s), comma-separated',
+					value: b.series,
+					onInput: function (e) {
+						b.series = e.target.value;
+						syncApplyButtons();
+					}
+				})
+				: null;
+
+			var promptPills = el('div', { className: 'pix-review-pill-group' }, [
+				{ v: 'keep', l: 'Keep' },
+				{ v: 'show', l: 'Show Publicly' },
+				{ v: 'hide', l: 'Hide Publicly' }
+			].map(function (opt) {
+				var selected = b.show_prompt === opt.v;
+				return el('button', {
+					type: 'button',
+					className: 'pix-review-choice-pill' + (selected ? ' is-selected' : ''),
+					'aria-pressed': selected ? 'true' : 'false',
+					text: opt.l,
+					onClick: function () {
+						b.show_prompt = opt.v;
+						render();
+					}
+				});
+			}));
+
+			window.setTimeout(function () {
+				window.dispatchEvent(new CustomEvent('pix:init-autocomplete', { detail: { root: document } }));
+			}, 0);
+
+			return el('div', { className: 'pix-review-bulk-editor', role: 'region', 'aria-label': 'Bulk edit pending artworks' }, [
+				el('div', { className: 'pix-review-bulk-editor-head' }, [
+					el('div', null, [
+						el('h3', { text: 'Bulk Edit ' + count + ' Selected Pending Artwork' + (count === 1 ? '' : 's') }),
+						el('p', { text: 'Only fields you change will be updated. Selected posts stay pending unless you click Apply & Approve.' })
+					]),
+					el('div', { className: 'pix-review-bulk-right' }, [
+						el('button', {
+							type: 'button',
+							className: 'pix-review-btn pix-review-btn-sm',
+							disabled: state.busy || !hasBulkDraftChanges(),
+							text: 'Reset',
+							onClick: function () {
+								state.bulkDraft = defaultBulkDraft();
+								render();
+							}
+						}),
+						el('button', {
+							type: 'button',
+							className: 'pix-review-btn pix-review-btn-sm',
+							text: 'Close',
+							onClick: function () {
+								state.bulkEditOpen = false;
+								render();
+							}
+						})
+					])
+				]),
+				el('div', { className: 'pix-review-bulk-grid' }, [
+					el('div', { className: 'pix-review-bulk-field' }, [
+						el('span', { className: 'pix-review-label', text: 'Age Rating' }),
+						ratingPills
+					]),
+					el('div', { className: 'pix-review-bulk-field' }, [
+						el('span', { className: 'pix-review-label', text: 'AI Origin' }),
+						originPills
+					]),
+					el('div', { className: 'pix-review-bulk-field' }, [
+						el('span', { className: 'pix-review-label', text: 'Categories' }),
+						catModeSelect,
+						catPills
+					]),
+					el('div', { className: 'pix-review-bulk-field' }, [
+						el('span', { className: 'pix-review-label', text: 'AI Prompt Visibility' }),
+						promptPills
+					]),
+					el('div', { className: 'pix-review-bulk-field' }, [
+						el('label', { className: 'pix-review-label', text: 'Add Tags (comma-separated)' }),
+						tagsAddInput
+					]),
+					el('div', { className: 'pix-review-bulk-field' }, [
+						el('label', { className: 'pix-review-label', text: 'Remove Tags (comma-separated)' }),
+						tagsRemoveInput
+					]),
+					el('div', { className: 'pix-review-bulk-field pix-review-bulk-span' }, [
+						el('span', { className: 'pix-review-label', text: 'Series' }),
+						el('div', { className: 'pix-review-bulk-inline' }, [seriesModeSelect, seriesInput])
+					])
+				]),
+				el('div', { className: 'pix-review-bulk-footer' }, [
+					el('span', { className: 'pix-review-meta-date', text: 'Tip: Shift+Click checkboxes to select a range of artworks.' }),
+					el('div', { className: 'pix-review-bulk-right' }, [applyBtn, applyApproveBtn])
+				])
+			]);
+		}
+
 		function renderBulkGrid() {
 			if (!state.items.length) {
 				return renderEmpty();
@@ -1134,6 +1487,17 @@
 					})
 				]),
 				el('div', { className: 'pix-review-bulk-right' }, [
+					el('button', {
+						type: 'button',
+						className: 'pix-review-btn pix-review-btn-sm' + (state.bulkEditOpen ? ' is-active' : ''),
+						disabled: !selectedList.length || state.busy,
+						'aria-pressed': state.bulkEditOpen ? 'true' : 'false',
+						text: '✎ Bulk Edit (' + selectedList.length + ')',
+						onClick: function () {
+							state.bulkEditOpen = !state.bulkEditOpen;
+							render();
+						}
+					}),
 					cfg.canUseAi !== false ? el('button', {
 						type: 'button',
 						className: 'pix-review-btn pix-review-btn-gemini pix-review-btn-sm',
@@ -1189,12 +1553,25 @@
 							className: 'pix-review-card-check',
 							'aria-label': 'Select ' + (item.title || 'artwork'),
 							checked: isSel,
-							onChange: function (e) {
-								if (e.target.checked) {
+							onClick: function (e) {
+								var checked = Boolean(e.target.checked);
+								if (e.shiftKey && state.lastSelectedIndex >= 0 && state.lastSelectedIndex < state.items.length) {
+									var start = Math.min(state.lastSelectedIndex, idx);
+									var end = Math.max(state.lastSelectedIndex, idx);
+									for (var k = start; k <= end; k++) {
+										var rangeId = state.items[k].id;
+										if (checked) {
+											state.selectedIds[rangeId] = true;
+										} else {
+											delete state.selectedIds[rangeId];
+										}
+									}
+								} else if (checked) {
 									state.selectedIds[item.id] = true;
 								} else {
 									delete state.selectedIds[item.id];
 								}
+								state.lastSelectedIndex = idx;
 								render();
 							}
 						}),
@@ -1255,7 +1632,11 @@
 				]);
 			}));
 
-			return el('div', { style: 'display:flex;flex-direction:column;gap:14px;' }, [bulkBar, grid]);
+			var bulkEditor = (state.bulkEditOpen && selectedList.length > 0)
+				? renderBulkEditorPanel(selectedList)
+				: null;
+
+			return el('div', { style: 'display:flex;flex-direction:column;gap:14px;' }, [bulkBar, bulkEditor, grid]);
 		}
 
 		function renderAiBanner() {

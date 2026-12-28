@@ -255,6 +255,9 @@ t_assert( str_contains( $roles_src, "'edit_theme_options' === \$cap_slug && ! \$
 t_assert( str_contains( $admin_settings_src, "current_user_can( 'switch_themes' )" ), 'Overview gates Manage Themes button on switch_themes' );
 t_assert( str_contains( $theme_dw_src, "\$can_edit_posts = current_user_can( 'edit_posts' );" ), 'Standalone theme Dashboard widget gates edit.php links on edit_posts' );
 t_assert( str_contains( $theme_menu_src, "current_user_can( 'activate_plugins' )" ) && str_contains( $theme_menu_src, "current_user_can( 'manage_options' )" ), 'Standalone theme Overview gates plugins.php and options-reading.php links' );
+$review_js_src = (string) file_get_contents( $plugin . '/assets/pix-review.js' );
+t_assert( str_contains( $review_src, "'/review/bulk-update'" ) && str_contains( $review_src, 'function pix_rest_review_bulk_update' ), 'Review Queue registers /review/bulk-update REST endpoint' );
+t_assert( str_contains( $review_js_src, "'/bulk-update'" ) && str_contains( $review_js_src, 'renderBulkEditorPanel' ), 'Review Queue JS renders Bulk Edit panel wired to /bulk-update' );
 t_assert( file_exists( $plugin . '/assets/pix-admin-ui.css' ) && file_exists( $theme . '/assets/css/pix-admin-ui.css' ), 'Shared pix-admin-ui.css exists in both plugin and theme' );
 
 echo "\nResults: {$passed} passed, {$failed} failed.\n";

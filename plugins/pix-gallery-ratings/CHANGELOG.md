@@ -1,5 +1,13 @@
 # pix-gallery-ratings
 
+## 1.19.4
+
+### Patch Changes
+
+- **Bulk Edit Pending Artworks in Review Queue** (`includes/review-queue.php`, `assets/pix-review.js`, `assets/pix-review.css`, `assets/pix-admin-ui.css`):
+  - Added `POST /wp-json/pix/v1/review/bulk-update` (`pix_current_user_can_approve`) to batch-update age rating, AI origin, categories (add/replace), tags (add/remove), series (set/clear), and AI prompt visibility across up to 50 pending artworks with audit logging.
+  - Added **Bulk Edit (N)** panel in the Review Queue Bulk Grid (both `wp-admin` and front-end `/review/`) with Shift+Click range selection, tag/series autocomplete, **Apply Changes**, and **Apply & Approve**.
+
 ## 1.19.3
 
 ### Patch Changes

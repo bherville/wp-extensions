@@ -614,6 +614,81 @@ function pix_register_review_rest_routes(): void {
 
 	register_rest_route(
 		'pix/v1',
+		'/review/bulk-update',
+		array(
+			'methods'             => WP_REST_Server::CREATABLE,
+			'permission_callback' => 'pix_current_user_can_approve',
+			'args'                => array(
+				'post_ids'        => array(
+					'required'          => true,
+					'type'              => 'array',
+					'validate_callback' => static function ( $val ): bool {
+						return is_array( $val ) && count( $val ) >= 1 && count( $val ) <= 50;
+					},
+				),
+				'rating'          => array(
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_key',
+				),
+				'origin'          => array(
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => static function ( $val ): string {
+						$raw = trim( (string) $val );
+						return '__clear__' === $raw ? '__clear__' : sanitize_key( $raw );
+					},
+				),
+				'categories_mode' => array(
+					'type'              => 'string',
+					'default'           => 'keep',
+					'sanitize_callback' => static function ( $val ): string {
+						$key = sanitize_key( (string) $val );
+						return in_array( $key, array( 'keep', 'add', 'replace' ), true ) ? $key : 'keep';
+					},
+				),
+				'categories'      => array(
+					'type'    => 'array',
+					'default' => array(),
+				),
+				'tags_add'        => array(
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_text_field',
+				),
+				'tags_remove'     => array(
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_text_field',
+				),
+				'series_mode'     => array(
+					'type'              => 'string',
+					'default'           => 'keep',
+					'sanitize_callback' => static function ( $val ): string {
+						$key = sanitize_key( (string) $val );
+						return in_array( $key, array( 'keep', 'set', 'clear' ), true ) ? $key : 'keep';
+					},
+				),
+				'series'          => array(
+					'type'              => 'string',
+					'default'           => '',
+					'sanitize_callback' => 'sanitize_text_field',
+				),
+				'show_prompt'     => array(
+					'type'              => 'string',
+					'default'           => 'keep',
+					'sanitize_callback' => static function ( $val ): string {
+						$key = sanitize_key( (string) $val );
+						return in_array( $key, array( 'keep', 'show', 'hide' ), true ) ? $key : 'keep';
+					},
+				),
+			),
+			'callback'            => 'pix_rest_review_bulk_update',
+		)
+	);
+
+	register_rest_route(
+		'pix/v1',
 		'/review/approve',
 		array(
 			'methods'             => WP_REST_Server::CREATABLE,
@@ -686,6 +761,234 @@ function pix_rest_review_update( WP_REST_Request $request ) {
 	return rest_ensure_response(
 		array(
 			'item'            => $post instanceof WP_Post ? pix_serialize_review_item( $post ) : null,
+			'taxonomies'      => pix_get_review_taxonomy_options(),
+			'remaining_count' => pix_get_pending_review_count(),
+		)
+	);
+}
+
+/**
+ * REST handler: POST /pix/v1/review/bulk-update.
+ *
+ * Applies batch metadata edits (rating, AI origin, categories, tags, series, prompt visibility)
+ * to selected pending artworks without modifying post_content or publishing them.
+ *
+ * @return WP_REST_Response|WP_Error
+ */
+function pix_rest_review_bulk_update( WP_REST_Request $request ) {
+	$raw_ids  = (array) $request->get_param( 'post_ids' );
+	$post_ids = array_slice( array_values( array_unique( array_filter( array_map( 'absint', $raw_ids ) ) ) ), 0, 50 );
+	if ( empty( $post_ids ) ) {
+		return new WP_Error(
+			'pix_no_posts',
+			__( 'Select at least one pending artwork to update.', 'pix-gallery-ratings' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$rating          = sanitize_key( (string) $request->get_param( 'rating' ) );
+	$origin_raw      = trim( (string) $request->get_param( 'origin' ) );
+	$origin          = '__clear__' === $origin_raw ? '__clear__' : sanitize_key( $origin_raw );
+	$categories_mode = sanitize_key( (string) $request->get_param( 'categories_mode' ) );
+	if ( ! in_array( $categories_mode, array( 'keep', 'add', 'replace' ), true ) ) {
+		$categories_mode = 'keep';
+	}
+	$raw_cats        = $request->get_param( 'categories' );
+	$cat_ids_input   = is_array( $raw_cats ) ? array_values( array_unique( array_filter( array_map( 'absint', $raw_cats ) ) ) ) : array();
+	$tags_add_raw    = (string) $request->get_param( 'tags_add' );
+	$tags_remove_raw = (string) $request->get_param( 'tags_remove' );
+	$series_mode     = sanitize_key( (string) $request->get_param( 'series_mode' ) );
+	if ( ! in_array( $series_mode, array( 'keep', 'set', 'clear' ), true ) ) {
+		$series_mode = 'keep';
+	}
+	$series_raw  = (string) $request->get_param( 'series' );
+	$show_prompt = sanitize_key( (string) $request->get_param( 'show_prompt' ) );
+	if ( ! in_array( $show_prompt, array( 'keep', 'show', 'hide' ), true ) ) {
+		$show_prompt = 'keep';
+	}
+
+	$parse_list = static function ( string $input ): array {
+		$out  = array();
+		$seen = array();
+		foreach ( explode( ',', $input ) as $raw ) {
+			$clean = ltrim( trim( sanitize_text_field( $raw ) ), '#' );
+			$key   = strtolower( $clean );
+			if ( '' !== $clean && ! isset( $seen[ $key ] ) ) {
+				$seen[ $key ] = true;
+				$out[]        = $clean;
+			}
+		}
+		return $out;
+	};
+
+	$tags_add    = $parse_list( $tags_add_raw );
+	$tags_remove = $parse_list( $tags_remove_raw );
+	$series_list = $parse_list( $series_raw );
+
+	$levels = pix_get_rating_levels();
+	if ( '' !== $rating && ! isset( $levels[ $rating ] ) ) {
+		return new WP_Error(
+			'pix_invalid_rating',
+			__( 'Selected age rating is invalid.', 'pix-gallery-ratings' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$origins = pix_get_ai_origins();
+	if ( '' !== $origin && '__clear__' !== $origin && ! isset( $origins[ $origin ] ) ) {
+		return new WP_Error(
+			'pix_invalid_origin',
+			__( 'Selected AI origin is invalid.', 'pix-gallery-ratings' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$has_cat_change = ( 'replace' === $categories_mode ) || ( 'add' === $categories_mode && ! empty( $cat_ids_input ) );
+	$has_ser_change = ( 'clear' === $series_mode ) || ( 'set' === $series_mode && ! empty( $series_list ) );
+	$has_any_change = '' !== $rating
+		|| '' !== $origin
+		|| $has_cat_change
+		|| ! empty( $tags_add )
+		|| ! empty( $tags_remove )
+		|| $has_ser_change
+		|| 'keep' !== $show_prompt;
+
+	if ( ! $has_any_change ) {
+		return new WP_Error(
+			'pix_no_changes',
+			__( 'Choose at least one field to update.', 'pix-gallery-ratings' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$remove_lookup = array();
+	foreach ( $tags_remove as $rt ) {
+		$remove_lookup[ strtolower( $rt ) ] = true;
+	}
+
+	$updated = array();
+	$failed  = array();
+
+	foreach ( $post_ids as $post_id ) {
+		$post = get_post( $post_id );
+		if ( ! $post instanceof WP_Post || 'post' !== $post->post_type ) {
+			$failed[] = array(
+				'id'     => $post_id,
+				'reason' => __( 'Artwork not found.', 'pix-gallery-ratings' ),
+			);
+			continue;
+		}
+		if ( 'pending' !== $post->post_status ) {
+			$failed[] = array(
+				'id'     => $post_id,
+				'reason' => __( 'Only pending review artworks can be bulk-edited here.', 'pix-gallery-ratings' ),
+			);
+			continue;
+		}
+		if ( ! current_user_can( 'edit_post', $post_id ) ) {
+			$failed[] = array(
+				'id'     => $post_id,
+				'reason' => __( 'You do not have permission to edit this artwork.', 'pix-gallery-ratings' ),
+			);
+			continue;
+		}
+
+		$changed_fields = array();
+
+		if ( '' !== $rating ) {
+			wp_set_object_terms( $post_id, array( $rating ), 'age_rating', false );
+			$changed_fields[] = 'age_rating';
+		}
+
+		if ( '__clear__' === $origin ) {
+			wp_set_object_terms( $post_id, array(), 'ai_origin', false );
+			$changed_fields[] = 'ai_origin';
+		} elseif ( '' !== $origin ) {
+			wp_set_object_terms( $post_id, array( $origin ), 'ai_origin', false );
+			$changed_fields[] = 'ai_origin';
+		}
+
+		if ( 'add' === $categories_mode && ! empty( $cat_ids_input ) ) {
+			$existing_cats = wp_get_post_categories( $post_id, array( 'fields' => 'ids' ) );
+			$merged_cats   = array_values( array_unique( array_merge( array_map( 'absint', is_array( $existing_cats ) ? $existing_cats : array() ), $cat_ids_input ) ) );
+			wp_set_post_categories( $post_id, $merged_cats, false );
+			$changed_fields[] = 'categories';
+		} elseif ( 'replace' === $categories_mode ) {
+			$next_cats = $cat_ids_input;
+			if ( empty( $next_cats ) ) {
+				$default_cat = absint( get_option( 'default_category', 1 ) );
+				$next_cats   = $default_cat > 0 ? array( $default_cat ) : array();
+			}
+			wp_set_post_categories( $post_id, $next_cats, false );
+			$changed_fields[] = 'categories';
+		}
+
+		if ( ! empty( $tags_add ) || ! empty( $tags_remove ) ) {
+			$existing_tags = wp_get_post_tags( $post_id, array( 'fields' => 'names' ) );
+			$next_tags     = array();
+			$seen_tags     = array();
+			if ( is_array( $existing_tags ) ) {
+				foreach ( $existing_tags as $et ) {
+					$key = strtolower( trim( (string) $et ) );
+					if ( '' === $key || isset( $remove_lookup[ $key ] ) || isset( $seen_tags[ $key ] ) ) {
+						continue;
+					}
+					$seen_tags[ $key ] = true;
+					$next_tags[]       = (string) $et;
+				}
+			}
+			foreach ( $tags_add as $at ) {
+				$key = strtolower( $at );
+				if ( ! isset( $seen_tags[ $key ] ) ) {
+					$seen_tags[ $key ] = true;
+					$next_tags[]       = $at;
+				}
+			}
+			wp_set_post_tags( $post_id, $next_tags, false );
+			$changed_fields[] = 'tags';
+		}
+
+		if ( taxonomy_exists( 'pix_series' ) ) {
+			if ( 'clear' === $series_mode ) {
+				wp_set_object_terms( $post_id, array(), 'pix_series', false );
+				$changed_fields[] = 'series';
+			} elseif ( 'set' === $series_mode && ! empty( $series_list ) ) {
+				wp_set_object_terms( $post_id, $series_list, 'pix_series', false );
+				$changed_fields[] = 'series';
+			}
+		}
+
+		if ( 'show' === $show_prompt ) {
+			update_post_meta( $post_id, 'pix_gen_show_prompt', true );
+			$changed_fields[] = 'show_prompt';
+		} elseif ( 'hide' === $show_prompt ) {
+			update_post_meta( $post_id, 'pix_gen_show_prompt', false );
+			$changed_fields[] = 'show_prompt';
+		}
+
+		if ( function_exists( 'pix_log_audit_event' ) ) {
+			pix_log_audit_event(
+				'artwork_edited',
+				'post',
+				$post_id,
+				wp_strip_all_tags( get_the_title( $post ) ),
+				array(
+					'source' => 'review_bulk_edit',
+					'fields' => $changed_fields,
+				)
+			);
+		}
+
+		$refreshed = get_post( $post_id );
+		if ( $refreshed instanceof WP_Post ) {
+			$updated[] = pix_serialize_review_item( $refreshed );
+		}
+	}
+
+	return rest_ensure_response(
+		array(
+			'updated'         => $updated,
+			'failed'          => $failed,
 			'taxonomies'      => pix_get_review_taxonomy_options(),
 			'remaining_count' => pix_get_pending_review_count(),
 		)
