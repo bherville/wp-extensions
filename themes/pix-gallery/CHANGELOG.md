@@ -1,5 +1,13 @@
 # pix-gallery
 
+## 1.18.6
+
+### Patch Changes
+
+- **Clean Single-Row Filter Bar & Relocated MA+ Toggle** (`header.php`, `template-parts/filter-bar.php`, `assets/js/gallery-filters.js`, `style.css`):
+  - Moved the 3-way `MA+` (`Hide | Blur | Show`) switcher from the sticky header into the gallery filter bar toolbar.
+  - Collapsed Origin, Rating, Category, Series, and Tags into a clean, aligned **Filters** drawer (with active-filter count badge and `localStorage` persistence) and showed active filter pills only when filters are applied.
+
 ## 1.18.5
 
 ### Patch Changes

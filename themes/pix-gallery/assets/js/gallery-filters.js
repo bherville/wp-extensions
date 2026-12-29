@@ -5,6 +5,7 @@
 	var CACHE_LIMIT = 25;
 	var SESSION_CACHE_LIMIT = 20;
 	var STORAGE_KEY = 'pix_gallery_filter_cache_v1';
+	var FILTERS_PANEL_STORAGE_KEY = 'pix_gallery_filters_panel_open';
 	var PREFETCH_DELAY_MS = 90;
 	var SEARCH_DEBOUNCE_MS = 300;
 	var MULTI_KEYS = ['origin', 'rating', 'category', 'series', 'tag'];
@@ -22,6 +23,10 @@
 		var elResultCount = app.querySelector('[data-pix-result-count]');
 		var elActivePills = app.querySelector('[data-pix-active-pills]');
 		var elClearBtn = app.querySelector('[data-pix-clear-filters]');
+		var elActiveBar = app.querySelector('[data-pix-active-bar]');
+		var elFiltersToggle = app.querySelector('[data-pix-filters-toggle]');
+		var elFiltersPanel = app.querySelector('[data-pix-filters-panel]');
+		var elFilterCount = app.querySelector('[data-pix-filter-count]');
 		var elSortSelect = app.querySelector('[data-pix-sort-select]');
 		var elSlideshowBtn = app.querySelector('[data-pix-slideshow-trigger]');
 		var elSearchForm = document.querySelector('.pix-search-form');
@@ -405,6 +410,52 @@
 			if (elClearBtn) {
 				elClearBtn.hidden = !hasActiveFilters(state);
 			}
+
+			var panelCount = state.origin.filter(function (slug) { return slug !== 'all'; }).length
+				+ state.rating.length
+				+ state.category.length
+				+ state.series.length
+				+ state.tag.length;
+			if (elFilterCount) {
+				elFilterCount.textContent = String(panelCount);
+				elFilterCount.hidden = panelCount === 0;
+			}
+			if (elFiltersToggle) {
+				elFiltersToggle.classList.toggle('has-active', panelCount > 0);
+			}
+			if (elActiveBar) {
+				elActiveBar.hidden = pills.length === 0;
+			}
+		}
+
+		function setFiltersPanelOpen(open, persist) {
+			if (!elFiltersPanel || !elFiltersToggle) {
+				return;
+			}
+			var isOpen = Boolean(open);
+			elFiltersPanel.hidden = !isOpen;
+			elFiltersToggle.setAttribute('aria-expanded', isOpen ? 'true' : 'false');
+			elFiltersToggle.classList.toggle('is-open', isOpen);
+			if (persist) {
+				try {
+					localStorage.setItem(FILTERS_PANEL_STORAGE_KEY, isOpen ? '1' : '0');
+				} catch (e) {
+					// Ignore storage errors in private browsing.
+				}
+			}
+		}
+
+		if (elFiltersToggle && elFiltersPanel) {
+			try {
+				if (localStorage.getItem(FILTERS_PANEL_STORAGE_KEY) === '1') {
+					setFiltersPanelOpen(true, false);
+				}
+			} catch (e) {
+				// Ignore storage errors in private browsing.
+			}
+			elFiltersToggle.addEventListener('click', function () {
+				setFiltersPanelOpen(elFiltersPanel.hidden, true);
+			});
 		}
 
 		function syncFilterBarUI() {

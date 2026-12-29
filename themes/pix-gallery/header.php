@@ -86,19 +86,6 @@ $pix_default_mode = function_exists( 'pix_theme_get_default_mode' ) ? pix_theme_
 				</a>
 			<?php endif; ?>
 
-			<?php if ( is_user_logged_in() && function_exists( 'pix_get_effective_prefs' ) ) : ?>
-				<?php
-				$pix_header_prefs = pix_theme_get_prefs();
-				$pix_ma_mode      = (string) ( $pix_header_prefs['ma_mode'] ?? 'disabled' );
-				?>
-				<div class="pix-ma-switcher" data-pix-ma-switcher role="group" aria-label="<?php esc_attr_e( 'MA+ content visibility', 'pix-gallery' ); ?>">
-					<span class="pix-ma-switcher-label" aria-hidden="true"><?php esc_html_e( 'MA+', 'pix-gallery' ); ?></span>
-					<button type="button" class="pix-ma-opt<?php echo 'disabled' === $pix_ma_mode ? ' is-active' : ''; ?>" data-pix-ma-mode="disabled" aria-pressed="<?php echo 'disabled' === $pix_ma_mode ? 'true' : 'false'; ?>" title="<?php esc_attr_e( 'Hide all MA+ explicit content', 'pix-gallery' ); ?>"><?php esc_html_e( 'Hide', 'pix-gallery' ); ?></button>
-					<button type="button" class="pix-ma-opt<?php echo 'blur' === $pix_ma_mode ? ' is-active' : ''; ?>" data-pix-ma-mode="blur" aria-pressed="<?php echo 'blur' === $pix_ma_mode ? 'true' : 'false'; ?>" title="<?php esc_attr_e( 'Blur MA+ explicit content by default', 'pix-gallery' ); ?>"><?php esc_html_e( 'Blur', 'pix-gallery' ); ?></button>
-					<button type="button" class="pix-ma-opt<?php echo 'show' === $pix_ma_mode ? ' is-active' : ''; ?>" data-pix-ma-mode="show" aria-pressed="<?php echo 'show' === $pix_ma_mode ? 'true' : 'false'; ?>" title="<?php esc_attr_e( 'Show MA+ explicit content unblurred', 'pix-gallery' ); ?>"><?php esc_html_e( 'Show', 'pix-gallery' ); ?></button>
-				</div>
-			<?php endif; ?>
-
 			<div class="pix-theme-switcher" role="group" aria-label="<?php esc_attr_e( 'Theme mode', 'pix-gallery' ); ?>">
 				<button type="button" class="pix-theme-opt<?php echo 'system' === $pix_default_mode ? ' is-active' : ''; ?>" data-theme-value="system" aria-pressed="<?php echo 'system' === $pix_default_mode ? 'true' : 'false'; ?>" aria-label="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>" title="<?php esc_attr_e( 'System theme', 'pix-gallery' ); ?>">
 					<svg width="14" height="14" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">

@@ -354,13 +354,21 @@ foreach ( $explore['categories'] as $c ) {
 t_assert( isset( $by_slug['anime'] ) && str_contains( $by_slug['anime']['cover'], '/902.webp' ) && empty( $by_slug['anime']['cover_blurred'] ), 'Explore prefers non-explicit cover over newer explicit post in same category' );
 t_assert( isset( $by_slug['adultonly'] ) && str_contains( $by_slug['adultonly']['cover'], '/903.webp' ) && ! empty( $by_slug['adultonly']['cover_blurred'] ), 'Explore blurs fallback explicit cover even when ma_mode=show' );
 
-$header_src = (string) file_get_contents( $theme . '/header.php' );
+$header_src     = (string) file_get_contents( $theme . '/header.php' );
+$filter_bar_src = (string) file_get_contents( $theme . '/template-parts/filter-bar.php' );
 t_assert(
-	str_contains( $header_src, 'data-pix-ma-switcher' )
-	&& str_contains( $header_src, 'data-pix-ma-mode="disabled"' )
-	&& str_contains( $header_src, 'data-pix-ma-mode="blur"' )
-	&& str_contains( $header_src, 'data-pix-ma-mode="show"' ),
-	'Header renders 3-way MA+ Hide/Blur/Show switcher'
+	! str_contains( $header_src, 'data-pix-ma-switcher' )
+	&& str_contains( $filter_bar_src, 'data-pix-ma-switcher' )
+	&& str_contains( $filter_bar_src, 'data-pix-ma-mode="disabled"' )
+	&& str_contains( $filter_bar_src, 'data-pix-ma-mode="blur"' )
+	&& str_contains( $filter_bar_src, 'data-pix-ma-mode="show"' ),
+	'MA+ Hide/Blur/Show switcher moved from header to filter bar'
+);
+t_assert(
+	str_contains( $filter_bar_src, 'data-pix-filters-toggle' )
+	&& str_contains( $filter_bar_src, 'data-pix-filters-panel' )
+	&& str_contains( $filter_bar_src, 'data-pix-active-bar' ),
+	'Filter bar renders collapsible Filters drawer and conditional active bar'
 );
 
 echo "\nResults: {$passed} passed, {$failed} failed.\n";
