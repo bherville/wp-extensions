@@ -1,5 +1,13 @@
 # pix-gallery-ratings
 
+## 1.20.1
+
+### Patch Changes
+
+- **Fix Google Gemini Deprecated Model (`gemini-4-argon`) Error in AI Reclassify** (`includes/ai-reclassify.php`):
+  - Added `pix_get_google_preferred_models()` (`gemini-3-flash-preview`, `gemini-3.5-flash-lite`, `gemini-3.8-flash`, `gemini-3.5-flash`, `gemini-4-carbon`, filterable via `pix_google_ai_model_preferences`) so WordPress AI Client no longer defaults to the deprecated `gemini-4-argon`.
+  - Added automatic retry across fallback models (plus dynamic extraction of any suggested `models/<id>` replacement) on 404 deprecation, free-tier `limit: 0`, 503 high-demand, or timeout errors.
+
 ## 1.20.0
 
 ### Minor Changes

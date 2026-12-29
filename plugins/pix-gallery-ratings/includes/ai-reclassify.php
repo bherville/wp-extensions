@@ -13,6 +13,63 @@ defined( 'ABSPATH' ) || exit;
 define( 'PIX_AI_MAX_IMAGE_BYTES', 10 * 1024 * 1024 );
 
 /**
+ * Ordered list of preferred Google Gemini models for multimodal classification.
+ *
+ * Avoids deprecated models (e.g. gemini-4-argon) and zero-quota tiers when Flash models are available.
+ *
+ * @return array<int, string>
+ */
+function pix_get_google_preferred_models(): array {
+	$defaults = array(
+		'gemini-3-flash-preview',
+		'gemini-3.5-flash-lite',
+		'gemini-3.8-flash',
+		'gemini-3.5-flash',
+		'gemini-4-carbon',
+	);
+	$filtered = apply_filters( 'pix_google_ai_model_preferences', $defaults );
+	if ( ! is_array( $filtered ) || empty( $filtered ) ) {
+		return $defaults;
+	}
+	return array_values( array_unique( array_filter( array_map( 'strval', $filtered ) ) ) );
+}
+
+/**
+ * Whether an AI provider error indicates a deprecated/unavailable/quota-zero model worth retrying on a fallback model.
+ */
+function pix_is_retryable_ai_model_error( string $message ): bool {
+	$low = strtolower( $message );
+	foreach (
+		array(
+			'is no longer available',
+			'not found (404)',
+			'limit: 0',
+			'experiencing high demand',
+			'service unavailable (503)',
+			'not supported for generatecontent',
+			'please update your code to use models/',
+			'operation timed out',
+			'curl error 28',
+		) as $needle
+	) {
+		if ( false !== strpos( $low, $needle ) ) {
+			return true;
+		}
+	}
+	return false;
+}
+
+/**
+ * Extract a replacement model ID suggested in a Google 404 deprecation message, if any.
+ */
+function pix_extract_suggested_model_from_error( string $message ): string {
+	if ( preg_match( '/update your code to use models\/([a-z0-9._\-]+)/i', $message, $m ) ) {
+		return strtolower( trim( $m[1] ) );
+	}
+	return '';
+}
+
+/**
  * Map known WordPress AI Client provider IDs to human-friendly labels.
  */
 function pix_get_ai_provider_friendly_label( string $provider_id, string $fallback_name = '' ): string {
@@ -706,39 +763,102 @@ function pix_reclassify_post_with_ai( int $post_id, ?string $provider_override =
 		'additionalProperties' => false,
 	);
 
-	try {
-		$builder = wp_ai_client_prompt( implode( "\n", $context_lines ) )
-			->using_system_instruction( $system_instruction )
-			->with_file( $image_data['data_uri'], $image_data['mime_type'] )
-			->using_temperature( 0.2 )
-			->as_json_response( $schema );
-
-		if ( '' !== $effective['id'] && 'auto' !== $effective['id'] ) {
-			$builder = $builder->using_provider( $effective['id'] );
-		}
-
-		$raw_text = $builder->generate_text();
-	} catch ( \Throwable $e ) {
-		return new WP_Error(
-			'pix_ai_exception',
-			sprintf(
-				/* translators: 1: Provider label, 2: Exception message */
-				__( '%1$s request failed: %2$s', 'pix-gallery-ratings' ),
-				$effective['label'],
-				$e->getMessage()
-			),
-			array( 'status' => 502 )
-		);
+	$context_str     = implode( "\n", $context_lines );
+	$candidates      = array( '' );
+	if ( 'google' === $effective['id'] ) {
+		$candidates = pix_get_google_preferred_models();
 	}
 
-	if ( is_wp_error( $raw_text ) ) {
+	$tried        = array();
+	$raw_text     = null;
+	$last_err_obj = null;
+
+	while ( ! empty( $candidates ) ) {
+		$model_pref = (string) array_shift( $candidates );
+		if ( isset( $tried[ $model_pref ] ) ) {
+			continue;
+		}
+		$tried[ $model_pref ] = true;
+
+		try {
+			$builder = wp_ai_client_prompt( $context_str )
+				->using_system_instruction( $system_instruction )
+				->with_file( $image_data['data_uri'], $image_data['mime_type'] )
+				->using_temperature( 0.2 )
+				->as_json_response( $schema );
+
+			if ( '' !== $effective['id'] && 'auto' !== $effective['id'] ) {
+				$builder = $builder->using_provider( $effective['id'] );
+			}
+			if ( '' !== $model_pref && method_exists( $builder, 'using_model_preference' ) ) {
+				$builder = $builder->using_model_preference( $model_pref );
+			}
+			if ( '' !== $model_pref && method_exists( $builder, 'is_supported_for_text_generation' ) && ! $builder->is_supported_for_text_generation() ) {
+				continue;
+			}
+
+			$raw_text     = $builder->generate_text();
+			$last_err_obj = null;
+		} catch ( \Throwable $e ) {
+			$err_msg      = $e->getMessage();
+			$last_err_obj = new WP_Error(
+				'pix_ai_exception',
+				sprintf(
+					/* translators: 1: Provider label, 2: Exception message */
+					__( '%1$s request failed: %2$s', 'pix-gallery-ratings' ),
+					$effective['label'],
+					$err_msg
+				),
+				array( 'status' => 502 )
+			);
+			if ( pix_is_retryable_ai_model_error( $err_msg ) ) {
+				$suggested = pix_extract_suggested_model_from_error( $err_msg );
+				if ( '' !== $suggested && ! isset( $tried[ $suggested ] ) ) {
+					array_unshift( $candidates, $suggested );
+				}
+				continue;
+			}
+			return $last_err_obj;
+		}
+
+		if ( is_wp_error( $raw_text ) ) {
+			$err_msg      = $raw_text->get_error_message();
+			$last_err_obj = new WP_Error(
+				'pix_ai_error',
+				sprintf(
+					/* translators: 1: Provider label, 2: AI error message */
+					__( '%1$s could not classify this artwork: %2$s', 'pix-gallery-ratings' ),
+					$effective['label'],
+					$err_msg
+				),
+				array( 'status' => 502 )
+			);
+			if ( pix_is_retryable_ai_model_error( $err_msg ) ) {
+				$suggested = pix_extract_suggested_model_from_error( $err_msg );
+				if ( '' !== $suggested && ! isset( $tried[ $suggested ] ) ) {
+					array_unshift( $candidates, $suggested );
+				}
+				if ( '' === $model_pref && empty( $candidates ) && false !== stripos( $err_msg, 'gemini' ) ) {
+					$candidates = pix_get_google_preferred_models();
+				}
+				continue;
+			}
+			return $last_err_obj;
+		}
+
+		break;
+	}
+
+	if ( null !== $last_err_obj ) {
+		return $last_err_obj;
+	}
+	if ( ! is_string( $raw_text ) || '' === trim( $raw_text ) ) {
 		return new WP_Error(
-			'pix_ai_error',
+			'pix_ai_no_model',
 			sprintf(
-				/* translators: 1: Provider label, 2: AI error message */
-				__( '%1$s could not classify this artwork: %2$s', 'pix-gallery-ratings' ),
-				$effective['label'],
-				$raw_text->get_error_message()
+				/* translators: %s: Provider label */
+				__( '%s had no available model for this request.', 'pix-gallery-ratings' ),
+				$effective['label']
 			),
 			array( 'status' => 502 )
 		);
