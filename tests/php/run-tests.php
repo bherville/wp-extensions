@@ -292,6 +292,12 @@ pix_reset_taxonomy_memos();
 require_once $plugin . '/includes/ai-reclassify.php';
 $google_models = pix_get_google_preferred_models();
 t_assert( ! empty( $google_models ) && ! in_array( 'gemini-4-argon', $google_models, true ) && 'gemini-3-flash-preview' === $google_models[0], 'Google AI preference avoids deprecated gemini-4-argon and prioritizes gemini-3-flash-preview' );
+$GLOBALS['__wp_options']['pix_google_ai_model'] = 'gemini-3.5-flash-lite';
+$google_override = pix_get_google_preferred_models();
+t_assert( 'gemini-3.5-flash-lite' === $google_override[0], 'pix_google_ai_model option overrides primary Gemini model' );
+unset( $GLOBALS['__wp_options']['pix_google_ai_model'] );
+$ai_reclassify_src = (string) file_get_contents( $plugin . '/includes/ai-reclassify.php' );
+t_assert( ! str_contains( $ai_reclassify_src, "method_exists( \$builder, 'using_model_preference' )" ), 'ai-reclassify does not guard __call() using_model_preference with method_exists()' );
 t_assert( pix_is_retryable_ai_model_error( 'This model models/gemini-4-argon is no longer available to new users. Please update your code to use models/gemini-4-carbon' ), 'Detects deprecated Gemini 404 as retryable' );
 t_assert( 'gemini-4-carbon' === pix_extract_suggested_model_from_error( 'Please update your code to use models/gemini-4-carbon for the latest features' ), 'Extracts suggested replacement model from Google 404 message' );
 

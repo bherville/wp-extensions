@@ -254,6 +254,20 @@ function pix_register_settings(): void {
 
 	register_setting(
 		'pix_ratings_settings_group',
+		'pix_google_ai_model',
+		array(
+			'type'              => 'string',
+			'default'           => 'auto',
+			'sanitize_callback' => static function ( $value ): string {
+				$raw   = strtolower( trim( (string) $value ) );
+				$clean = preg_replace( '/[^a-z0-9._\-]/', '', $raw ) ?? '';
+				return '' !== $clean ? $clean : 'auto';
+			},
+		)
+	);
+
+	register_setting(
+		'pix_ratings_settings_group',
 		'pix_ai_warn_min_rating',
 		array(
 			'type'              => 'string',
@@ -498,6 +512,8 @@ function pix_render_settings_page(): void {
 	$explore_url       = function_exists( 'pix_get_explore_page_url' ) ? pix_get_explore_page_url() : '';
 	$upload_url        = function_exists( 'pix_get_upload_page_url' ) ? pix_get_upload_page_url() : '';
 	$default_ai_agent  = pix_get_site_default_ai_agent();
+	$google_ai_model   = function_exists( 'pix_get_site_google_ai_model' ) ? pix_get_site_google_ai_model() : 'auto';
+	$google_models     = function_exists( 'pix_get_available_google_models' ) ? pix_get_available_google_models() : array();
 	$ai_warn_min       = pix_get_ai_warn_min_rating();
 	$ai_providers      = pix_get_registered_ai_providers();
 	$prefs_url         = pix_get_preferences_page_url();
@@ -668,6 +684,31 @@ function pix_render_settings_page(): void {
 							</select>
 							<p class="description">
 								<?php esc_html_e( 'Show a confirmation popup (and require server confirmation) before sending artworks rated at or above this level to an external AI provider.', 'pix-gallery-ratings' ); ?>
+							</p>
+						</td>
+					</tr>
+					<tr>
+						<th scope="row">
+							<label for="pix_google_ai_model"><?php esc_html_e( 'Google Gemini Model', 'pix-gallery-ratings' ); ?></label>
+						</th>
+						<td>
+							<select name="pix_google_ai_model" id="pix_google_ai_model">
+								<option value="auto" <?php selected( $google_ai_model, 'auto' ); ?>>
+									<?php esc_html_e( 'Auto (Recommended: Gemini 3 Flash Preview → 3.5 Flash Lite → fallback)', 'pix-gallery-ratings' ); ?>
+								</option>
+								<?php
+								if ( 'auto' !== $google_ai_model && ! in_array( $google_ai_model, $google_models, true ) ) {
+									array_unshift( $google_models, $google_ai_model );
+								}
+								foreach ( $google_models as $m_id ) :
+									?>
+									<option value="<?php echo esc_attr( $m_id ); ?>" <?php selected( $google_ai_model, $m_id ); ?>>
+										<?php echo esc_html( $m_id ); ?>
+									</option>
+								<?php endforeach; ?>
+							</select>
+							<p class="description">
+								<?php esc_html_e( 'Preferred Gemini model when Google (Gemini) is used. Automatically falls back to other Flash models on deprecation, quota, or timeout errors.', 'pix-gallery-ratings' ); ?>
 							</p>
 						</td>
 					</tr>

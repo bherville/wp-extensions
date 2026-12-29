@@ -13,6 +13,15 @@ defined( 'ABSPATH' ) || exit;
 define( 'PIX_AI_MAX_IMAGE_BYTES', 10 * 1024 * 1024 );
 
 /**
+ * Return the site-configured Google Gemini model preference ('auto' or a specific model ID).
+ */
+function pix_get_site_google_ai_model(): string {
+	$raw   = strtolower( trim( (string) get_option( 'pix_google_ai_model', 'auto' ) ) );
+	$clean = preg_replace( '/[^a-z0-9._\-]/', '', $raw ) ?? '';
+	return '' !== $clean ? $clean : 'auto';
+}
+
+/**
  * Ordered list of preferred Google Gemini models for multimodal classification.
  *
  * Avoids deprecated models (e.g. gemini-4-argon) and zero-quota tiers when Flash models are available.
@@ -27,11 +36,72 @@ function pix_get_google_preferred_models(): array {
 		'gemini-3.5-flash',
 		'gemini-4-carbon',
 	);
+	$site_model = pix_get_site_google_ai_model();
+	if ( 'auto' !== $site_model ) {
+		array_unshift( $defaults, $site_model );
+	}
 	$filtered = apply_filters( 'pix_google_ai_model_preferences', $defaults );
 	if ( ! is_array( $filtered ) || empty( $filtered ) ) {
 		return $defaults;
 	}
 	return array_values( array_unique( array_filter( array_map( 'strval', $filtered ) ) ) );
+}
+
+/**
+ * Discover available Gemini text/multimodal models for the wp-admin settings dropdown.
+ *
+ * @return array<int, string>
+ */
+function pix_get_available_google_models(): array {
+	$curated = array(
+		'gemini-3-flash-preview',
+		'gemini-3.5-flash-lite',
+		'gemini-3.8-flash',
+		'gemini-3.5-flash',
+		'gemini-4-carbon',
+		'gemini-4-neon',
+		'gemini-4-helium',
+		'gemini-4-hydrogen',
+	);
+
+	if ( ! class_exists( '\WordPress\AiClient\AiClient' ) ) {
+		return $curated;
+	}
+
+	try {
+		$registry = \WordPress\AiClient\AiClient::defaultRegistry();
+		if ( ! $registry->hasProvider( 'google' ) ) {
+			return $curated;
+		}
+		$class_name = $registry->getProviderClassName( 'google' );
+		if ( ! is_string( $class_name ) || ! method_exists( $class_name, 'modelMetadataDirectory' ) ) {
+			return $curated;
+		}
+		$dir    = $class_name::modelMetadataDirectory();
+		$models = array();
+		foreach ( $dir->listModelMetadata() as $meta ) {
+			if ( ! is_object( $meta ) || ! method_exists( $meta, 'getId' ) ) {
+				continue;
+			}
+			$id = strtolower( trim( (string) $meta->getId() ) );
+			if ( '' === $id || ! str_starts_with( $id, 'gemini-' ) ) {
+				continue;
+			}
+			// Exclude deprecated argon, TTS, transcribe, embedding, live, robotics, and image-only models.
+			if ( 'gemini-4-argon' === $id || preg_match( '/(?:tts|transcribe|embedding|live|robotics|computer-use|-image|nano-banana|omni)/', $id ) ) {
+				continue;
+			}
+			$models[] = $id;
+		}
+		if ( ! empty( $models ) ) {
+			$merged = array_values( array_unique( array_merge( $curated, $models ) ) );
+			return $merged;
+		}
+	} catch ( \Throwable $e ) {
+		return $curated;
+	}
+
+	return $curated;
 }
 
 /**
@@ -790,11 +860,12 @@ function pix_reclassify_post_with_ai( int $post_id, ?string $provider_override =
 			if ( '' !== $effective['id'] && 'auto' !== $effective['id'] ) {
 				$builder = $builder->using_provider( $effective['id'] );
 			}
-			if ( '' !== $model_pref && method_exists( $builder, 'using_model_preference' ) ) {
+			if ( '' !== $model_pref ) {
+				// WP_AI_Client_Prompt_Builder delegates using_model_preference() via __call(), so never guard with method_exists().
 				$builder = $builder->using_model_preference( $model_pref );
-			}
-			if ( '' !== $model_pref && method_exists( $builder, 'is_supported_for_text_generation' ) && ! $builder->is_supported_for_text_generation() ) {
-				continue;
+				if ( ! $builder->is_supported_for_text_generation() ) {
+					continue;
+				}
 			}
 
 			$raw_text     = $builder->generate_text();

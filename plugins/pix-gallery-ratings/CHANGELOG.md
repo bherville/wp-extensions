@@ -1,5 +1,13 @@
 # pix-gallery-ratings
 
+## 1.20.2
+
+### Patch Changes
+
+- **Fix `__call()` Model Preference Bug & Add Google Gemini Model Setting** (`includes/ai-reclassify.php`, `includes/admin-settings.php`):
+  - Fixed `using_model_preference()` being skipped because `WP_AI_Client_Prompt_Builder` delegates it via `__call()` (so `method_exists()` always returned `false`), which had left Google defaulting to the deprecated `gemini-4-argon`.
+  - Added **Google Gemini Model** (`pix_google_ai_model`, default `auto`) under **Pix Gallery → Ratings & Content → AI Agent Reclassification**, populated from live Google models with automatic fallback.
+
 ## 1.20.1
 
 ### Patch Changes
