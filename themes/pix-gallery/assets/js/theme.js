@@ -112,6 +112,61 @@
 
 		var themeCfg = window.pixThemeConfig || {};
 
+		// Header MA+ Hide / Blur / Show switcher.
+		var maSwitcher = document.querySelector('[data-pix-ma-switcher]');
+		if (maSwitcher && themeCfg.maModeUrl) {
+			var maButtons = Array.prototype.slice.call(maSwitcher.querySelectorAll('[data-pix-ma-mode]'));
+			maButtons.forEach(function (btn) {
+				btn.addEventListener('click', function () {
+					if (btn.classList.contains('is-active') || maSwitcher.classList.contains('is-saving')) {
+						return;
+					}
+					var mode = btn.getAttribute('data-pix-ma-mode');
+					if (!mode) {
+						return;
+					}
+					maSwitcher.classList.add('is-saving');
+					maButtons.forEach(function (b) { b.disabled = true; });
+					var headers = { 'Content-Type': 'application/json' };
+					if (themeCfg.nonce) {
+						headers['X-WP-Nonce'] = themeCfg.nonce;
+					}
+					fetch(themeCfg.maModeUrl, {
+						method: 'POST',
+						credentials: 'same-origin',
+						headers: headers,
+						body: JSON.stringify({ ma_mode: mode })
+					})
+						.then(function (resp) {
+							if (!resp.ok) {
+								throw new Error('HTTP ' + resp.status);
+							}
+							return resp.json();
+						})
+						.then(function () {
+							maButtons.forEach(function (b) {
+								var active = b.getAttribute('data-pix-ma-mode') === mode;
+								b.classList.toggle('is-active', active);
+								b.setAttribute('aria-pressed', active ? 'true' : 'false');
+							});
+							try {
+								sessionStorage.removeItem('pix_gallery_filter_cache_v1');
+							} catch (e) {
+								// Ignore storage errors in private browsing.
+							}
+							window.location.reload();
+						})
+						.catch(function (err) {
+							maSwitcher.classList.remove('is-saving');
+							maButtons.forEach(function (b) { b.disabled = false; });
+							if (window.console && typeof window.console.error === 'function') {
+								window.console.error('Failed to update MA+ display mode:', err);
+							}
+						});
+				});
+			});
+		}
+
 		function trashPost(postId) {
 			if (!themeCfg.canTrash || !themeCfg.trashUrl || !postId) {
 				return Promise.reject(new Error('Trash unavailable'));

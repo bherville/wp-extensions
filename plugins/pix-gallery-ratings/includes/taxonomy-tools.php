@@ -614,17 +614,35 @@ function pix_get_explore_directory_data(): array {
 					}
 					$slug = $term->slug;
 					if ( ! isset( $bucket_map[ $slug ] ) ) {
-						$cover = '';
-						if ( 'post_tag' !== $taxonomy && function_exists( 'pix_get_artwork_image_url' ) && ( ! function_exists( 'pix_should_blur_post' ) || ! pix_should_blur_post( $pid ) ) ) {
-							$cover = pix_get_artwork_image_url( $pid, 'pix-card' );
-						}
 						$bucket_map[ $slug ] = array(
-							'slug'  => $slug,
-							'name'  => $term->name,
-							'count' => 0,
-							'cover' => $cover,
-							'url'   => (string) get_term_link( $term ),
+							'slug'          => $slug,
+							'name'          => $term->name,
+							'count'         => 0,
+							'cover'         => '',
+							'cover_safe'    => false,
+							'cover_blurred' => false,
+							'url'           => (string) get_term_link( $term ),
 						);
+					}
+					if ( 'post_tag' !== $taxonomy && function_exists( 'pix_get_artwork_image_url' ) && empty( $bucket_map[ $slug ]['cover_safe'] ) ) {
+						$post_rating = function_exists( 'pix_get_post_rating' ) ? pix_get_post_rating( $pid ) : array( 'slug' => 'g' );
+						$is_explicit = function_exists( 'pix_is_explicit_rating' ) && pix_is_explicit_rating( (string) ( $post_rating['slug'] ?? 'g' ) );
+						$is_blurred  = function_exists( 'pix_should_blur_post' ) && pix_should_blur_post( $pid );
+						$is_safe     = ! $is_explicit && ! $is_blurred;
+						if ( $is_safe ) {
+							$url = pix_get_artwork_image_url( $pid, 'pix-card' );
+							if ( '' !== $url ) {
+								$bucket_map[ $slug ]['cover']         = $url;
+								$bucket_map[ $slug ]['cover_safe']    = true;
+								$bucket_map[ $slug ]['cover_blurred'] = false;
+							}
+						} elseif ( '' === $bucket_map[ $slug ]['cover'] ) {
+							$url = pix_get_artwork_image_url( $pid, 'pix-card' );
+							if ( '' !== $url ) {
+								$bucket_map[ $slug ]['cover']         = $url;
+								$bucket_map[ $slug ]['cover_blurred'] = ( $is_blurred || $is_explicit );
+							}
+						}
 					}
 					++$bucket_map[ $slug ]['count'];
 				}
@@ -722,7 +740,7 @@ function pix_render_explore_shortcode(): string {
 					<?php foreach ( $data['categories'] as $cat ) : ?>
 						<a class="pix-explore-card" href="<?php echo esc_url( $cat['url'] ); ?>">
 							<?php if ( '' !== $cat['cover'] ) : ?>
-								<img src="<?php echo esc_url( $cat['cover'] ); ?>" alt="" loading="lazy" />
+								<img class="pix-explore-cover<?php echo ! empty( $cat['cover_blurred'] ) ? ' is-blurred' : ''; ?>" src="<?php echo esc_url( $cat['cover'] ); ?>" alt="" loading="lazy" />
 							<?php endif; ?>
 							<div class="pix-explore-card-meta">
 								<strong><?php echo esc_html( $cat['name'] ); ?></strong>
@@ -741,7 +759,7 @@ function pix_render_explore_shortcode(): string {
 					<?php foreach ( $data['series'] as $ser ) : ?>
 						<a class="pix-explore-card" href="<?php echo esc_url( $ser['url'] ); ?>">
 							<?php if ( '' !== $ser['cover'] ) : ?>
-								<img src="<?php echo esc_url( $ser['cover'] ); ?>" alt="" loading="lazy" />
+								<img class="pix-explore-cover<?php echo ! empty( $ser['cover_blurred'] ) ? ' is-blurred' : ''; ?>" src="<?php echo esc_url( $ser['cover'] ); ?>" alt="" loading="lazy" />
 							<?php endif; ?>
 							<div class="pix-explore-card-meta">
 								<strong><?php echo esc_html( $ser['name'] ); ?></strong>

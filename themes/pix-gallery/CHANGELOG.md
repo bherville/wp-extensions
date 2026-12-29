@@ -1,5 +1,13 @@
 # pix-gallery
 
+## 1.18.5
+
+### Patch Changes
+
+- **Header MA+ Hide/Blur/Show Toggle** (`header.php`, `functions.php`, `assets/js/theme.js`, `style.css`):
+  - Restored an interactive 3-way `MA+` (`Hide | Blur | Show`) switcher in the sticky header for logged-in users, backed by `POST /wp-json/pix/v1/preferences/ma-mode`, matching the slideshow control.
+  - Clears the client-side filter cache and reloads on change so gallery cards, rating chips, Explore covers, and slideshow state stay in sync.
+
 ## 1.18.4
 
 ### Patch Changes

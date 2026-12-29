@@ -7,7 +7,7 @@
 
 defined( 'ABSPATH' ) || exit;
 
-define( 'PIX_THEME_VERSION', '1.18.4' );
+define( 'PIX_THEME_VERSION', '1.18.5' );
 
 require_once get_template_directory() . '/inc/github-updater.php';
 require_once get_template_directory() . '/inc/cache.php';
@@ -80,6 +80,8 @@ function pix_theme_enqueue_assets(): void {
 			'nonce'            => is_user_logged_in() ? wp_create_nonce( 'wp_rest' ) : '',
 			'homeUrl'          => esc_url_raw( home_url( '/' ) ),
 			'defaultThemeMode' => function_exists( 'pix_theme_get_default_mode' ) ? pix_theme_get_default_mode() : 'system',
+			'maModeUrl'        => esc_url_raw( rest_url( 'pix/v1/preferences/ma-mode' ) ),
+			'maMode'           => function_exists( 'pix_theme_get_prefs' ) ? pix_theme_get_prefs()['ma_mode'] : 'disabled',
 		)
 	);
 

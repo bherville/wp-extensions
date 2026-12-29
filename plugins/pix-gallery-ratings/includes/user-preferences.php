@@ -336,13 +336,24 @@ function pix_save_user_preferences( int $user_id, string $max_rating, string $ma
 	$ma_mode    = isset( $modes[ $ma_mode ] ) ? $ma_mode : 'disabled';
 	$ai_filter  = isset( $ai_opt[ $ai_filter ] ) ? $ai_filter : 'all';
 
+	// Remember the user's highest explicit rating before downgrading on disabled.
+	if ( pix_is_explicit_rating( $max_rating ) ) {
+		update_user_meta( $user_id, 'pix_last_explicit_rating', $max_rating );
+	}
+
 	// If the user explicitly chose an MA display mode (blur/show), ensure ceiling includes MA.
+	// Restore their last explicit rating (e.g. ma-extreme) if previously saved.
 	// If the user picked a ceiling below MA, force MA disabled.
 	if ( ! pix_is_explicit_rating( $max_rating ) && 'disabled' !== $ma_mode ) {
-		$priority   = 'ma_mode';
-		$normalized = pix_normalize_rating_prefs( $max_rating, $ma_mode, $priority );
-		$max_rating = $normalized['max_rating'];
-		$ma_mode    = $normalized['ma_mode'];
+		$last_explicit = sanitize_key( (string) get_user_meta( $user_id, 'pix_last_explicit_rating', true ) );
+		if ( '' !== $last_explicit && isset( $levels[ $last_explicit ] ) && pix_is_explicit_rating( $last_explicit ) ) {
+			$max_rating = $last_explicit;
+		} else {
+			$priority   = 'ma_mode';
+			$normalized = pix_normalize_rating_prefs( $max_rating, $ma_mode, $priority );
+			$max_rating = $normalized['max_rating'];
+			$ma_mode    = $normalized['ma_mode'];
+		}
 	} elseif ( pix_is_explicit_rating( $max_rating ) && 'disabled' === $ma_mode ) {
 		$max_rating = 'r';
 	}
@@ -1047,3 +1058,61 @@ function pix_render_frontend_prefs_shortcode(): string {
 	return (string) ob_get_clean();
 }
 add_shortcode( 'pix_content_preferences', 'pix_render_frontend_prefs_shortcode' );
+
+/**
+ * Register REST endpoint: POST /wp-json/pix/v1/preferences/ma-mode.
+ */
+function pix_register_ma_mode_route(): void {
+	register_rest_route(
+		'pix/v1',
+		'/preferences/ma-mode',
+		array(
+			'methods'             => WP_REST_Server::CREATABLE,
+			'permission_callback' => static function (): bool {
+				return is_user_logged_in();
+			},
+			'args'                => array(
+				'ma_mode' => array(
+					'type'     => 'string',
+					'required' => true,
+				),
+			),
+			'callback'            => 'pix_rest_set_ma_mode',
+		)
+	);
+}
+add_action( 'rest_api_init', 'pix_register_ma_mode_route' );
+
+/**
+ * Persist the current user's MA+ display mode (disabled / blur / show).
+ *
+ * @return WP_REST_Response|WP_Error
+ */
+function pix_rest_set_ma_mode( WP_REST_Request $request ) {
+	$raw = sanitize_key( (string) $request->get_param( 'ma_mode' ) );
+	if ( 'hide' === $raw ) {
+		$raw = 'disabled';
+	}
+
+	if ( ! in_array( $raw, array( 'disabled', 'blur', 'show' ), true ) ) {
+		return new WP_Error(
+			'pix_invalid_ma_mode',
+			__( 'Invalid MA+ display mode.', 'pix-gallery-ratings' ),
+			array( 'status' => 400 )
+		);
+	}
+
+	$user_id = get_current_user_id();
+	$prefs   = pix_get_effective_prefs( $user_id );
+
+	pix_save_user_preferences( $user_id, $prefs['max_rating'], $raw, $prefs['ai_filter'] );
+	$updated = pix_get_effective_prefs( $user_id );
+
+	return rest_ensure_response(
+		array(
+			'ma_mode'         => $updated['ma_mode'],
+			'max_rating'      => $updated['max_rating'],
+			'allowed_ratings' => $updated['allowed_ratings'],
+		)
+	);
+}

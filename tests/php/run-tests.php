@@ -13,6 +13,7 @@ $plugin = $root . '/plugins/pix-gallery-ratings';
 $theme  = $root . '/themes/pix-gallery';
 
 require_once $plugin . '/includes/taxonomies.php';
+require_once $plugin . '/includes/taxonomy-tools.php';
 require_once $plugin . '/includes/rendering.php';
 require_once $plugin . '/includes/user-preferences.php';
 require_once $plugin . '/includes/muted-filters.php';
@@ -303,6 +304,64 @@ t_assert( 'gemini-4-carbon' === pix_extract_suggested_model_from_error( 'Please 
 $single_src = (string) file_get_contents( $theme . '/single.php' );
 t_assert( str_contains( $single_src, "'' !== \$gen_meta['prompt'] ? ' open' : ''" ), 'Single artwork view expands Generation Details by default when positive prompt exists' );
 t_assert( str_contains( $review_js_src, 'pix-review-card-prompt' ), 'Review Queue Bulk Grid cards render positive prompt preview' );
+
+echo "\n9. Header MA+ Toggle & Explore Cover Censoring\n";
+reset_fixtures();
+$GLOBALS['__wp_term_meta'] = array();
+pix_reset_taxonomy_memos();
+$t_g2   = new WP_Term( 3, 'G', 'g', 'age_rating', 1 );
+$t_r2   = new WP_Term( 7, 'R', 'r', 'age_rating', 0 );
+$t_ma2  = new WP_Term( 8, 'MA', 'ma', 'age_rating', 2 );
+$t_ext2 = new WP_Term( 63, 'MA-Extreme', 'ma-extreme', 'age_rating', 1 );
+$GLOBALS['__wp_terms']['age_rating'] = array( 'g' => $t_g2, 'r' => $t_r2, 'ma' => $t_ma2, 'ma-extreme' => $t_ext2 );
+$GLOBALS['__wp_term_meta'][63] = array( '_pix_rating_level' => 6, '_pix_rating_explicit' => '1', '_pix_rating_color' => '#881337' );
+$GLOBALS['__wp_user_id'] = 1;
+pix_save_user_preferences( 1, 'ma-extreme', 'show', 'all' );
+t_assert( 'ma-extreme' === pix_get_effective_prefs( 1 )['max_rating'], 'Initial explicit ceiling set to ma-extreme' );
+pix_save_user_preferences( 1, 'ma-extreme', 'disabled', 'all' );
+t_assert( 'r' === pix_get_effective_prefs( 1 )['max_rating'] && 'disabled' === pix_get_effective_prefs( 1 )['ma_mode'], 'Disabling MA+ downgrades max_rating to r' );
+pix_save_user_preferences( 1, 'r', 'blur', 'all' );
+t_assert( 'ma-extreme' === pix_get_effective_prefs( 1 )['max_rating'] && 'blur' === pix_get_effective_prefs( 1 )['ma_mode'], 'Re-enabling MA+ restores previous ma-extreme ceiling' );
+
+// Explore directory cover selection & censoring.
+$GLOBALS['__wp_cache'] = array();
+$GLOBALS['__wp_posts'] = array(
+	// Newer explicit post listed first in Anime category.
+	201 => new WP_Post( array( 'ID' => 201, 'post_title' => 'New Explicit Anime', 'post_status' => 'publish' ) ),
+	// Older safe post listed second in Anime category.
+	202 => new WP_Post( array( 'ID' => 202, 'post_title' => 'Safe Anime', 'post_status' => 'publish' ) ),
+	// Category with ONLY explicit posts.
+	203 => new WP_Post( array( 'ID' => 203, 'post_title' => 'Only Explicit', 'post_status' => 'publish' ) ),
+);
+$GLOBALS['__wp_post_meta'] = array(
+	201 => array( '_thumbnail_id' => 901 ),
+	202 => array( '_thumbnail_id' => 902 ),
+	203 => array( '_thumbnail_id' => 903 ),
+);
+$cat_anime    = new WP_Term( 30, 'Anime', 'anime', 'category', 2 );
+$cat_explicit = new WP_Term( 31, 'AdultOnly', 'adultonly', 'category', 1 );
+$GLOBALS['__wp_obj_terms'] = array(
+	201 => array( 'age_rating' => array( $t_ma2 ), 'category' => array( $cat_anime ) ),
+	202 => array( 'age_rating' => array( $t_g2 ), 'category' => array( $cat_anime ) ),
+	203 => array( 'age_rating' => array( $t_ma2 ), 'category' => array( $cat_explicit ) ),
+);
+pix_save_user_preferences( 1, 'ma-extreme', 'show', 'all' );
+$explore = pix_get_explore_directory_data();
+$by_slug = array();
+foreach ( $explore['categories'] as $c ) {
+	$by_slug[ $c['slug'] ] = $c;
+}
+t_assert( isset( $by_slug['anime'] ) && str_contains( $by_slug['anime']['cover'], '/902.webp' ) && empty( $by_slug['anime']['cover_blurred'] ), 'Explore prefers non-explicit cover over newer explicit post in same category' );
+t_assert( isset( $by_slug['adultonly'] ) && str_contains( $by_slug['adultonly']['cover'], '/903.webp' ) && ! empty( $by_slug['adultonly']['cover_blurred'] ), 'Explore blurs fallback explicit cover even when ma_mode=show' );
+
+$header_src = (string) file_get_contents( $theme . '/header.php' );
+t_assert(
+	str_contains( $header_src, 'data-pix-ma-switcher' )
+	&& str_contains( $header_src, 'data-pix-ma-mode="disabled"' )
+	&& str_contains( $header_src, 'data-pix-ma-mode="blur"' )
+	&& str_contains( $header_src, 'data-pix-ma-mode="show"' ),
+	'Header renders 3-way MA+ Hide/Blur/Show switcher'
+);
 
 echo "\nResults: {$passed} passed, {$failed} failed.\n";
 exit( $failed > 0 ? 1 : 0 );

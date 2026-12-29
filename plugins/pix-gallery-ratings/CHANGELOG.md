@@ -1,5 +1,13 @@
 # pix-gallery-ratings
 
+## 1.20.4
+
+### Patch Changes
+
+- **Explore Cover Censoring & MA+ Toggle Endpoint** (`includes/taxonomy-tools.php`, `assets/pix-taxonomy-tools.css`, `includes/user-preferences.php`):
+  - Updated `pix_get_explore_directory_data()` to prefer non-explicit, non-muted artworks as category/series covers across all visible posts, and to blur fallback explicit/muted covers (`cover_blurred`) so explicit art is never shown uncensored in Explore.
+  - Added `POST /wp-json/pix/v1/preferences/ma-mode` REST endpoint for toggling `disabled` / `blur` / `show` from the main viewer header, and preserved the user's highest explicit rating (`pix_last_explicit_rating`, e.g. `ma-extreme`) across Hide/Blur/Show toggles.
+
 ## 1.20.3
 
 ### Patch Changes

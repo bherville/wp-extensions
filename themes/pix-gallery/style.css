@@ -3,7 +3,7 @@ Theme Name: Pix Gallery
 Theme URI: https://github.com/bherville/wp-extensions
 Author: Bherville
 Description: A fast, dense, Pixiv-inspired WordPress gallery theme built for AI and digital artwork with age-rating badges, AI origin filters, dark mode, blur-overlay support, and a built-in lightbox.
-Version: 1.18.4
+Version: 1.18.5
 Requires at least: 6.2
 Requires PHP: 8.0
 Update URI: https://github.com/bherville/wp-extensions
@@ -353,6 +353,66 @@ a {
 	background: var(--pix-surface);
 	color: var(--pix-accent);
 	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+.pix-ma-switcher {
+	display: inline-flex;
+	align-items: center;
+	gap: 2px;
+	height: 36px;
+	padding: 3px 4px 3px 9px;
+	border-radius: 999px;
+	border: 1px solid var(--pix-border);
+	background: var(--pix-surface-alt);
+	flex-shrink: 0;
+	transition: opacity 0.15s ease;
+}
+
+.pix-ma-switcher.is-saving {
+	opacity: 0.65;
+	pointer-events: none;
+}
+
+.pix-ma-switcher-label {
+	font-size: 11px;
+	font-weight: 800;
+	letter-spacing: 0.03em;
+	color: var(--pix-muted);
+	margin-right: 3px;
+	user-select: none;
+}
+
+.pix-ma-opt {
+	height: 28px;
+	border: 0;
+	border-radius: 999px;
+	padding: 0 9px;
+	background: transparent;
+	color: var(--pix-muted);
+	font-size: 12px;
+	font-weight: 700;
+	line-height: 1;
+	display: inline-flex;
+	align-items: center;
+	justify-content: center;
+	cursor: pointer;
+	transition: background 0.15s ease, color 0.15s ease, box-shadow 0.15s ease;
+}
+
+.pix-ma-opt:hover {
+	color: var(--pix-ink);
+}
+
+.pix-ma-opt.is-active {
+	background: var(--pix-surface);
+	color: var(--pix-ink);
+	box-shadow: 0 1px 4px rgba(0, 0, 0, 0.14);
+}
+
+.pix-ma-opt[data-pix-ma-mode="blur"].is-active,
+.pix-ma-opt[data-pix-ma-mode="show"].is-active {
+	color: #e11d48;
+	background: rgba(225, 29, 72, 0.12);
 }
 
 .pix-account-link {
@@ -1791,6 +1851,18 @@ a {
 	}
 	.pix-status-pill {
 		padding: 0 10px;
+	}
+	.pix-ma-switcher {
+		height: 32px;
+		padding: 2px 3px 2px 7px;
+	}
+	.pix-ma-switcher-label {
+		display: none;
+	}
+	.pix-ma-opt {
+		height: 26px;
+		padding: 0 7px;
+		font-size: 11px;
 	}
 	.pix-theme-switcher {
 		height: 32px;

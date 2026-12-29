@@ -221,6 +221,28 @@ function get_post_meta( int $pid, string $key, bool $single = false ) {
 function update_post_meta( int $pid, string $key, $val ): bool { $GLOBALS['__wp_post_meta'][ $pid ][ $key ] = $val; return true; }
 function wp_get_post_parent_id( int $id ): int { return (int) ( $GLOBALS['__wp_posts'][ $id ]->post_parent ?? 0 ); }
 function get_post_thumbnail_id( int $id ): int { return (int) get_post_meta( $id, '_thumbnail_id', true ); }
+function has_post_thumbnail( int $id ): bool { return get_post_thumbnail_id( $id ) > 0; }
+function get_the_post_thumbnail_url( int $id, string $size = 'full' ) {
+	$tid = get_post_thumbnail_id( $id );
+	return $tid > 0 ? wp_get_attachment_image_url( $tid, $size ) : false;
+}
+function get_term_link( $term ) {
+	if ( $term instanceof WP_Term ) {
+		return home_url( '/' . $term->taxonomy . '/' . $term->slug . '/' );
+	}
+	return home_url( '/' );
+}
+function get_posts( array $args = array() ): array {
+	$posts = array_values( $GLOBALS['__wp_posts'] );
+	if ( ! empty( $args['post_status'] ) && 'any' !== $args['post_status'] ) {
+		$status = (string) $args['post_status'];
+		$posts  = array_values( array_filter( $posts, static fn( $p ) => $p instanceof WP_Post && $p->post_status === $status ) );
+	}
+	if ( ( $args['fields'] ?? '' ) === 'ids' ) {
+		return array_map( static fn( $p ) => (int) $p->ID, $posts );
+	}
+	return $posts;
+}
 function wp_get_attachment_image_url( int $id, string $size = 'full' ) { return home_url( '/media/' . $id . '.webp' ); }
 function wp_get_attachment_url( int $id ) { return home_url( '/media/' . $id . '.png' ); }
 function wp_get_attachment_metadata( int $id ) { return array( 'width' => 800, 'height' => 1200 ); }

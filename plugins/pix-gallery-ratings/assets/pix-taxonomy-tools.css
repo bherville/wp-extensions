@@ -69,6 +69,11 @@
 	opacity: 0.48;
 }
 
+.pix-explore-card img.is-blurred {
+	filter: blur(var(--pix-blur-radius, 24px)) saturate(0.85);
+	transform: scale(1.12);
+}
+
 .pix-explore-card-meta {
 	position: relative;
 	z-index: 1;
