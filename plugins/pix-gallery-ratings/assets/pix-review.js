@@ -1546,6 +1546,13 @@
 					return el('span', { className: 'pix-review-tag-chip', text: '#' + t });
 				}).concat(tagList.length > 4 ? [el('span', { className: 'pix-review-tag-chip', text: '+' + (tagList.length - 4) })] : []));
 
+				var promptPreview = (item.gen_meta && item.gen_meta.prompt)
+					? el('div', { className: 'pix-review-card-prompt', title: item.gen_meta.prompt }, [
+						el('span', { className: 'pix-review-card-prompt-lbl', text: 'Prompt: ' }),
+						document.createTextNode(item.gen_meta.prompt)
+					])
+					: null;
+
 				return el('article', { className: 'pix-review-card' + (isSel ? ' is-selected' : '') }, [
 					el('div', { className: 'pix-review-card-media' + (blurred ? ' is-blurred' : '') }, [
 						el('input', {
@@ -1597,6 +1604,7 @@
 						el('h3', { className: 'pix-review-card-title', title: item.title || '', text: item.title || '(Untitled)' }),
 						el('div', { className: 'pix-review-card-meta', text: (item.author_name || '') + (item.date_formatted ? ' · ' + item.date_formatted : '') }),
 						aiPills.length ? el('div', { className: 'pix-review-card-ai' }, aiPills) : null,
+						promptPreview,
 						tagPreview
 					]),
 					el('div', { className: 'pix-review-card-actions' }, [

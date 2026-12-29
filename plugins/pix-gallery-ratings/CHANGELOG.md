@@ -1,5 +1,12 @@
 # pix-gallery-ratings
 
+## 1.20.3
+
+### Patch Changes
+
+- **Positive Prompt Preview on Review Queue Bulk Grid** (`assets/pix-review.js`, `assets/pix-review.css`):
+  - Added a compact 2-line **Positive Prompt** preview snippet (with full prompt tooltip) on Review Queue Bulk Grid cards whenever `gen_meta.prompt` is present.
+
 ## 1.20.2
 
 ### Patch Changes

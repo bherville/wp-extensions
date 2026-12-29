@@ -1,5 +1,12 @@
 # pix-gallery
 
+## 1.18.4
+
+### Patch Changes
+
+- **Auto-Expand Positive Prompt on Single Artwork Pages** (`single.php`):
+  - Opened the **Generation Details** `<details>` card by default whenever `pix_gen_prompt` is present so viewers see the positive prompt immediately without having to expand it manually.
+
 ## 1.18.3
 
 ### Patch Changes

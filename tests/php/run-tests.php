@@ -300,6 +300,9 @@ $ai_reclassify_src = (string) file_get_contents( $plugin . '/includes/ai-reclass
 t_assert( ! str_contains( $ai_reclassify_src, "method_exists( \$builder, 'using_model_preference' )" ), 'ai-reclassify does not guard __call() using_model_preference with method_exists()' );
 t_assert( pix_is_retryable_ai_model_error( 'This model models/gemini-4-argon is no longer available to new users. Please update your code to use models/gemini-4-carbon' ), 'Detects deprecated Gemini 404 as retryable' );
 t_assert( 'gemini-4-carbon' === pix_extract_suggested_model_from_error( 'Please update your code to use models/gemini-4-carbon for the latest features' ), 'Extracts suggested replacement model from Google 404 message' );
+$single_src = (string) file_get_contents( $theme . '/single.php' );
+t_assert( str_contains( $single_src, "'' !== \$gen_meta['prompt'] ? ' open' : ''" ), 'Single artwork view expands Generation Details by default when positive prompt exists' );
+t_assert( str_contains( $review_js_src, 'pix-review-card-prompt' ), 'Review Queue Bulk Grid cards render positive prompt preview' );
 
 echo "\nResults: {$passed} passed, {$failed} failed.\n";
 exit( $failed > 0 ? 1 : 0 );

@@ -77,7 +77,7 @@ while ( have_posts() ) :
 					$gen_meta = function_exists( 'pix_get_generation_meta' ) ? pix_get_generation_meta( $post_id ) : null;
 					if ( null !== $gen_meta ) :
 						?>
-						<details class="pix-gen-details">
+						<details class="pix-gen-details"<?php echo '' !== $gen_meta['prompt'] ? ' open' : ''; ?>>
 							<summary class="pix-gen-summary">
 								<span class="pix-gen-summary-title"><?php esc_html_e( 'Generation Details', 'pix-gallery' ); ?></span>
 								<span class="pix-gen-summary-badges">
